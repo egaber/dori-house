@@ -1,19 +1,24 @@
 import { byId, levels, layouts, officeFront, bridgeDeck, bridgeGuard } from './levels';
 import { inside, rect, footprint,placedRect,placedPoint, wallParts, wallRect, doorSpan, site, externalWell, rearWell, trees, wardrobeHeight, wallTvCenter, screenHeight } from './plan';
-import { benchLayout } from './entry';
+import { withEntry } from './entry';
+import { defaultEntry,mainEntry,northEntry } from './homeDesign';
+import { defaultPergola,pergolaLayout,type PergolaDesign } from './pergolaDesign';
+import type { EntryDesign } from './homeDesign';
 import { gardenFront,isGardenIsland,permanentWalls,islandSeats } from './gardenDesign';
 import type { GardenDesign } from './gardenDesign';
-import { initialDesign,initialOffice } from './options';
+import { initialDesign,initialOffice,activePlan } from './options';
 import type { OfficeLayout } from './options';
 import { pools,southLawns } from './plan';
-import { diningBounds } from './south';
-import type { Id, Pt, Rect, Level, Wall, Part } from './plan';
+import { apron,defaultSetback,diningBounds,driveGate,drivePaving,gardenGate,patioSeatTop,patioSofa,shoeBench,southBeds,southSeating,southWalls,withSetback } from './south';
+import type { Id, Pt, Rect, Level, Wall, Part, Item } from './plan';
+import type { Point3 } from './batch';
 import { basementAccess as access } from './stairAccess';
-import { flightLine,railBottom,railTop } from './stairRails';
+import { flightLines,railBottom,railTop } from './stairRails';
+import { basementTop,basementWell,core,coreWell,corePath,flightWidth,groundGuard,spine,switchbackSteps } from './switchback';
 
 export const EYE = 1.62, RADIUS = .17;
 export interface Step { r: Rect; h: number; n: number; v: Pt; triangle?:[Pt,Pt,Pt] }
-export interface Stair { lower: Id; upper: Id; path: Pt[]; w: number; steps: Step[]; holes: Rect[]; exterior: boolean; railSide:1|-1 }
+export interface Stair { lower: Id; upper: Id; path: Pt[]; w: number; steps: Step[]; holes: Rect[]; exterior: boolean; railSide:1|-1; guards?:Point3[][]; cheek?:{x:number;lo:number;hi:number} }
 const span = (a: Pt,b: Pt,w: number): Rect =>
   a[1]===b[1] ? rect(Math.min(a[0],b[0]),a[1]-w/2,Math.max(a[0],b[0]),a[1]+w/2) :
     rect(a[0]-w/2,Math.min(a[1],b[1]),a[0]+w/2,Math.max(a[1],b[1]));
@@ -75,29 +80,48 @@ export const roofWell=rect(atticWest-.45,atticRearY-.45,atticEast+.45,12.47);
 const frontWell=rect(balconyX-.45,frontBay-.90,firstFrontX+.45,frontBay);
 export const basementFlight=stair('B','G',[[2.60,rearY],[rearX,rearY],[rearX,access.lip]],access.width,1,false,access.count);
 export const windowTreads=basementFlight.steps.filter(t=>t.triangle||t.v[1]===1);
-export const gardenUp=stair('G','F',[[3.23,rearY],[rearX,rearY],[rearX,gardenLip]],.90,1);
+const placementUp=stair('G','F',[[3.23,rearY],[rearX,rearY],[rearX,gardenLip]],.90,1);
 const frontUp=stair('G','F',[[1.40,frontBay-.45],[firstFrontX,frontBay-.45],[firstFrontX,6.52]],.90,-1);
 const roofUp=stair('F','A',[[atticWest,gardenLip],[atticWest,atticRearY],[atticEast,atticRearY],[atticEast,roofWell.Y]],.90,1);
 const upperFront=stair('F','A',[[balconyX,7.77],[balconyX,atticFrontY],[upperFrontX,atticFrontY],[upperFrontX,6.37]],.90,-1);
-gardenUp.holes=[gardenWell];
+placementUp.holes=[gardenWell];
 roofUp.holes=[roofWell];
 frontUp.holes=[frontWell,rect(firstFrontX-.45,6.52,frontWell.X,frontWell.y)];
 upperFront.holes=upperFront.steps.map(t=>t.r);
+// The four comparison sheets stack one switchback ("ח") core from the basement
+// to the attic instead of the L-stair and its open basement return.
+const switchback=activePlan.id!=='placement';
+function coreStair(lower:Id,upper:Id):Stair{
+  const low=byId[lower].ffl,rise=byId[upper].ffl-low;
+  if(lower==='B')return {lower,upper,path:corePath(basementTop),w:flightWidth,steps:switchbackSteps(low,rise,basementTop,16),
+    holes:[basementWell],exterior:false,railSide:1,guards:[]};
+  const steps=switchbackSteps(low,rise);
+  // The shaft walls enclose every flight except the ground flight's east side. A
+  // stepped plaster cheek closes that side down to the floor above the basement flights.
+  return {lower,upper,path:corePath(),w:flightWidth,steps,holes:[coreWell],exterior:false,railSide:1,
+    ...(lower==='G'?{guards:[groundGuard(steps,access.lip)],cheek:{x:core.east,lo:access.lip,hi:basementTop}}:{guards:[]})};
+}
+export const basementCore=switchback?coreStair('B','G'):undefined;
+export const gardenUp=switchback?coreStair('G','F'):placementUp;
+export const roofStair=switchback?coreStair('F','A'):roofUp;
 // The two corner sheets place the entry farther along the side well. End the
 // illustrative exterior run at the near edge of its paved landing, not under it.
 const sideDoor=byId.G.walls.flatMap(w=>w.gaps).find(g=>g.id==='G11');
 const outerLanding=sideDoor&&sideDoor.at>12.52?sideDoor.at-.32:17.23;
 export const stairs: Stair[]=[
-  basementFlight,
+  basementCore??basementFlight,
   stair('B','G',[[1.40,frontBay-.91/2],[frontReturn-.91/2,frontBay-.91/2],[frontReturn-.91/2,6.51]],.91,-1),
   stair('B','G',[[outsideX,11.43],[outsideX,outerLanding]],1.08,-1,true),
-  gardenUp,frontUp,roofUp,upperFront,
+  gardenUp,frontUp,roofStair,upperFront,
 ];
-export const landingGuards:Record<Id,Rect[]>={
+const frontGuard=rect(balconyX+.45,frontWell.y-.04,firstFrontX-.45,frontWell.y);
+export const landingGuards:Record<Id,Rect[]>=switchback?{
+  G:[],B:[],F:[frontGuard],A:[rect(spine.hi,core.north,core.east,core.north+.04)],
+}:{
   G:[],B:[],
   F:[rect(atticWest+.45,gardenLip, rearX-.45,gardenLip+.04),
     rect(gardenReturn,9.97,gardenReturn+.04,gardenLip),
-    rect(balconyX+.45,frontWell.y-.04,firstFrontX-.45,frontWell.y)],
+    frontGuard],
   A:[rect(roofWell.x,roofWell.Y,atticEast-.45,roofWell.Y+.04)],
 };
 export const soffit=(s:Stair,t:Step)=>t.h-(s.steps[0].h-byId[s.lower].ffl)-.17;
@@ -129,7 +153,7 @@ export const shift = (r:Rect,x:number,y:number) => rect(r.x+x,r.y+y,r.X+x,r.Y+y)
 function local(l:Level,r:Rect){return shift(r,-l.offset[0],-l.offset[1]);}
 export const floorHoles=(l:Level)=>stairs.filter(s=>s.upper===l.id).flatMap(s=>s.holes.map(r=>local(l,r))).concat(l.openBelow??[]);
 export const ceilingHoles=(l:Level)=>stairs.filter(s=>s.lower===l.id).flatMap(s=>s.holes.map(r=>local(l,r))).concat(l.openAbove??[]);
-export type Finish = 'oakFloor'|'stairOak'|'limestone'|'concrete'|'pavers'|'grass'|'grate'|'roof';
+export type Finish = 'oakFloor'|'stairOak'|'limestone'|'concrete'|'pavers'|'roofPaving'|'grass'|'grate'|'roof';
 export interface Tile { r: Rect; finish: Finish }
 type Region = {r: Rect; finish: Finish|null};
 
@@ -151,12 +175,14 @@ export function tiles(regions: Region[]): Tile[] {
   return out;
 }
 export function floorTiles(l:Level,ceiling=false):Tile[] {
+  if(ceiling&&l.id==='A')return []; // Two pitched planes, no horizontal lid.
   const rs:Region[]=[];
   const put=(rects:Rect[],finish:Finish|null)=>rs.push(...rects.map(r=>({r,finish})));
   if(!ceiling) {
-    put(l.deck,l.id==='B'?'concrete':'pavers');
+    put(l.deck,l.id==='B'?'concrete':l.id==='A'?'roofPaving':'pavers');
     if(l.id==='G'){
       put([rect(0,20.25,15,site.yardEnd),rect(11.97,6.92,15,16.16),...southLawns],'grass');
+      put([...drivePaving,apron],'pavers');
       put([externalWell],null); put([rearWell],'grate');put([rect(4.46,16.16,7.50,17.42)],'pavers');
       put([rect(11.90,7.15,13.21,10.72)],'grate');put([rect(11.90,10.72,13.21,12.52)],'pavers');
       put([rect(11.90,outerLanding,13.21,17.62)],'pavers'); put(pools,null);
@@ -172,8 +198,7 @@ export function floorTiles(l:Level,ceiling=false):Tile[] {
 export const floors=new Map<Id,Tile[]>(levels.map(l=>[l.id,floorTiles(l)]));
 interface Collider {r:Rect; low:number; high:number}
 const colliders:Collider[]=[];
-for(const s of stairs){
-  const line=flightLine(s);
+for(const s of stairs)for(const line of flightLines(s)){
   for(let i=1;i<line.length;i++){
     const [x,y,z]=line[i-1],[X,Y,Z]=line[i],n=Math.ceil((Z-z)/.18);
     // Short bands leave the space beneath the rising rail walkable.
@@ -185,13 +210,10 @@ for(const s of stairs){
     }
   }
 }
-function levelColliders(l:Level){
+function furnitureColliders(l:Level,items:Item[],entry:EntryDesign=defaultEntry){
   const result:Collider[]=[];
   const add=(r:Rect,b:number,h:number)=>result.push({r:shift(r,...l.offset), low:l.ffl+b,high:l.ffl+h});
-  for(const r of landingGuards[l.id])add(local(l,r),0,1.04);
-  if(l.openBelow)add(bridgeGuard,0,railTop);
-  for(const w of permanentWalls(l))for(const p of enclosureParts(l,w))add(p.bounds,p.bottom,p.top);
-  for(const i of l.items){
+  for(const {item:i,bench,unit,cubbies} of withEntry(l,entry,items)){
     if(i.k==='rug'||i.k==='art')continue;
     if(i.k==='wallTv'){
       const half=screenHeight(i.w)/2;
@@ -199,12 +221,13 @@ function levelColliders(l:Level){
       continue;
     }
     if(i.k==='entryCloset'){
-      const {parts}=benchLayout(i.w,i.d,l.clear,i.style===1);
-      for(const s of parts)add(placedRect(i,s.r),s.low,s.high);
+      for(const s of bench!.parts)add(placedRect(unit,s.r),s.low,s.high);
       continue;
     }
+    if(cubbies){add(footprint(i),0,cubbies.h);continue;}
     const height=i.k==='kitchen'?(i.fit==='window-run'?1.31:l.clear):
-      ({bed:.65,nightstand:.55,desk:.78,closet:wardrobeHeight(l.clear),fridge:l.clear-.025,island:.94,dining:.76,sofa:.86,lounge:.84,entryArmchair:.90,armchair:.84,hamper:.55,coffee:.37,media:.66,vanity:.88,shower:1.75,toilet:.56,plant:1.35,shelf:1.0,lamp:1.5})[i.k];
+      ({bed:.65,nightstand:.55,desk:.78,closet:wardrobeHeight(l.clear),fridge:l.clear-.025,island:.94,dining:.76,sofa:.86,lounge:.84,entryArmchair:.90,armchair:.84,hamper:.55,coffee:.37,media:.66,vanity:.88,shower:1.75,toilet:.56,plant:1.35,shelf:1.0,lamp:1.5,
+        shoeBench:shoeBench.seatTop,patioSeat:.79,patioTable:.36,outdoorKitchen:.91})[i.k];
     // Shower footprints are wet floors, not solid blocks. Only the screen is solid.
     const r=footprint(i);
     if(i.k==='shower') add(rect(r.x,r.y,r.x+.025,r.Y),0,height);
@@ -220,7 +243,20 @@ function levelColliders(l:Level){
       else for(const j of [-.5,.5])chair(j*i.w*.45,s*(i.d/2+.22));
     }
   }
-  if(l.id==='G')for(const [x,y] of trees)add(rect(x-.25,y-.25,x+.25,y+.25),0,1.8);
+  return result;
+}
+function levelColliders(l:Level){
+  const result=furnitureColliders(l,l.items.filter(i=>!southSeating.includes(i)&&!northEntry(l,i)));
+  const add=(r:Rect,b:number,h:number)=>result.push({r:shift(r,...l.offset),low:l.ffl+b,high:l.ffl+h});
+  for(const r of landingGuards[l.id])add(local(l,r),0,1.04);
+  if(l.openBelow)add(bridgeGuard,0,railTop);
+  for(const w of permanentWalls(l))for(const p of enclosureParts(l,w))add(p.bounds,p.bottom,p.top);
+  if(l.id==='G'){
+    for(const [x,y] of trees)add(rect(x-.25,y-.25,x+.25,y+.25),0,1.8);
+    for(const r of [...southWalls,driveGate])add(r,0,2.1);
+    for(const r of southBeds)add(r,0,1.8);
+    add(rect(gardenGate.X,gardenGate.Y,driveGate.x,gardenGate.Y+.28),0,2.2);
+  }
   return result;
 }
 for(const l of levels)if(l.id!=='F')colliders.push(...levelColliders(l));
@@ -229,15 +265,21 @@ const circulation={
   bridge:{floors:new Map(floors).set('F',floorTiles(layouts.bridge.F)),first:levelColliders(layouts.bridge.F)},
 };
 const touch=(r:Rect,x:number,y:number,rad:number)=>Math.hypot(x-Math.max(r.x,Math.min(x,r.X)),y-Math.max(r.y,Math.min(y,r.Y)))<rad;
-type WalkDesign=Pick<GardenDesign,'stools'|'glazing'>&Partial<Pick<GardenDesign,'southDining'>>&{office?:OfficeLayout};
-export function walkLimits({stools,glazing,southDining='west',office=initialOffice}:WalkDesign){
-  const l=byId.G,limits:Collider[]=[];
+type WalkDesign=Pick<GardenDesign,'stools'|'glazing'>&Partial<Pick<GardenDesign,'southDining'|'southSetback'>&EntryDesign&PergolaDesign>&{office?:OfficeLayout};
+export function walkLimits({stools,glazing,southDining='west',southSetback=defaultSetback,office=initialOffice,...choices}:WalkDesign){
+  const l=byId.G,limits=furnitureColliders(l,southSeating.map(i=>withSetback(i,southSetback)));
+  const entry={...defaultEntry,...choices};
+  limits.push(...furnitureColliders(l,l.items.filter(i=>northEntry(l,i)),entry));
+  if(choices.pergola){
+    const {posts,clear}=pergolaLayout({...defaultPergola,...choices});
+    for(const r of posts)limits.push({r,low:l.ffl,high:l.ffl+clear});
+  }
   for(const r of diningBounds(southDining))limits.push({r,low:l.ffl,high:l.ffl+.83});
   for(const w of gardenFront(l,glazing))for(const s of wallParts(w,l.clear))
     limits.push({r:s.bounds,low:l.ffl+s.bottom,high:l.ffl+s.top});
   for(const i of l.items.filter(isGardenIsland))for(const s of islandSeats(i,stools))
     limits.push({r:placedRect(i,s.bounds),low:l.ffl,high:l.ffl+.88});
-  return {...circulation[office],garden:limits};
+  return {...circulation[office],garden:limits,benches:seatsFor(entry)};
 }
 const defaultLimits=walkLimits(initialDesign);
 export function clearAt(x:number,y:number,h:number,limits=defaultLimits) {
@@ -276,23 +318,29 @@ export function move(p:Pose,dx:number,dy:number,barrier?:Rect,limits=defaultLimi
   }
   return p;
 }
-export interface BenchSpot {id:Id;seat:Pt;stand:Pt;eye:number;yaw:number}
-export const benchSpots:BenchSpot[]=levels.flatMap(l=>l.items.flatMap(i=>{
-  if(i.k!=='entryCloset')return [];
-  const b=benchLayout(i.w,i.d,l.clear,i.style===1),u=b.seat.x+b.opening*(b.reverse?.33:.66);
-  const world=(v:number):Pt=>{const [x,y]=placedPoint(i,u,v);return [x+l.offset[0],y+l.offset[1]];};
-  const seat=world(-i.d*.085),stand=world(-i.d/2-.32);
-  return [{id:l.id,seat,stand,eye:b.seatTop+.76,yaw:Math.atan2(seat[0]-stand[0],stand[1]-seat[1])}];
-}));
-export function reachableBench(p:Pose,yaw:number,reach:number){
+export interface BenchSpot {id:Id;north:boolean;outside:boolean;seat:Pt;stand:Pt;eye:number;yaw:number}
+function seatsFor(entry:EntryDesign):BenchSpot[]{
+  return levels.flatMap(l=>withEntry(l,entry,l.items.filter(i=>i.k==='entryCloset'||i===shoeBench.unit||i===patioSofa)).flatMap(({unit:i,bench:b})=>{
+    const outside=i===patioSofa;
+    if(!b&&!outside&&i!==shoeBench.unit)return [];
+    // Use the outside cushion so that the garden table is clear of the visitor's feet.
+    const u=b?b.seat.x+b.opening*(b.reverse?.33:.66):outside?-(i.w-.15)/3:shoeBench.seatX;
+    const top=b?.seatTop??(outside?patioSeatTop:shoeBench.seatTop);
+    const world=(v:number):Pt=>{const [x,y]=placedPoint(i,u,v);return [x+l.offset[0],y+l.offset[1]];};
+    const seat=world(-i.d*.085),stand=world(-i.d/2-.32);
+    return [{id:l.id,north:mainEntry(l,i),outside,seat,stand,eye:top+.76,yaw:Math.atan2(seat[0]-stand[0],stand[1]-seat[1])}];
+  }));
+}
+export const benchSpots=defaultLimits.benches;
+export function reachableBench(p:Pose,yaw:number,reach:number,limits=defaultLimits){
   if(Math.abs(p.h-byId[p.id].ffl)>.02)return;
-  for(const b of benchSpots){
+  for(const b of limits.benches){
     if(b.id!==p.id)continue;
     const dx=b.stand[0]-p.x,dy=b.stand[1]-p.y;
     if(Math.hypot(dx,dy)>reach)continue;
     const vx=b.seat[0]-p.x,vy=b.seat[1]-p.y;
     if(-Math.sin(yaw)*vx+Math.cos(yaw)*vy<.48*Math.hypot(vx,vy))continue;
-    const q=move(p,dx,dy);
+    const q=move(p,dx,dy,undefined,limits);
     if(Math.abs(q.h-p.h)<.02&&Math.hypot(q.x-b.stand[0],q.y-b.stand[1])<.015)return b;
   }
 }

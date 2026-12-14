@@ -5,12 +5,12 @@ export function random(seed: number) {
   let v=seed>>>0;
   return ()=>{v=(Math.imul(1664525,v)+1013904223)>>>0;return v/4294967296;};
 }
-function surface(size:number) {
+export function surface(size:number) {
   const c=document.createElement('canvas');c.width=c.height=size;
   const g=c.getContext('2d');if(!g)throw new Error('Canvas 2D textures are not available in this browser.');
   return {c,g};
 }
-function texture(c:HTMLCanvasElement,metres:number) {
+export function texture(c:HTMLCanvasElement,metres:number) {
   const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.setScalar(1/metres);t.anisotropy=4;return t;
 }
 function herringbone(source:T.Texture){
@@ -192,6 +192,7 @@ function stoneRecess(image:HTMLImageElement,map:T.Texture){
 export function palette(assets:Assets,rail:RailFinish='black'){
   const oak=assets.joinery, boards=assets.wood, stone=aggregate('stone'),plaster=aggregate('plaster'),linen=assets.cloth,pave=assets.tile,water=aggregate('water');
   const mat=(color:T.ColorRepresentation,roughness=.75,metalness=0, map?:T.Texture,bump=0)=>new T.MeshStandardMaterial({color,roughness,metalness,...(map?{map,...(bump?{bumpMap:map,bumpScale:bump}:{})}:{})});
+  const pavers=mat(0xe1dfd3,.82,0,pave,.018);
   const glow=new T.MeshStandardMaterial({name:'Warm diffuser',color:0xfff2dd,roughness:.58,emissive:0xffc188,emissiveIntensity:2.4});
   const opal=glow.clone();opal.name='Frosted opal glass';opal.emissiveIntensity=.95;opal.roughness=.28;
   const whiteLinen=new T.MeshPhysicalMaterial({name:'Chalk white washed linen',color:0xf9f8f5,map:assets.flax,normalMap:assets.flaxN,normalScale:new T.Vector2(.52,.52),roughness:.86,sheen:.56,sheenColor:0xfff8ec,sheenRoughness:.88});
@@ -221,6 +222,8 @@ export function palette(assets:Assets,rail:RailFinish='black'){
   grain.rotation=Math.PI/2;grain.anisotropy=8;
   const stairOak=mat(0xfffaf3,.47,0,grain,.0018);stairOak.name='Oiled oak treads and risers';
   const stairRail=mat(railColor(rail),.42,.16);stairRail.name='Powder-coated stair metalwork';
+  const whiteTimber=mat(0xffffff,.63,0,calibratedScan(oak,[239,237,231],.26,1.55),.0014);
+  whiteTimber.name='Whitewashed timber';
   const glassEdge=new T.MeshPhysicalMaterial({name:'Polished laminated glass edge',color:0x658b83,roughness:.17,clearcoat:.9,transparent:true,opacity:.65,depthWrite:false});
   const sage=new T.MeshPhysicalMaterial({name:'Oyster satin',color:0xe4dfd6,roughness:.42,clearcoat:.18,clearcoatRoughness:.38});
   const pine=new T.MeshPhysicalMaterial({name:'Putty lacquer',color:0xd8d1c7,roughness:.43,clearcoat:.18,clearcoatRoughness:.40});
@@ -228,6 +231,7 @@ export function palette(assets:Assets,rail:RailFinish='black'){
   const inset=lacquer.clone();inset.color.set(0xefeee8);inset.roughness=.45;inset.name='Soft white recessed panel';
   const smokedGlass=new T.MeshPhysicalMaterial({name:'Tinted appliance glass',color:0x4e5752,roughness:.12,metalness:.15,clearcoat:.90,clearcoatRoughness:.10,transparent:true,opacity:.30,depthWrite:false,side:T.DoubleSide});
   return {
+    whiteTimber,firedClay:mat(0xbb6141,.86,0,plaster,.002),sunClay:mat(0xc97550,.87,0,plaster,.002),deepClay:mat(0x994933,.9,0,plaster,.002),
     stairOak,stairRail,glassEdge,stoolOak,blondeOak,sand,sling,opal,marble,gold,litOak,quilt,plaid,pearlGrey,rose,
     fieldstone,stoneDepth:stoneRecess(assets.depth,assets.rock),exposedConcrete,
     charredOak:mat(0xffffff,.42,.05,calibratedScan(oak,[49,46,42],.21,1.55),.0014),
@@ -241,7 +245,7 @@ export function palette(assets:Assets,rail:RailFinish='black'){
     oakFloor:new T.MeshPhysicalMaterial({map:boards,normalMap:assets.woodN,normalScale:new T.Vector2(.48,.48),roughnessMap:assets.woodR,roughness:.85,clearcoat:.15,clearcoatRoughness:.48}),oak:mat(0xf8e8d1,.54,0,oak,.004),walnut:mat(0xa28671,.51,0,oak,.004),
     plaster:mat(0xfffcf4,.86,0,plaster,.012),trim:mat(0xe4ddca,.63),roof:mat(0xede9df,.93),
     concrete:mat(0xb7b7ad,.89,0,plaster,.012),stone:mat(0xfffaf0,.46,0,stone,.01),
-    limestone:mat(0xeee9e2,.58,0,pave,.012),pavers:mat(0xe1dfd3,.82,0,pave,.018),
+    limestone:mat(0xeee9e2,.58,0,pave,.012),pavers,roofPaving:pavers.clone(),
     counter:travertine,coal:mat(0x332f2b,.54,.24),black:mat(0x25282a,.37,.45),
     bronze:mat(0xaa8154,.33,.68),chrome:mat(0xd0cec6,.21,.83),steel:mat(0x716f65,.38,.77),
     white:mat(0xf3efe7,.42),porcelain:mat(0xf1f0e7,.23,.04),screen:mat(0x141d20,.19,.40),

@@ -1,7 +1,12 @@
-import { entrance, fitted, H, item, stop, V, win } from './plan';
-import type { Level } from './plan';
+import { H, V, dim, door, entrance, fitted, item, rect, stop, win } from './plan';
+import type { Item,Level,Wall } from './plan';
 import { readDesign } from './gardenDesign';
+import { readEntry } from './homeDesign';
+import { readPergola } from './pergolaDesign';
+import { roofStyle } from './roofFloor';
 import type { RailFinish } from './materials';
+import { basementAccess,gardenDivider,gardenReturnWall,stairSide,welcomeWall } from './stairAccess';
+import { basementTop,core,coreDivider,shaftWall,spineWalls,understairPanel } from './switchback';
 
 export const options = [
   {id:'placement', sheet:2, label:'Alternate placement', date:'13 Dec'},
@@ -15,9 +20,11 @@ export const lightLabels={day:'Daylight',late:'Golden hour',night:'Night'};
 export type Light=keyof typeof lightLabels;
 const light=selection.get('light');
 export const initialLight:Light=light==='late'||light==='night'?light:'day';
-export const initialDesign=readDesign(selection);
+export const initialDesign={...readDesign(selection),...readEntry(selection),...readPergola(selection)};
 export const activePlan=options.find(o=>o.id===selection.get('plan'))??options[0];
 export const startSouth=selection.get('wing')==='south';
+export const startTerrace=selection.get('view')==='terrace';
+export const initialRoofFloor=roofStyle(selection.get('roofFloor')).id;
 export type OfficeLayout='office'|'bridge';
 export const initialOffice:OfficeLayout=selection.get('office')==='bridge'?'bridge':'office';
 export function readRailFinish(value:string|null):RailFinish{
@@ -39,57 +46,124 @@ const southTv=selection.get('southTv');
 export const initialSouthTv:TvWall=southTv==='stone'||southTv==='original'?southTv:'concrete';
 export const initialStairWall:StairWall=selection.get('stairWall')==='concrete'?'concrete':'plaster';
 
-// Ground-floor fit-outs in the common placement model's coordinate system.
-export function arrange(g:Level,id:typeof options[number]['id']){
+// Ground-floor fit-outs in the common placement model's coordinate system. The
+// four comparison sheets also replace the garden L-stair with the switchback core.
+export function arrange(g:Level,id:typeof options[number]['id'],upper?:{B:Level;F:Level;A:Level}){
   if(id==='placement')return;
   const east=id==='east',north=id==='north',living=id==='living';
-  g.items=g.items.filter(i=>i.y<11.2 && i.k!=='fridge');
+  // The core needs no open basement return: drop its end cabinet and refit one to the flight.
+  // Keep the braided rug at the welcome bench; the living sheet also keeps the placement
+  // living room in the garden corner.
+  const cabinet=basementAccess.endCabinet,roomDoor=welcomeWall.gaps[0];
+  const lounge=(i:Item)=>living&&i.x>7&&['rug','sofa','entryArmchair','coffee','media','lamp'].includes(i.k);
+  g.items=g.items.filter(i=>(i.y<11.2||lounge(i)||i.k==='rug'&&i.style===2) && i.k!=='fridge' && i!==cabinet)
+    // Keep the TV wall clear of this sheet's corner side door.
+    .map(i=>living&&i.k==='media'?{...i,y:13.70}:i);
+  g.items.push(item('closet',(core.east+roomDoor.at)/2,cabinet.y,roomDoor.at-core.east,cabinet.d,180,1));
+  g.walls=g.walls.map(w=>w===gardenDivider?coreDivider:w);
   const facade=g.walls.find(w=>w.line===16.05)!;
   const side=g.walls.find(w=>w.line===11.86)!;
-  const garden=win('G01',.94,3,2.8,undefined,true);
-  const entry=entrance('G11',east?11.18:14.82);
-  side.gaps=[side.gaps[0]];
-  if(!north)side.gaps.push(entry);
+  // The placement vitrines stay. A worktop window rises from just above the
+  // counter to the ceiling as a black steel, French-paned light.
+  const sill=1.00,kitchenWindow=(wid:string,at:number,w:number)=>({...win(wid,at,w,g.clear-sill,sill),muntins:true});
+  side.gaps=[side.gaps[0],entrance('G11',east||north?11.18:14.82)];
   if(living){
-    facade.gaps=[win('G02',3.5,3,2.8,undefined,true),win('G03',7.1,3.7,2.8)];
+    facade.gaps=[win('G01',.94,3,2.8),win('G02',4.48,3,2.8,undefined,true),win('G03',8.02,3,2.8)];
     g.items.push(
       fitted({k:'kitchen',fit:'appliance-wall'},.53,13.35,5.13,.60,90),
       fitted({k:'fridge',fit:'tower'},.53,10.37,.80,.60,90),
       fitted({k:'island',fit:'oak'},2.61,12.44,2.55,1.20,90),
-      item('dining',2.56,15,1.18,.89),
-      item('rug',9.34,13.52,4.16,2.86),item('sofa',9.34,14.7,2.64,.94),
-      item('coffee',9.34,12.9,1.12,.84),item('entryArmchair',7.26,12.97,.84,.82,90),
-      item('entryArmchair',10.89,13.72,.84,.82,-90),item('media',11.61,13.13,1.98,.28,-90,1));
-    g.stops[0]=stop('Garden living',[5.41,13.52],[9.44,13.44],-.12);
-    g.stops[7]=stop('Welcome bench',[10.12,13.34],[10.2,10.88],-.09);
+      item('dining',2.56,15,1.18,.89));
   }else{
-    facade.gaps=[garden];
-    if(north){
-      facade.hi=5.04;
-      g.walls.push(V(4.93,14.8,15.94,.22),H(14.91,5.04,6.84,.22,[entrance('G02',5.34,1.2)]),
-        V(6.95,14.8,15.94,.22),H(16.05,6.84,11.97,.22,[win('G03',7.65,2.8,2.8)]));
-      g.stops[9]=stop('Front door view',[5.96,14.64],[6.53,11.18],-.1);
-    }else facade.gaps.push(win('G02',4.48,east?1.95:3,2.8,undefined,true));
+    facade.gaps=[win('G01',.94,3,2.8),win('G02',4.48,east?1.95:3,2.8,undefined,true)];
     if(east){
-      facade.gaps.push(win('G03',7.98,2.44,1.46,1.04));
+      facade.gaps.push(kitchenWindow('G03',7.98,2.44));
       g.items.push(fitted({k:'kitchen',fit:'window-run'},9.15,15.63,4.98,.60,0),
         fitted({k:'island',fit:'oak'},9.35,13.62,2.91,1,0));
     }else{
-      side.gaps.push(win('G12',12.49,1.45,1.38,1.04));
-      side.gaps.sort((a,b)=>a.at-b.at);
-      g.items.push(fitted({k:'kitchen',fit:'window-run'},11.44,13.09,3.25,.60,-90),
-        fitted({k:'island',fit:'oak'},north?9.4:9.12,13.6,2.52,north?1.1:1.2,-90));
-      if(!north)facade.gaps.push(win('G03',8.02,3,2.8));
+      facade.gaps.push(win('G03',8.02,3,2.8));
+      // The north sheet runs the worktop to the facade, clear of its side door.
+      const run=north?fitted({k:'kitchen',fit:'window-run'},11.44,14.15,3.58,.60,-90):
+        fitted({k:'kitchen',fit:'window-run'},11.44,13.09,3.25,.60,-90);
+      const sink=run.y-run.w*.16;
+      side.gaps.push(kitchenWindow('G12',sink-.725,1.45));
+      g.items.push(run,fitted({k:'island',fit:'oak'},north?9.4:9.12,13.6,2.52,north?1.1:1.2,-90));
     }
-    // Leave a path around the low end of the shared G-to-01 flight.
+    // The sofa backs onto the shaft wall, facing the TV wall.
     g.items.push(item('rug',2.2,11.72,3.78,3.57),item('sofa',4.17,12.10,2.64,.94,-90),
       item('coffee',2.2,11.68,1.1,.84),item('entryArmchair',1.32,10.05,.84,.82,180),
-      item('entryArmchair',2.80,10.56,.84,.82,180),item('media',.36,11.78,2,.28,90,1));
+      item('entryArmchair',2.80,10.56,.84,.82,180),item('media',.36,11.78,2,.28,90,1),
+      item('lamp',4.17,10.40,.40,.18,-135,1));
     if(east||north)g.items.push(item('dining',2.31,14.94,1.32,1));
     g.stops[0]=stop('Garden living',[4.94,14.34],[2.07,11.3],-.14);
     g.stops[2]=stop('Garden kitchen',[7.13,13.37],[10.6,14.02],-.11);
-    g.stops[6]=stop('Garden entry closets',[7.68,12.16],[10.2,10.88]);
-    g.stops[7]=stop('Welcome bench',[10.54,12.34],[10.2,10.88],-.12);
+    g.stops[6]=east?stop('Garden entry closets',[7.68,12.80],[8.40,10.88],-.02,104,94):
+      stop('Garden entry closets',[7.58,13.65],[8.66,10.88],-.02,88,82);
+    g.stops[7]=stop('Welcome bench',[10.54,12.34],[11.07,10.88],-.26,72,87);
   }
+  side.gaps.sort((a,b)=>a.at-b.at);
   if(!east&&!north)g.stops[9]=stop('Front door view',[11.53,15.38],[6.72,13.67]);
+  g.stops=g.stops.filter(s=>s!==basementAccess.view);
+  g.dims=g.dims.filter(d=>d!==basementAccess.projection);
+  // A full-height wall closes the shaft behind the sofa; a filler meets the return wall.
+  const face=(w:Wall,side:1|-1)=>w.line+side*w.t/2;
+  g.walls.push(shaftWall(core.west-.10,core.west,core.south,core.north,1),
+    shaftWall(core.east,face(gardenReturnWall,-1),core.south,face(welcomeWall,1),-1),
+    ...spineWalls(0,upper?upper.F.ffl-g.ffl:undefined));
+  g.notes='This sheet stacks one switchback ("ח") stair from the basement to the attic in a 2.04 × 3.38 m shaft: two 0.90 m flights either side of a 23 cm spine wall, turning on a full-width landing against the divider. From the garden living room the west flight goes down and the east flight goes up. Tread counts and the landing depth are inferred, not printed dimensions.';
+  if(!upper)return;
+  const {B,F,A}=upper,y=A.offset[1],wall=(l:Level,x:number)=>l.walls.find(w=>w.axis==='y'&&w.line===x)!;
+  const suite=wall(F,4.22),firstEast=wall(F,7.12),atticWest=wall(A,4.22),atticEast=wall(A,7.12);
+  F.walls=F.walls.map(w=>w===firstEast?shaftWall(core.east,face(w,1),core.south,core.north,-1):w);
+  F.walls.push(shaftWall(face(suite,1),core.west,core.south,suite.gaps[0].at,1),...spineWalls(0,A.ffl-F.ffl));
+  A.walls.push(shaftWall(face(atticWest,1),core.west,core.south-y,core.north-y,1),
+    shaftWall(core.east,face(atticEast,-1),core.south-y,core.north-y,-1),...spineWalls(y));
+  switchbackBasement(B,g.ffl-B.ffl);
+}
+
+// The comparison sheets share one basement: the switchback descends in the shaft
+// west of the washroom, with a bedroom suite, a second washroom off a corridor and
+// the lightwell lounge around it. The apartment and the east bedroom stay put; the
+// washroom between them moves onto the shaft line.
+function switchbackBasement(B:Level,rise:number){
+  const at=(axis:Wall['axis'],line:number)=>B.walls.find(w=>w.axis===axis&&w.line===line)!;
+  const lounge=at('y',3.70),bedroom=at('x',11.96),wc=at('y',6.15),divider=at('x',9.32);
+  const bath=at('y',7.16),bathEast=at('y',8.55),bedSouth=at('x',12.08),laundry=at('x',12.85);
+  const north=at('x',16.06),[b01,b02,b03]=north.gaps;
+  const replaced=new Map<Wall,Wall|undefined>([[lounge,undefined],[bedroom,undefined],[wc,undefined],
+    [divider,stairSide(H(9.32,divider.lo,core.east+.10,divider.t),1,core.west,core.east)],
+    [bath,stairSide(V(core.east+.05,bath.lo,bath.hi,bath.t),-1,core.south,basementTop)],
+    [bathEast,{...bathEast,line:8.22}],
+    [bedSouth,{...bedSouth,lo:8.17,gaps:[door(8.35,.82)]}],
+    [laundry,{...laundry,lo:core.east+.10,hi:8.17}],
+    [north,{...north,gaps:[b01,{...b02,at:4.21},b03]}]]);
+  B.walls=B.walls.flatMap(w=>replaced.has(w)?(replaced.get(w)??[]):[w]);
+  B.walls.push(
+    V(3.06,core.south,15.96,.10,[door(11.85,.76,-1)]),
+    H(11.05,.20,core.west-.10,.12,[door(1.34,.68,-1),door(3.24,.70,-1)]),
+    shaftWall(core.west-.10,core.west,core.south,basementTop,1),
+    understairPanel(core.west-.10),...spineWalls(0,rise,basementTop+.10));
+  const old=new Set(['sofa','media','coffee','bed','closet','toilet','vanity','art','lamp']);
+  const kept=B.items.filter(i=>i.x>7.16||!old.has(i.k)&&i.k!=='rug');
+  B.items=[...kept.map(i=>{
+    // The washroom fittings follow their wall; the apartment lounge recentres in the wider bay.
+    if(i.y>12.85&&i.x<8.55&&['shower','vanity','toilet'].includes(i.k))return {...i,x:i.x-.29,w:i.k==='shower'?1.15:i.w};
+    if(i.y>9.4&&i.y<12&&['rug','sofa','coffee'].includes(i.k))return {...i,x:i.x-.38};
+    return i;
+  }),
+    item('bed',1.25,14.10,1.60,2.03,90),item('nightstand',.41,15.12,.44,.40,90),item('nightstand',.41,13.08,.44,.40,90),
+    item('rug',1.95,14.10,1.85,2.45),item('wallTv',3.01-.024,14.10,1.11,.048,-90),
+    item('closet',.75,11.40,1.10,.58,180),item('closet',2.535,11.40,.95,.58,180),
+    item('toilet',.56,10.52,.43,.65,90),item('vanity',1.69,9.65,1.0,.44,180),item('shower',2.615,10.20,.73,1.56),
+    item('toilet',3.52,9.75,.43,.65,180),item('vanity',4.48,10.43,1.10,.44,-90),
+    item('closet',4.435,11.70,1.18,.53,-90),
+    item('sofa',3.55,14.40,2.20,.86,90,1),item('lamp',3.40,15.72,.38,.38),item('art',3.135,14.40,1.28,.045,90,1),
+    item('rug',5.10,14.40,2.30,2.60),item('coffee',4.62,14.40,.80,.62,90),item('media',core.east-.11,14.40,2.0,.22,-90),
+  ];
+  B.wet=[rect(core.east+.10,12.85,8.17,15.96),rect(.20,9.42,3.01,10.99),rect(3.11,9.42,core.west-.10,10.99)];
+  B.stops=[B.stops[0],
+    stop('Lightwell lounge',[6.25,12.75],[3.55,15.30],-.10),stop('Lightwell bedroom',[2.50,12.25],[.80,14.60],-.12),
+    stop('Foot of the stair',[5.85,14.55],[6.30,11.20],.10,80),...B.stops.slice(3)];
+  B.dims=[dim('3.72 m lounge',[3.11,15.70],[core.east,15.70]),dim('4.76 m living bay',[core.east+.10,10.72],[11.70,10.72]),B.dims[2]];
+  B.notes='The switchback continues down the shaft: two seven-tread flights turn on a full-width landing and reach the lounge 0.50 m inside the shaft; the store beneath the upper flight is closed. Around it are the bedroom with wardrobes and its en-suite, a second washroom off the corridor, a cupboard and the lightwell lounge. The apartment, the east bedroom and the lightwell follow the placement model, with the washroom wall on the shaft line. The dark perimeter is an unassigned shell.';
 }

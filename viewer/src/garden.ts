@@ -2,6 +2,8 @@ import { Batch } from './batch';
 import { random } from './materials';
 import type { Palette } from './materials';
 import { pools,site,trees } from './plan';
+import { courtyard } from './courtyard';
+import type { Foliage } from './courtyard';
 
 function olive(b:Batch,x:number,y:number,h:number,seed:number,p:Palette){
   const r=random(seed), S=h/3.5;
@@ -45,7 +47,7 @@ function swimmingPools(p:Palette){
   b.box(x+.52,Y-.19,-.029,.50,.062,.022,p.steel,.006);
   return b.finish('Garden and south pools');
 }
-export function garden(p:Palette){
+export function garden(p:Palette,foliage:Foliage){
   const b=new Batch(),context=new Batch(),studio=new Batch(),boundary=new Batch(),neighbours=new Batch();
   // Ground outside the plot must not cap the basement or its two open lightwells.
   for(const x of [-100,site.plotWidth+100]){
@@ -62,8 +64,7 @@ export function garden(p:Palette){
   boundary.box(7.5,28.18,-.06,15.36,.18,1.49,p.plaster);boundary.box(7.5,28.18,1.43,15.39,.22,.06,p.stone);
   for(let j=0;j<5;j++)boundary.box(7.50,28.15,1.55+j*.08,14.98,.058,.040,p.walnut);
   for(let j=0;j<3;j++)b.box(5.27,-1.12-j*.72,.006,1.16,.54,.026,p.pavers,.008);
-  for(let j=0;j<16;j++)grassClump(b,.29+j*.455,-5.59,.78+(j%4)*.11,312+j,p);
-  for(let j=0;j<7;j++)grassClump(b,.24,-.48-j*.36,.83+(j%3)*.14,921+j,p);
+  for(let j=0;j<4;j++)b.box(10.20,.64+j*.67,.006,1.12,.52,.026,p.pavers,.008);
   for(let j=0;j<4;j++)b.box(10.03,20.78+j*1.41,.006,2.29,.89,.032,p.pavers);
   for(let j=0;j<5;j++)b.box(14.03,8.3+j*1.61,.011,1.26,.94,.038,p.pavers);
   for(const [x,y,h,seed] of trees){
@@ -75,5 +76,5 @@ export function garden(p:Palette){
   for(const [x,y,h,s] of [[-5,33,5.2,103],[6,38,5.65,177],[18,33,5.3,217],[2,-13,4.6,197],[13,-16,5.1,93]])olive(neighbours,x,y,h,s,p);
   for(const [x,y,h,s] of [[17.5,10.7,4.5,367],[19.2,15.4,5.8,291],[16.9,17.7,3.32,913],[-3.3,17.6,4.54,423],[11,31,4.2,516]])
     olive(neighbours,x,y,h,s,p);
-  return {site:b.finish('Site and garden'),water:swimmingPools(p),boundary:boundary.finish('Proposed boundary walls'),context:context.finish('Surrounding ground'),neighbours:neighbours.finish('Illustrative surroundings'),studio:studio.finish('Study plinth')};
+  return {court:courtyard(p,foliage),site:b.finish('Site and garden'),water:swimmingPools(p),boundary:boundary.finish('Proposed boundary walls'),context:context.finish('Surrounding ground'),neighbours:neighbours.finish('Illustrative surroundings'),studio:studio.finish('Study plinth')};
 }

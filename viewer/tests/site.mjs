@@ -68,20 +68,40 @@ try{
   await page.getByRole('button',{name:'Real site',exact:true}).click();assert.equal(await pose(),before);
   await page.locator('#viewpoint').selectOption('Yaakov Dori · south view');
   const indoor=await pose(),day=await capture('real-south');
-  assert.match(indoor,/Walk · G · 4\.980, 1\.350/);
+  assert.match(indoor,/Walk · G · 5\.390, 1\.350/);
   await page.getByRole('button',{name:'Study',exact:true}).click();
   const empty=await capture('study-south');assert.equal(await pose(),indoor);
-  assert.ok(await changedArea(day,empty)>.35,'Street and apartments must fill the window in Real site mode');
+  const indoorChange=await changedArea(day,empty);
+  assert.ok(indoorChange<.15,`The street should be screened from the living room: ${indoorChange}`);
   await page.getByRole('button',{name:'Real site',exact:true}).click();
   await page.getByRole('button',{name:'Night',exact:true}).click();
   assert.ok(await changedArea(day,await capture('night-south'))>.6);
   assert.equal(await pose(),indoor);
   await page.getByRole('button',{name:'Golden hour',exact:true}).click();await capture('late-south');
   await page.getByRole('button',{name:'Daylight',exact:true}).click();
+  await page.locator('#viewpoint').selectOption('Pool garden');
+  const pool=await capture('pool-garden'),poolPose=await pose();
+  await page.getByRole('button',{name:'Study',exact:true}).click();
+  const poolChange=await changedArea(pool,await capture('pool-garden-study'));
+  assert.equal(await pose(),poolPose);
+  assert.ok(poolChange<.10,`The screen behind the pool should hide the street in both modes: ${poolChange}`);
+  await page.getByRole('button',{name:'Real site',exact:true}).click();
+  await page.getByRole('button',{name:'Night',exact:true}).click();
+  assert.ok(await changedArea(pool,await capture('pool-garden-night'))>.55);
+  await page.getByRole('button',{name:'Daylight',exact:true}).click();
   for(const [floor,name] of [['F','first floor'],['A','terrace']]){
     await page.locator('#viewpoint').selectOption(`Yaakov Dori · ${name}`);
-    assert.equal(await page.locator('main').getAttribute('data-floor'),floor);await capture('real-south-'+floor);
+    assert.equal(await page.locator('main').getAttribute('data-floor'),floor);
+    const outdoor=await capture('real-south-'+floor);
+    if(floor==='A'){
+      await page.getByRole('button',{name:'Study',exact:true}).click();
+      const roofChange=await changedArea(outdoor,await capture('study-south-A'));
+      assert.ok(roofChange>.32,`The real street must still be visible over the glass guard: ${roofChange}`);
+      await page.getByRole('button',{name:'Real site',exact:true}).click();
+    }
   }
+  await page.locator('#viewpoint').selectOption('South roof terrace');await capture('roof-glass');
+  await page.locator('#viewpoint').selectOption('South gates');await capture('entrance-gates');
   await page.locator('#viewpoint').selectOption('South glazing');await capture('real-south-living');
   for(const [name,label] of [['Real site · timber neighbour','real-neighbour'],['Real site · garden panorama','real-house'],['Real site · street','real-street'],['Garden living','real-interior'],['Terrace','real-terrace']]){
     await page.locator('#viewpoint').selectOption(name);await capture(label);
@@ -129,7 +149,7 @@ try{
       return values[1]/values[0];
     },snapshot);
     if(tracingRear)assert.ok(detail>.55,`Refinement must preserve photographic detail, not denoise the source photos: ${detail}`);
-    else assert.ok(detail>.25,`Refinement must retain visible detail in the opposite facade: ${detail}`);
+    else assert.ok(detail>.25,`Refinement must retain detail in the south garden screen: ${detail}`);
     if(output)await page.screenshot({path:join(output,'real-site-refined.png')});
   }
   await page.keyboard.press('Escape');
@@ -153,7 +173,7 @@ try{
   if(output)await phone.screenshot({path:join(output,'mobile-site-photos.png')});
   await mobile.close();
   assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
-  console.log('Passed: offline independent file, 3 photo boundaries, 3D street across three floors, lighting, 14 photos, same-pose switch, 1920px photo, plan persistence, exterior/cutaway and mobile controls.');
+  console.log('Passed: offline file, 3 photo boundaries, screened living room and pool, street above the glass terrace, lighting, 14 photos, same-pose switch, 1920px photo, plan persistence, exterior/cutaway and mobile controls.');
 }finally{
   await browser.close();
   await rm(file);await rmdir(dir);

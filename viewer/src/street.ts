@@ -285,5 +285,5 @@ export function southStreet(base:StreetBase,photos:StreetPhotos){
   car(way,m,-19.42,near-1.16,road,0,m.pearl);
   const group=way.finish('Yaakov Dori street');
   group.add(block.finish('Opposite residence'),plants.finish('Street planting'));
-  return {group,setNight:m.setNight};
+  return {group,setNight:m.setNight,foliage:{hedge:m.hedge,crown:m.crown}};
 }

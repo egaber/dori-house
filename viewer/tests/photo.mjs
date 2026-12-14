@@ -18,7 +18,7 @@ try{
   const viewer=page.locator('main[data-ready]:not([data-ready="loading"])');
   await viewer.waitFor({timeout:180000});
   assert.equal(await viewer.getAttribute('data-ready'),'yes',errors.join('\n')||'The 3D viewer could not start');
-  for(const [name,file] of [['Welcome bench','garden-entry'],['Front entry closet','front-entry'],['Front suite','bedroom'],['Garden living','living'],['Garden kitchen','garden-kitchen']]){
+  for(const [name,file] of [['Welcome bench','garden-entry'],['Front entry bench','front-entry'],['Front suite','bedroom'],['Garden living','living'],['Garden kitchen','garden-kitchen']]){
     await page.getByLabel('VIEWPOINT',{exact:true}).selectOption(name);
     if(output)await page.screenshot({path:join(output,file+'.jpg'),quality:90});
   }

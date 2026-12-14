@@ -1,7 +1,8 @@
 import * as T from 'three';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
 import { inside,sillOf,wallParts,footprint,placedRect } from './plan';
-import { benchLayout } from './entry';
+import { withEntry } from './entry';
+import type { EntryDesign } from './homeDesign';
 import { visibleWalls } from './gardenDesign';
 import type { GardenDesign } from './gardenDesign';
 import type { Level,Rect } from './plan';
@@ -34,15 +35,15 @@ export class RoomLight {
     }
   }
   invalidate(){this.key='';}
-  update(l:Level,x:number,y:number,light:Light,interior:boolean,fast:boolean,glazing:GardenDesign['glazing']){
+  update(l:Level,x:number,y:number,light:Light,interior:boolean,fast:boolean,glazing:GardenDesign['glazing'],entry:EntryDesign){
     const late=light==='late';
     const indoor=interior&&l.floor.some(r=>inside(r,x,y));
     const walls=visibleWalls(l,glazing);
     const blockers=indoor?walls.flatMap(w=>wallParts(w,l.clear)).filter(s=>s.type==='wall'&&s.bottom<1.6&&s.top>1.6).map(s=>s.bounds):[];
     if(indoor){
-      for(const i of l.items)if(i.k==='entryCloset'){
-        for(const part of benchLayout(i.w,i.d,l.clear,i.style===1).parts)if(part.low<1.6&&part.high>1.6)blockers.push(placedRect(i,part.r));
-      }else if(i.k==='closet'&&i.style===1)blockers.push(footprint(i));
+      for(const {unit:i,bench,cubbies} of withEntry(l,entry))if(bench){
+        for(const part of bench.parts)if(part.low<1.6&&part.high>1.6)blockers.push(placedRect(i,part.r));
+      }else if(cubbies||(i.k==='closet'&&i.style===1))blockers.push(footprint(i));
     }
     const apertures=indoor&&light!=='night'?walls.flatMap(w=>w.gaps.filter(g=>g.id&&!g.leaf).map(g=>{
       const cx=w.axis==='x'?g.at+g.w/2:w.line,cy=w.axis==='y'?g.at+g.w/2:w.line;

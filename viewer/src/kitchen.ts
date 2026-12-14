@@ -33,7 +33,7 @@ function topCupboards(b:Batch,left:number,right:number,d:number,z:number,h:numbe
   }
 }
 type UpperFinishes=Pick<Palette,'sage'|'edge'|'brass'|'brushedOak'|'walnut'|'glow'|'white'|'porcelain'|'leaf'|'leafLight'|'leafDark'>;
-function trailingPlant(b:Batch,x:number,p:UpperFinishes){
+export function trailingPlant(b:Batch,x:number,p:UpperFinishes){
   const greens=[p.leaf,p.leafLight,p.leafDark],y=.108;
   function pothosLeaf(X:number,Y:number,Z:number,a:number,length:number,rise:number,m:M){
     const dx=Math.cos(a),dy=Math.sin(a);

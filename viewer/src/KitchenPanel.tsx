@@ -1,23 +1,27 @@
-import { useState } from 'react';
+import { useId,useState } from 'react';
 import { ArrowUpRight,RotateCcw,X } from 'lucide-react';
 import { byId } from './levels';
 import { gardenGapCm,islandSeats,isGardenIsland,islandLayout,maxPull,pierWidths,tucked } from './gardenDesign';
 import type { GardenDesign,Glazing } from './gardenDesign';
+import { defaultSetback,maxSetback } from './south';
 
-export function FinishSwitch<T extends string>({label,options,value,select,view,children}:{
+export function FinishSwitch<T extends string|number>({label,options,value,select,view,samples,detail,children}:{
   label:string; options:[T,string,string?][]; value:T; select:(choice:T)=>void; view?:()=>void; children?:React.ReactNode;
+  samples?:ReadonlyMap<T,string>; detail?:string;
 }){
-  const choices=<div className="seg" role="group" aria-label={label}>
+  const choices=<div className={samples?'seg samples':'seg'} role="group" aria-label={label}>
     {!view&&<span className="eyebrow">{label}</span>}
     {options.map(([key,text,short])=><button key={key} data-finish={key} aria-label={text} aria-pressed={value===key} onClick={()=>select(key)}
       onPointerUp={e=>{
         // Chromium can suppress the first click after a two-finger walk.
         if(e.pointerType==='touch'&&e.isPrimary&&document.elementFromPoint(e.clientX,e.clientY)===e.currentTarget)select(key);
-      }}>{short?<><span className="longName">{text}</span><span className="shortName">{short}</span></>:text}</button>)}
+      }}>{samples&&<img alt="" src={samples.get(key)}/>}{short?<><span className="longName">{text}</span><span className="shortName">{short}</span></>:text}</button>)}
     {children}
   </div>;
   return view?<div className="wallChoice">
-    <button className="wallJump eyebrow" aria-label={`View ${label}`} title={`View ${label}`} onClick={view}>{label}<ArrowUpRight/></button>
+    <button className="wallJump eyebrow" aria-label={`View ${label}`} title={`View ${label}`} onClick={view}>{label}<ArrowUpRight/>
+      {detail&&<span className="finishDetail">{detail}</span>}
+    </button>
     {choices}
   </div>:choices;
 }
@@ -27,6 +31,17 @@ export function SouthDiningSwitch({design,select,visit}:{
 }){
   return <FinishSwitch label="South dining" view={()=>visit('South dining')} value={design.southDining}
     select={southDining=>select({southDining})} options={[['west','West window','West'],['island','By island']]}/>;
+}
+
+export function SouthSetback({design,select}:{design:GardenDesign;select:(d:Partial<GardenDesign>)=>void}){
+  const id=useId(),cm=design.southSetback;
+  return <div className="setback">
+    <label htmlFor={id}>Living room <span>{cm} cm back</span></label>
+    <input id={id} type="range" aria-label="Move living room back" aria-valuetext={`${cm} cm back`}
+      min={0} max={maxSetback} step={1} value={cm} onChange={e=>select({southSetback:e.target.valueAsNumber})}/>
+    <button title={`Reset to ${defaultSetback} cm back`} aria-label="Reset living room position" disabled={cm===defaultSetback}
+      onClick={()=>select({southSetback:defaultSetback})}><RotateCcw/></button>
+  </div>;
 }
 
 const island=byId.G.items.find(isGardenIsland)!;
@@ -75,7 +90,10 @@ export function KitchenPanel({design,select,visit,close,south=false}:{
         <span aria-live="polite">{gap===undefined?'Recessed entry':gap===0?'Continuous glass':`Gap: ${gap} cm`} · {byId.G.clear.toFixed(2)} m high</span>
       </div>}
     </div>
-    {south?<p className="kitchenTip">Both kitchens share the island finishes. Choose South dining to compare the two table positions from the same spot.</p>:<>
+    {south?<>
+      <SouthSetback design={design} select={select}/>
+      <p className="kitchenTip">Both kitchens share the island finishes. Move the seating back for more room around the table. The TV and table stay put.</p>
+    </>:<>
     <div className="stoolControls">
       <div className="stoolTitle">
         <button className="wallJump eyebrow" title="View bar stools" onClick={go('Oak bar stools')}>Bar stools<ArrowUpRight/></button>

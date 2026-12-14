@@ -2,14 +2,15 @@ import type { Batch } from './batch';
 import { random } from './materials';
 import type { StreetMaterials } from './streetMaterials';
 
-export function streetPlanting(b:Batch,m:StreetMaterials){
+type PlantMaterials=Pick<StreetMaterials,'hedge'|'crown'|'leaf'|'leafDark'|'bark'|'trunk'>;
+export function streetPlanting(b:Batch,m:PlantMaterials){
   const r=random(569),tau=Math.PI*2;
   // Fixed, curved sprays sit on the tips of independent branches. They don't
   // turn with the camera or flatten into one silhouette from upstairs.
-  function spray(x:number,y:number,z:number,w:number,h:number,angle:number,dense:boolean){
+  function spray(x:number,y:number,z:number,w:number,h:number,angle:number,dense:boolean,depth=1){
     const c=Math.cos(angle),s=Math.sin(angle),lean=(r()-.5)*h,roll=(r()-.5)*h*.65;
     b.surface(2,1,(u,v)=>{
-      const a=(u-.5)*w,d=(v-.5)*lean+.12*w*Math.sin(u*Math.PI);
+      const a=(u-.5)*w,d=depth*((v-.5)*lean+.12*w*Math.sin(u*Math.PI));
       return [x+c*a-s*d,y+s*a+c*d,z+(v-.5)*h+(u-.5)*roll];
     },dense?m.hedge:m.crown,r()>.5?1:-1);
   }
@@ -66,5 +67,5 @@ export function streetPlanting(b:Batch,m:StreetMaterials){
       }
     }
   }
-  return {tree,shrub,palm,thicket};
+  return {tree,shrub,palm,thicket,spray};
 }

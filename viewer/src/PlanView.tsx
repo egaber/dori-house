@@ -1,14 +1,18 @@
-import { memo, useRef } from 'react';
+import { memo, useId, useRef } from 'react';
 import type { MouseEvent } from 'react';
 import { levels,byId,bridgeDeck,bridgeGuard } from './levels';
+import { roofOrigin,roofStyle,type RoofFloor } from './roofFloor';
 import { stairs,basementFlight,windowTreads } from './navigation';
 import type { Step } from './navigation';
 import { basementAccess } from './stairAccess';
-import { benchLayout,wardrobePanels } from './entry';
+import { withEntry,wardrobePanels } from './entry';
+import { entryProjection,mainEntry } from './homeDesign';
+import type { EntryDesign } from './homeDesign';
+import { pergolaLayout,type PergolaDesign } from './pergolaDesign';
 import { frontBody,hobZones,islandSeats,islandLayout,isGardenRun,visibleWalls,wallFit,tallBay } from './gardenDesign';
 import type { GardenDesign } from './gardenDesign';
 import { wallParts,wallRect,doorSpan,footprint,placedRect,pools,southLawns,wardrobeFront } from './plan';
-import { diningChairs,diningLocations,tableDiameter } from './south';
+import { apron,diningChairs,diningLocations,driveGate,drivePaving,gardenGate,outdoorFit,shoeBench,southBeds,southSeating,southWalls,tableDiameter,withSetback } from './south';
 import type { Level,Pt,Rect,Wall,Gap } from './plan';
 
 const box=(r:Rect)=>({x:r.x,y:r.y,width:r.X-r.x,height:r.Y-r.y});
@@ -45,12 +49,31 @@ function DoubleHeight({l,mini}:{l:Level;mini:boolean}){
     {!mini&&<text className="descentLabel" transform={`translate(${(x+X)/2} ${(y+Y)/2+.31}) scale(1 -1)`} textAnchor="middle">OPEN</text>}
   </g>;
 }
-const Drawing=memo(function Drawing({l,mini,stools,glazing,southDining}:{l:Level;mini:boolean}&Pick<GardenDesign,'stools'|'glazing'|'southDining'>){
+function RoofJoints({decks,finish}:{decks:Rect[];finish:RoofFloor}){
+  const pattern=useId(),s=roofStyle(finish);
+  if(s.id==='original')return null;
+  const w=s.width/100,h=s.depth/100;
+  return <g data-roof-floor={finish}>
+    <defs><pattern id={pattern} patternUnits="userSpaceOnUse" width={w} height={h} x={roofOrigin}>
+      <path d={s.id==='teak'?`M0 0H${w}`:`M0 ${h}V0H${w}`} fill="none" stroke="var(--cp-border-strong)" strokeWidth=".04"/>
+    </pattern></defs>
+    {decks.map((r,i)=><rect key={i} {...box(r)} fill={`url(#${pattern})`}><title>{s.label}</title></rect>)}
+  </g>;
+}
+const Drawing=memo(function Drawing({l,mini,stools,glazing,southDining,southSetback,roofFloor,...entry}:{l:Level;mini:boolean;roofFloor:RoofFloor}&Pick<GardenDesign,'stools'|'glazing'|'southDining'|'southSetback'>&EntryDesign){
+  const projection=l.id==='G'?entryProjection(entry):undefined;
   return <>
     {l.deck.map((r,j)=><rect key={`d${j}`} {...box(r)} className="plot"/>)}
+    {l.id==='A'&&!mini&&<RoofJoints decks={l.deck} finish={roofFloor}/>}
     {l.id==='G'&&<>
       {southLawns.map((r,j)=><rect key={j} {...box(r)} className="lawn"><title>South lawn</title></rect>)}
+      <rect data-prep-apron="" {...box(apron)} className="plot"><title>Outdoor kitchen · 120 cm work aisle</title></rect>
       {pools.map((r,j)=><rect key={j} {...box(r)} className="yardFeature"><title>{j?'South pool · illustrative':'Garden pool'}</title></rect>)}
+      {drivePaving.map((r,j)=><rect key={j} {...box(r)} className="plot"/>)}
+      {southWalls.map((r,j)=><rect key={j} {...box(r)} className="lowWall"><title>Courtyard wall</title></rect>)}
+      {southBeds.map((r,j)=><rect key={j} {...box(r)} className="screenBed"><title>Tall privacy planting</title></rect>)}
+      <rect data-south-gate="walk" {...box(gardenGate)} className="window"><title>Sliding pedestrian gate</title></rect>
+      <rect data-south-gate="drive" {...box(driveGate)} className="window"><title>Double vehicle gate</title></rect>
     </>}
     {l.floor.map((r,j)=><rect key={`s${j}`} {...box(r)} className="slab"/>)}
     <DoubleHeight l={l} mini={mini}/>
@@ -61,30 +84,52 @@ const Drawing=memo(function Drawing({l,mini,stools,glazing,southDining}:{l:Level
       <circle r={tableDiameter/2} className="fixture"/>
     </g>}
     {[...l.wet,...l.raw].map((r,j)=><rect key={`r${j}`} {...box(r)} className="wet"/>)}
-    {l.items.filter(i=>i.k!=='art'&&i.k!=='rug'&&i.k!=='lamp').map((i,j)=>{
+    {withEntry(l,entry).map(({item:base,unit,bench,cubbies},j)=>{
+      if(base.k==='art'||base.k==='rug'||base.k==='lamp')return null;
+      const i=withSetback(base,southSetback);
       const r=footprint(i);
+      if(i.k==='shoeBench')return <g key={j} data-welcome-seat="" data-shoe-bench="" transform={`translate(${i.x} ${i.y})`}>
+        <rect x={-i.w/2} y={-i.d/2} width={i.w} height={i.d} className="fixture"><title>Oak storage bench · 130 × 30 cm</title></rect>
+        <rect x={shoeBench.seatX-shoeBench.seatW/2} y={-i.d/2+.018} width={shoeBench.seatW} height={i.d-.036} rx=".06" className="plot"/>
+        <circle cx={shoeBench.potX} r=".119" fill="var(--cp-success)"><title>Planter</title></circle>
+      </g>;
+      if(i.k==='patioSeat')return <g key={j} data-patio-seat="" transform={`translate(${i.x} ${i.y}) rotate(${i.a})`}>
+        <title>Garden seating</title>
+        <rect x={-i.w/2} y={-i.d/2} width={i.w} height={i.d} rx=".055" className="fixture"/>
+        <rect x={-i.w/2+.063} y={i.d/2-.20} width={i.w-.126} height=".16" rx=".045" className="plot"/>
+      </g>;
+      if(i.k==='patioTable')return <ellipse key={j} data-patio-table="" cx={i.x} cy={i.y} rx={i.w/2} ry={i.d/2} className="fixture"><title>Garden table</title></ellipse>;
       if(i.k==='fridge'&&i.fit==='recess')return <g key={j} data-south-fridge="">
         <rect {...box(r)} className="fixture"><title>Recessed refrigerator</title></rect>
         <path d={`M${r.x+.05} ${r.y}V${r.Y}M${r.x} ${i.y}h.05`} stroke="var(--cp-text)" strokeWidth=".042"/>
       </g>;
-      if(i.k==='island'||(i.k==='kitchen'&&l.id==='G')){
+      if(i.k==='island'||i.k==='outdoorKitchen'||(i.k==='kitchen'&&l.id==='G')){
+        const outside=i.k==='outdoorKitchen';
         const sink=i.k==='kitchen'?wallFit(i,isGardenRun(l,i)):null;
-        const hob=i.k==='island'?(i.fit==='oak'?islandLayout(i).hob:frontBody(i).hob):sink?.hob;
-        return <g key={j} data-island={i.k==='island'?i.fit:undefined} transform={`translate(${i.x} ${i.y}) rotate(${i.a})`}>
-          <rect x={-i.w/2} y={-i.d/2} width={i.w} height={i.d} className="fixture"><title>{sink?'Sink wall':'Six-seat island'}</title></rect>
-          {sink&&i.fit==='sink-niche'&&[sink.l,sink.l+tallBay,sink.workRight,sink.workRight+tallBay].map(x=>
+        const fit=outside?outdoorFit:sink;
+        const hob=i.k==='island'?(i.fit==='oak'?islandLayout(i).hob:frontBody(i).hob):fit?.hob;
+        return <g key={j} data-island={i.k==='island'?i.fit:undefined} data-outdoor-kitchen={outside?'':undefined} transform={`translate(${i.x} ${i.y}) rotate(${i.a})`}>
+          <rect x={-i.w/2} y={-i.d/2} width={i.w} height={i.d} className="fixture"><title>{outside?'Outdoor kitchen · 204 × 62 cm':sink?'Sink wall':'Six-seat island'}</title></rect>
+          {sink&&i.k==='kitchen'&&i.fit==='sink-niche'&&[sink.l,sink.l+tallBay,sink.workRight,sink.workRight+tallBay].map(x=>
             <rect key={x} data-south-tall="" x={x} y={-i.d/2} width={tallBay} height={i.d} className="stoolFoot"><title>60 cm tall cabinet</title></rect>)}
           {i.k==='island'&&islandSeats(i,stools).map((seat,n)=><rect key={n} {...box(seat.bounds)} rx=".13" className="fixture stoolFoot" data-stool={n+1}/>)}
-          {sink&&<rect x={sink.sinkX-sink.sinkW/2} y="-.20" width={sink.sinkW} height=".38" rx=".05" className="sinkBowl"><title>Sink</title></rect>}
-          {hob&&<g data-hob={sink?'wall':i.fit==='pine'?'south-island':'island'}>
+          {fit&&<rect x={fit.sinkX-fit.sinkW/2} y="-.203" width={fit.sinkW} height=".382" rx=".05" className="sinkBowl"><title>Sink</title></rect>}
+          {hob&&<g data-hob={outside?'outdoor':sink?'wall':i.k==='island'&&i.fit==='pine'?'south-island':'island'}>
             <rect x={hob.x-hob.w/2} y={hob.y-hob.d/2} width={hob.w} height={hob.d} rx=".025" className="lowWall"/>
             {hobZones(hob).map(({x,y,rad},k)=><circle key={k} cx={x} cy={y} r={rad} stroke="var(--cp-surface)" strokeWidth=".03" fill="none"/>)}
           </g>}
         </g>;
       }
-      if(i.k==='entryCloset'){
-        const seat=placedRect(i,benchLayout(i.w,i.d,l.clear,i.style===1).seat);
-        return <g key={j} data-welcome-seat=""><rect {...box(r)} className="fixture"/><rect {...box(seat)} className="plot"><title>Built-in oak bench</title></rect></g>;
+      if(cubbies)return <g key={j} data-entry-end="oak">
+        <rect {...box(r)} className="fixture"><title>Open oak cubbies · {Math.round(i.w*100)} × {Math.round(i.d*100)} cm</title></rect>
+        <path d={`M${r.x} ${i.y}H${r.X}M${i.x} ${r.y}V${r.Y}`} stroke="var(--cp-accent)" strokeWidth=".04"/>
+      </g>;
+      if(bench){
+        const seat=placedRect(unit,bench.seat),north=mainEntry(l,i);
+        return <g key={j} data-welcome-seat="" data-entry-storage={north?entry.entryStorage:undefined} data-entry-bench={north?entry.entryBench:undefined}>
+          <rect {...box(r)} className="fixture"><title>Bench unit · {Math.round(i.w*100)} × {Math.round(i.d*100)} cm</title></rect>
+          <rect {...box(seat)} className={north?'seatOpening':'plot'}><title>Built-in oak bench</title></rect>
+        </g>;
       }
       if(!mini&&l.id==='F'&&i.k==='closet'&&i.style===1)return <g key={j} transform={`translate(${i.x} ${i.y}) rotate(${i.a})`}>
         <rect x={-i.w/2} y={-i.d/2} width={i.w} height={i.d} className="fixture"/>
@@ -93,14 +138,15 @@ const Drawing=memo(function Drawing({l,mini,stools,glazing,southDining}:{l:Level
           <title>Wardrobe swing · {Math.round(span*100)} cm</title>
         </path>)}
       </g>;
-      if(i.k==='armchair'||(i.k==='bed'&&i.style===2))return <g key={j} transform={`translate(${i.x} ${i.y}) rotate(${i.a})`}>
-        <title>{i.k==='bed'?'Primary bed':i.style===2?'Pink armchair':'Family armchair'}</title>
+      if(i.k==='armchair'||i.k==='entryArmchair'||(i.k==='bed'&&i.style===2))return <g key={j} transform={`translate(${i.x} ${i.y}) rotate(${i.a})`}>
+        <title>{i.k==='bed'?'Primary bed':i.k==='entryArmchair'?'Living room armchair':i.style===2?'Pink armchair':'Family armchair'}</title>
         <rect x={-i.w/2} y={-i.d/2} width={i.w} height={i.d} rx=".07" className="fixture"/>
         <rect x={-i.w/2+.06} y={i.d/2-.16} width={i.w-.12} height=".13" rx=".05" className="fixture"/>
       </g>;
       if(i.k==='wallTv')return <rect key={j} {...box(r)} className="lowWall"><title>Wall-mounted TV</title></rect>;
       if(i.k==='nightstand')return <rect key={j} {...box(r)} className="fixture"><title>Oak nightstand</title></rect>;
       if(i.k==='hamper')return <circle key={j} cx={i.x} cy={i.y} r={i.w/2} className="fixture"><title>Laundry basket</title></circle>;
+      if(i.k==='sofa'&&southSeating.includes(base))return <rect key={j} data-south-sofa="" {...box(r)} rx=".09" className="fixture"><title>South sofa · {southSetback} cm back</title></rect>;
       return ['coffee','dining','plant'].includes(i.k)?<ellipse key={j} cx={i.x} cy={i.y} rx={(r.X-r.x)/2} ry={(r.Y-r.y)/2} className="fixture"/>:
         <rect key={j} {...box(r)} rx={i.k==='sofa'||i.k==='bed'?.09:.015} className="fixture"/>;
     })}
@@ -117,11 +163,12 @@ const Drawing=memo(function Drawing({l,mini,stools,glazing,southDining}:{l:Level
       </g>;
     })}
     {visibleWalls(l,glazing).map((w,j)=><g key={j}>
+      {w.guard==='glass'&&<rect data-glass-guard="" {...box(wallRect(w,w.lo,w.hi))} className="window"><title>Clear glass guard · {w.height} m</title></rect>}
       {wallParts(w,l.clear).filter(s=>s.type==='wall'&&(s.bottom===0&&s.top>.09)).map((s,k)=><rect key={k} {...box(s.bounds)} className={s.top<1.6?'lowWall':'wall'}/>)}
       {w.gaps.filter(g=>g.id&&!g.leaf).map(g=><rect key={g.id} {...box(wallRect(w,g.at,g.at+g.w,.048))} className="window"/>)}
       {w.gaps.map(g=>g.slider&&<path key={g.id} data-garden-slider={g.id==='Panorama'?'':undefined} data-south-slider={g.id!=='Panorama'?g.id:undefined} stroke="var(--cp-text)" strokeWidth=".048" d={`M${g.slider.lo} ${w.line-.10}H${g.slider.hi}`}><title>Automatic sliding panel</title></path>)}
-      {w.gaps.filter(g=>g.leaf).map(g=><g key={g.at} data-door={g.leaf}>
-        {g.leaf==='concealed'?<><title>{l.id==='F'?'Concealed ensuite door':'Concealed room door'}</title><path className="treadOver" d={`M${g.at} ${wardrobeFront(w)}h${g.w}`}/></>:
+      {w.gaps.filter(g=>g.leaf).map(g=><g key={g.at} data-door={g.leaf==='concealed'&&projection===0?'interior':g.leaf}>
+        {g.leaf==='concealed'&&projection!==0?<><title>{l.id==='F'?'Concealed ensuite door':'Concealed room door'}</title><path className="treadOver" d={`M${g.at} ${wardrobeFront(w,projection)}h${g.w}`}/></>:
           g.leaf==='entrance'?<rect {...box(wallRect(w,g.at,g.at+g.w,.086))} className="lowWall"><title>Entrance door</title></rect>:
           <InteriorDoor w={w} g={g}/>}
       </g>)}
@@ -131,7 +178,18 @@ const Drawing=memo(function Drawing({l,mini,stools,glazing,southDining}:{l:Level
     </g>)}
   </>;
 });
-export function PlanView({l,design,mini=false,position,yaw=0,points=[],control,onPoint}:{l:Level;design:GardenDesign;mini?:boolean;position?:Pt;yaw?:number;points?:Pt[];control?:number;onPoint?:(p:Pt)=>void}){
+function PergolaOutline({design}:{design:PergolaDesign}){
+  const {bounds:r,posts,width,depth}=pergolaLayout(design);
+  return <g data-pergola={design.pergolaType} fill="var(--cp-accent)">
+    <title>North pergola · {width.toFixed(2)} × {depth.toFixed(2)} m</title>
+    <rect {...box(r)} fill="var(--cp-highlight)" stroke="var(--cp-accent)" strokeWidth=".05" strokeDasharray=".20 .10"/>
+    {posts.map(post=><rect key={post.x} {...box(post)} stroke="var(--cp-accent)" strokeWidth=".04"/>)}
+    <text transform={`translate(${(r.x+r.X)/2} ${(r.y+r.Y)/2-.1}) scale(1 -1)`} fontSize=".31" textAnchor="middle">
+      {width>=3.6?`${width.toFixed(2)} × ${depth.toFixed(2)} m`:'Pergola'}
+    </text>
+  </g>;
+}
+export function PlanView({l,design,mini=false,position,yaw=0,points=[],control,onPoint}:{l:Level;design:GardenDesign&EntryDesign&PergolaDesign&{roofFloor:RoofFloor};mini?:boolean;position?:Pt;yaw?:number;points?:Pt[];control?:number;onPoint?:(p:Pt)=>void}){
   const ref=useRef<SVGGElement>(null);
   const siteView=l.id==='G'&&(!mini||(position&&(position[1]>17.1||position[1]<-.6||position[0]>12.9)));
   const bounds=siteView?[-1.3,-29.3,17.6,36.4]:l.id==='A'?[-.94,-14.5,14.4,17.85]:[-1.05,l.id==='B'?-18.55:-17.1,l.id==='B'?15.5:14.6,l.id==='B'?19.6:18.15];
@@ -143,7 +201,9 @@ export function PlanView({l,design,mini=false,position,yaw=0,points=[],control,o
   }
   return <svg className={`planDrawing ${mini?'miniDrawing':''}`} aria-label={`${l.name} model plan, sheet-up orientation`} role="img" viewBox={bounds.join(' ')} onClick={click}>
     <g ref={ref} transform="scale(1 -1)">
-      <Drawing l={l} mini={mini} stools={design.stools} glazing={design.glazing} southDining={design.southDining}/>
+      <Drawing l={l} mini={mini} roofFloor={design.roofFloor} stools={design.stools} glazing={design.glazing} southDining={design.southDining} southSetback={design.southSetback}
+        entryDepth={design.entryDepth} entryStorage={design.entryStorage} entryBench={design.entryBench} entryEnd={design.entryEnd}/>
+      {siteView&&design.pergola&&<PergolaOutline design={design}/>}
       {measure&&<g className="measureLine">
         <line x1={measure[0][0]} y1={measure[0][1]} x2={measure[1][0]} y2={measure[1][1]}/>
         {measure.map(([x,y],j)=><circle key={j} cx={x} cy={y} r=".12"/>)}

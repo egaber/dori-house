@@ -5,9 +5,10 @@ export interface Rect { x: number; y: number; X: number; Y: number }
 export const rect = (x: number, y: number, X: number, Y: number): Rect => ({ x, y, X, Y });
 export const inside = (r: Rect, x: number, y: number) => x >= r.x && x <= r.X && y >= r.y && y <= r.Y;
 export type DoorKind = 'entrance'|'concealed'|'interior'|'country'|'belgian';
-export interface Gap { at: number; w: number; h: number; sill?: number; id?: string; pass: boolean; leaf?:DoorKind; swingSide?:1|-1; slider?:{lo:number;hi:number} }
+export interface Gap { at: number; w: number; h: number; sill?: number; id?: string; pass: boolean; leaf?:DoorKind; swingSide?:1|-1; slider?:{lo:number;hi:number}; muntins?:boolean }
 export interface Wall {
   axis: 'x' | 'y'; line: number; lo: number; hi: number; t: number; gaps: Gap[]; height?: number;
+  guard?: 'glass';
   stairFace?: {side:1|-1; lo:number; hi:number};
 }
 export const H = (line: number, lo: number, hi: number, t: number, gaps: Gap[] = [], height?: number): Wall => ({ axis: 'x', line, lo, hi, t, gaps, height });
@@ -30,6 +31,7 @@ export function wallRect(w: Wall, lo: number, hi: number, t = w.t): Rect {
 }
 export function wallParts(w: Wall, clear: number): Part[] {
   const p: Part[] = [], top = w.height ?? clear;
+  if(w.guard==='glass')return [{bounds:wallRect(w,w.lo,w.hi),bottom:0,top,type:'glass'}];
   function add(lo: number, hi: number, b: number, h: number, glass = 0) {
     if (hi-lo > .0001 && h-b > .0001) p.push({ bounds: wallRect(w, lo, hi, glass || w.t), bottom: b, top: h, type: glass ? 'glass' : 'wall' });
   }
@@ -48,12 +50,13 @@ export function wallParts(w: Wall, clear: number): Part[] {
   add(mark,w.hi,0,top);
   return p;
 }
-type LooseKind = 'sofa'|'lounge'|'entryArmchair'|'armchair'|'coffee'|'hamper'|'bed'|'nightstand'|'desk'|'closet'|'entryCloset'|'dining'|'rug'|'media'|'wallTv'|'vanity'|'shower'|'toilet'|'plant'|'art'|'shelf'|'lamp';
+type LooseKind = 'sofa'|'lounge'|'entryArmchair'|'armchair'|'coffee'|'hamper'|'bed'|'nightstand'|'desk'|'closet'|'entryCloset'|'dining'|'rug'|'media'|'wallTv'|'vanity'|'shower'|'toilet'|'plant'|'art'|'shelf'|'lamp'
+  |'shoeBench'|'patioSeat'|'patioTable'|'outdoorKitchen';
 export type KitchenSpec = {k:'kitchen';fit:'appliance-wall'|'sink-niche'|'window-run'} | {k:'island';fit:'oak'|'pine'} | {k:'fridge';fit:'tower'|'recess'};
 export type Kind = LooseKind | KitchenSpec['k'];
 export const wardrobeHeight=(ceiling:number)=>ceiling-.015;
 export const wardrobeDepth=.60;
-export const wardrobeFront=(w:Wall)=>w.line+w.t/2+wardrobeDepth;
+export const wardrobeFront=(w:Wall,depth=wardrobeDepth)=>w.line+w.t/2+depth;
 export const wallTvCenter=1.14;
 export const screenHeight=(width:number)=>width*9/16;
 interface Placement {x:number;y:number;w:number;d:number;a:number;style:number}
@@ -92,4 +95,4 @@ export const pools=[site.yardFeature,site.southPool];
 export const southLawns=[rect(0,-2.95,7.48,-.72),rect(9.55,site.front,site.plotWidth,3.05),rect(12,3.05,site.plotWidth,6.92)];
 export const externalWell = rect(11.9,7.15,13.21,17.62);
 export const rearWell = rect(.2,16.16,11.70,17.42);
-export const trees = [[2.08,21.05,3.68,42],[12.35,24.88,4.3,353],[13.88,19.73,2.92,79],[13.63,2.08,3.49,47],[.95,-1.85,2.85,92]] as const;
+export const trees = [[2.08,21.05,3.68,42],[12.35,24.88,4.3,353],[13.88,19.73,2.92,79],[.95,-1.85,2.85,92]] as const;

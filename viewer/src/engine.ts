@@ -12,8 +12,13 @@ import { palette,railColor } from './materials';
 import type { RailFinish } from './materials';
 import type { ArmchairStyle } from './seating';
 import { initialRail,initialStairs,initialRailing,initialOffice,initialChairs,initialTvWall,initialSouthTv,initialStairWall,initialDesign,initialLight,startSouth } from './options';
-import { southLiving } from './south';
+import { initialRoofFloor,startTerrace } from './options';
+import { roofFlooring,type RoofFloor } from './roofFloor';
+import { patioItems,poolLounge,southEntry,southLiving,withSetback } from './south';
 import type { GardenDesign } from './gardenDesign';
+import { entryKeys,type EntryDesign } from './homeDesign';
+import { defaultPergola,pergolaKeys,pergolaLayout,pergolaPositionKeys,type PergolaDesign } from './pergolaDesign';
+import { withEntry } from './entry';
 import type { TvWall,StairWall,StairStyle,Railing,Light,OfficeLayout } from './options';
 import { buildLevel,buildStairs } from './architecture';
 import { Annotator,Picker,align,furnitureTags,metres,reading,roomSpan } from './measure';
@@ -23,27 +28,27 @@ import { garden } from './garden';
 import { photographedSite,initialSite,setSiteNight } from './site';
 import { southStreet } from './street';
 import type { SiteMode } from './site';
-import { levels,byId,layouts,bridgeView,officeView,bridgeDeck } from './levels';
+import { levels,byId,layouts,bridgeView,officeView,bridgeDeck,roofView,roofFloorView,pergolaAbove } from './levels';
 import { EYE,move,standing,tryStep,reachableBench,atOffice,closedOffice,onOfficeThreshold,walkLimits,clearAt } from './navigation';
-import type { Pose } from './navigation';
+import type { Pose,BenchSpot } from './navigation';
 import { inside } from './plan';
 import type { Id, Pt, Level, Stop } from './plan';
 
 export type Mode='walk'|'cutaway'|'house';
-export interface Finishes extends GardenDesign {
+export interface Finishes extends GardenDesign,EntryDesign,PergolaDesign {
   office:OfficeLayout;
+  roofFloor:RoofFloor;
   rail:RailFinish; stairs:StairStyle; railing:Railing; chairs:ArmchairStyle; site:SiteMode; tvWall:TvWall; southTv:TvWall; stairWall:StairWall;
 }
 export interface Room { w:number; d:number; h:number|null }
 export interface Measuring { measuring:boolean; dimensions:boolean; tape:Reading|null; anchored:boolean; aligned:boolean; tapes:number; room:Room|null }
-export interface State extends Finishes, Measuring { id:Id; mode:Mode; light:Light; zoom:number; minZoom:number; maxZoom:number; x:number; y:number; yaw:number; spot:string; locked:boolean; seated:boolean; canSit:boolean; officeOpen:boolean|null }
+export interface State extends Finishes, Measuring { id:Id; mode:Mode; light:Light; zoom:number; minZoom:number; maxZoom:number; x:number; y:number; yaw:number; spot:string; locked:boolean; seated:boolean; canSit:false|'entry'|'garden'; officeOpen:boolean|null }
 const noMeasure:Measuring={measuring:false,dimensions:false,tape:null,anchored:false,aligned:false,tapes:0,room:null};
 export const initial:State={...initialDesign,...noMeasure,id:'G',mode:'walk',light:initialLight,rail:initialRail,chairs:initialChairs,site:initialSite,
-  stairs:initialStairs,railing:initialRailing,office:initialOffice,
+  stairs:initialStairs,railing:initialRailing,office:initialOffice,roofFloor:initialRoofFloor,
   tvWall:initialTvWall,southTv:initialSouthTv,stairWall:initialStairWall,zoom:100,minZoom:50,maxZoom:200,x:11.19,y:11.75,yaw:0,spot:'Garden living',locked:false,seated:false,canSit:false,officeOpen:null};
 const keys=new Set(['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight']);
 const up=new T.Vector3(0,1,0);
-const lighting=new Map([...levels,layouts.bridge.G,layouts.bridge.F].map(l=>[l,fixtures(l)]));
 
 export class Tour {
   private scene=new T.Scene();
@@ -55,12 +60,14 @@ export class Tour {
   private orbitDistance=1;
   private officeHeld?:boolean;
   private limits=walkLimits(initial);
+  private lighting=new Map([...levels,layouts.bridge.G,layouts.bridge.F].map(l=>[l,fixtures(l,false,initial)]));
   private get rooms(){return layouts[this.state.office];}
   private finishRefresh?:number;
   private orbit:OrbitControls;
   private models=new Map<Id,ReturnType<typeof buildLevel>>();
   private steps:ReturnType<typeof buildStairs>;
   private stairRail:T.MeshStandardMaterial;
+  readonly terrace:ReturnType<typeof roofFlooring>;
   private landscape:ReturnType<typeof garden>;
   private night:ReturnType<typeof nightLighting>;
   private realSite:T.Group;
@@ -92,7 +99,7 @@ export class Tour {
   private pitch=0;
   private eye=0;
   private seatHeight=EYE;
-  private standPose:Pose|null=null;
+  private seatedAt:BenchSpot|null=null;
   private pose:Pose={x:11.08,y:11.56,h:.01,id:'G'};
   private marks:Annotator|null;
   private picker:Picker;
@@ -119,17 +126,20 @@ export class Tour {
     this.sky=assets.sky;
     this.siteSky=assets.siteSky;
     const p=palette(assets,this.state.rail);
+    this.terrace=roofFlooring(assets,p);this.terrace.select(this.state.roofFloor);
     this.night=nightLighting(p,levels,this.sky.image.width);
     const envGenerator=new T.PMREMGenerator(this.renderer);
     this.environment=envGenerator.fromEquirectangular(this.sky);
     this.nightEnvironment=envGenerator.fromEquirectangular(this.night.sky);envGenerator.dispose();
     this.stairRail=p.stairRail;
-    for(const l of levels){const model=buildLevel(l,p,this.state.chairs);this.scene.add(model.group);this.models.set(l.id,model);}
+    for(const l of levels){const model=buildLevel(l,p,this.state.chairs,this.state);this.scene.add(model.group);this.models.set(l.id,model);}
     this.steps=buildStairs(p);for(const q of this.steps)this.scene.add(q.full.group,q.cut.group);
-    this.landscape=garden(p);this.scene.add(this.landscape.site,this.landscape.water,this.landscape.boundary,this.landscape.context,this.landscape.neighbours,this.landscape.studio);
+    this.street=southStreet(p,assets);
+    this.landscape=garden(p,this.street.foliage);
+    this.scene.add(this.landscape.site,this.landscape.water,this.landscape.boundary,this.landscape.context,this.landscape.neighbours,this.landscape.studio,this.landscape.court.group);
     this.scene.add(this.night.group);
     this.realSite=photographedSite(assets.sitePhotos);this.scene.add(this.realSite);
-    this.street=southStreet(p,assets);this.scene.add(this.street.group);
+    this.scene.add(this.street.group);
     this.sun.castShadow=true;this.sun.shadow.mapSize.setScalar(Math.min(3072,this.renderer.capabilities.maxTextureSize));
     Object.assign(this.sun.shadow.camera,{left:-19,right:19,top:21,bottom:-19,near:.6,far:74});this.sun.shadow.camera.updateProjectionMatrix();
     this.sun.shadow.normalBias=.010;this.sun.shadow.bias=-.00008;this.sun.target.position.set(6,1.2,-11);
@@ -148,7 +158,10 @@ export class Tour {
     this.roomLight=new RoomLight(this.renderer,this.scene,p);
     this.lightingPass=new ArchitecturalLight(this.renderer,this.scene,this.camera);
     this.ro=new ResizeObserver(()=>this.resize());this.ro.observe(canvas);
-    this.bind();this.applyLight();this.visit('G',startSouth?byId.G.stops.indexOf(southLiving):0);this.resize();
+    this.bind();this.applyLight();
+    if(startTerrace)this.visit('A',byId.A.stops.indexOf(roofFloorView));
+    else this.visit('G',startSouth?byId.G.stops.indexOf(southLiving):0);
+    this.resize();
     // A background editor tab may not receive its first animation frame until it is focused.
     cancelAnimationFrame(this.raf);this.tick(performance.now());
   }
@@ -353,15 +366,26 @@ export class Tour {
   }
   private dimensionMarks(m:Annotator){
     const s=this.state,l=this.rooms[s.mode==='house'?'G':s.id],[ox,oy]=l.offset;
+    const items=l.id==='G'?withEntry(l,s).map(({item})=>withSetback(item,s.southSetback)):l.items;
     const at=(x:number,y:number,h:number)=>new T.Vector3(x+ox,l.ffl+h,-(y+oy));
+    if(s.pergola&&l.id==='G'&&(s.mode!=='walk'||s.y>=16.16)){
+      const {bounds:r,width,depth,height}=pergolaLayout(s);
+      const ticks={ticks:true,tagClass:'dimTag'};
+      m.line(at(r.x,r.Y,height),at(r.X,r.Y,height),'dim',`Pergola ${metres(width)}`,ticks);
+      m.line(at(r.x,r.y,height),at(r.x,r.Y,height),'dim',metres(depth),ticks);
+      m.line(at(r.X,r.Y,0),at(r.X,r.Y,height),'dim',metres(height),ticks);
+    }
     if(s.mode!=='walk'){
       for(const d of l.dims)m.line(at(...d.from,.03),at(...d.to,.03),'dim',d.text,{ticks:true,tagClass:'dimTag'});
-      if(s.mode==='cutaway')for(const t of furnitureTags(l.items))m.tag(at(t.item.x,t.item.y,t.height),t.text,'itemTag');
+      if(s.mode==='cutaway')for(const t of furnitureTags(items))m.tag(at(t.item.x,t.item.y,t.height),t.text,'itemTag');
       return;
     }
     const x=this.pose.x-ox,y=this.pose.y-oy;
     const span=l.openBelow&&inside(bridgeDeck,x,y)?bridgeDeck:roomSpan(l,this.levelWalls(l.id),x,y);
-    if(!span)return;
+    if(!span){
+      if(l.id==='G'&&y<3)for(const t of furnitureTags(patioItems))m.tag(at(t.item.x,t.item.y,t.height),t.text,'itemTag');
+      return;
+    }
     const up2=this.picker.cast(new T.Vector3(this.pose.x,this.pose.h+.02,-this.pose.y),up,this.camera,1.9,9);
     const ceiling=up2?up2.point.y-this.pose.h:null;
     s.room={w:span.X-span.x,d:span.Y-span.y,h:ceiling};
@@ -375,7 +399,7 @@ export class Tour {
       const [cx,cy]=corners.reduce((a,b)=>(b[0]-x)*fx+(b[1]-y)*fy>(a[0]-x)*fx+(a[1]-y)*fy?b:a);
       m.line(new T.Vector3(cx+ox,this.pose.h,-(cy+oy)),new T.Vector3(cx+ox,this.pose.h+ceiling,-(cy+oy)),'dim',`Ceiling ${metres(ceiling)}`,{ticks:true,force:true,tagClass:'dimTag'});
     }
-    for(const t of furnitureTags(l.items,span))m.tag(at(t.item.x,t.item.y,t.height),t.text,'itemTag');
+    for(const t of furnitureTags(items,span))m.tag(at(t.item.x,t.item.y,t.height),t.text,'itemTag');
   }
   // Keep React in step with the live tape without re-rendering it on every pointer move.
   private publish(){
@@ -402,6 +426,7 @@ export class Tour {
     return {scene:this.scene,camera:this.camera.clone(),sky:night?this.night.sky:this.sky,night,exposure:this.renderer.toneMappingExposure,interior:this.state.mode==='walk'&&byId[this.state.id].floor.some(r=>this.state.x>=r.x&&this.state.x<=r.X&&this.state.y>=r.y&&this.state.y<=r.Y)};
   }
   snapshot(){
+    if(this.finishRefresh!==undefined)this.refreshLighting();
     const {width,height}=dimensions(this.camera.aspect,1920);
     try{
       this.renderer.setPixelRatio(1);this.renderer.setSize(width,height,false);
@@ -419,7 +444,9 @@ export class Tour {
     }catch{this.message('Free look is unavailable here. Drag the scene to look around.');}
   }
   private bench(){
-    return this.state.mode==='walk'&&!this.standPose?reachableBench(this.pose,this.state.yaw,this.state.spot==='Welcome bench'?3.2:1.10):undefined;
+    const {spot}=this.state;
+    const reach=spot==='Welcome bench'?3.2+(60-this.state.entryDepth)/100:spot===southEntry.name||spot===poolLounge.name?1.65:1.10;
+    return this.state.mode==='walk'&&!this.seatedAt?reachableBench(this.pose,this.state.yaw,reach,this.limits):undefined;
   }
   toggleOffice(){
     if(this.disabled||this.state.officeOpen===null)return;
@@ -430,23 +457,26 @@ export class Tour {
     this.updateDoors();this.roomLight.invalidate();this.refreshLighting();this.emit();this.drawSoon();
   }
   private stand(){
-    if(!this.standPose)return;
-    this.pose=this.standPose;this.standPose=null;this.seatHeight=EYE;this.eye=this.pose.h+EYE;
+    if(!this.seatedAt)return;
+    const [x,y]=this.seatedAt.stand;
+    this.pose={...this.pose,x,y};this.seatedAt=null;this.seatHeight=EYE;this.eye=this.pose.h+EYE;
     this.state.seated=false;this.state.spot='Free walk';
   }
   useBench(){
     if(this.disabled||this.state.mode!=='walk')return;
-    if(this.standPose)this.stand();
+    if(this.seatedAt)this.stand();
     else{
-      const b=this.bench();if(!b){this.message('Face the seat from the entry aisle to sit down.');return;}
-      this.standPose={...this.pose,x:b.stand[0],y:b.stand[1]};this.pose={...this.pose,x:b.seat[0],y:b.seat[1]};
-      this.state.seated=true;this.state.spot='Seated at the entry';this.seatHeight=b.eye;this.eye=this.pose.h+b.eye;this.state.yaw=b.yaw;this.pitch=-.04;
+      const b=this.bench();if(!b){this.message('Move closer and face the seat to sit down.');return;}
+      this.seatedAt=b;this.pose={...this.pose,x:b.seat[0],y:b.seat[1]};
+      this.state.seated=true;this.state.spot=b.outside?'Seated by the pool':'Seated at the entry';
+      this.seatHeight=b.eye;this.eye=this.pose.h+b.eye;this.state.yaw=b.yaw;this.pitch=b.outside?-.18:-.04;
     }
     this.clearInput();this.applyView();
   }
   private emit(){
     const l=byId[this.state.id];this.state.x=this.pose.x-l.offset[0];this.state.y=this.pose.y-l.offset[1];
-    this.state.canSit=!!this.bench();this.notify({...this.state});
+    const seat=this.bench();
+    this.state.canSit=seat?seat.outside?'garden':'entry':false;this.notify({...this.state});
   }
   private setStop(l:Level,stop:Stop){
     this.stand();this.officeHeld=undefined;
@@ -458,7 +488,7 @@ export class Tour {
   visit(id:Id,index:number){
     const l=this.rooms[id],stop=l.stops[index];
     if(!stop){this.message('This viewpoint is not defined. Choose another room.');return;}
-    this.setStop(l,stop);this.state.mode='walk';this.applyView();
+    this.setStop(l,stop);this.state.mode=stop===roofView||stop===pergolaAbove?'house':'walk';this.applyView();
   }
   place(id:Id,x:number,y:number):boolean{
     const l=this.rooms[id],X=x+l.offset[0],Y=y+l.offset[1],pos={id,x:X,y:Y,h:l.ffl};
@@ -481,11 +511,16 @@ export class Tour {
     const changed=(Object.keys(change) as (keyof Finishes)[]).filter(k=>k==='stools'
       ?next.stools.some((v,j)=>v!==this.state.stools[j]):this.state[k]!==next[k]);
     if(!changed.length)return false;
-    const gardenChanged=changed.some(key=>key==='glazing'||key==='stools'||key==='southDining');
+    const entryChanged=entryKeys.some(key=>changed.includes(key));
+    const pergolaMoved=pergolaPositionKeys.some(key=>changed.includes(key));
+    const gardenChanged=entryChanged||pergolaMoved||changed.some(key=>key==='glazing'||key==='stools'||key==='southDining'||key==='southSetback');
     if(gardenChanged||changed.includes('office')){
       const limits=walkLimits(next),{x,y,h}=this.pose;
-      if(gardenChanged&&!this.standPose&&!clearAt(x,y,h,limits)){
-        this.message(changed.includes('southDining')?'Step away from the new dining position before switching.':
+      if(gardenChanged&&!this.seatedAt&&!clearAt(x,y,h,limits)){
+        this.message(pergolaMoved?'Step clear of the new posts or choose Garden before moving the pergola.':
+          entryChanged?'Step away from the cabinets or choose Overview before switching.':
+          changed.includes('southDining')?'Step away from the new dining position before switching.':
+          changed.includes('southSetback')?'Step clear of the seating or choose Front living to move it.':
           next.glazing!==this.state.glazing?'Step clear of the garden doors before switching.':'Step away from the stool before moving it.');
         return false;
       }
@@ -493,8 +528,21 @@ export class Tour {
     }
     if(this.state.chairs!==next.chairs)for(const model of this.models.values())model.armchairs?.select(next.chairs);
     if(this.state.rail!==next.rail)this.stairRail.color.set(railColor(next.rail));
+    if(this.state.roofFloor!==next.roofFloor)this.terrace.select(next.roofFloor);
     const previous=this.rooms[this.state.id];
     Object.assign(this.state,change);
+    if(pergolaKeys.some(key=>changed.includes(key))){
+      this.models.get('G')!.selectPergola(next,changed.every(k=>k==='pergolaFrameColor'||k==='pergolaRoofColor'));
+    }
+    if(entryChanged){
+      this.models.get('G')!.selectEntry(next);
+      for(const l of [byId.G,layouts.bridge.G])this.lighting.set(l,fixtures(l,false,next));
+      if(this.seatedAt?.north){
+        this.seatedAt=this.limits.benches.find(b=>b.north)!;
+        [this.pose.x,this.pose.y]=this.seatedAt.seat;
+        this.walkCamera();
+      }
+    }
     this.roomLight.invalidate();
     if(changed.includes('office')){
       this.officeHeld=undefined;
@@ -507,9 +555,13 @@ export class Tour {
         this.state.spot=l.stops[index].pos===previous.stops[index].pos?l.stops[index].name:'Free walk';
       }
     }
-    if(changed.length===1&&(changed[0]==='stools'||changed[0]==='rail')){
-      if(changed[0]==='stools'){
-        this.models.get('G')!.kitchen?.select(this.state);
+    const pergolaOnly=changed.every(k=>Object.hasOwn(defaultPergola,k));
+    if(pergolaOnly||changed.length===1&&(changed[0]==='stools'||changed[0]==='southSetback'||changed[0]==='rail')){
+      if(changed[0]!=='rail'){
+        const ground=this.models.get('G')!;
+        if(changed[0]==='southSetback')ground.seating?.select(next.southSetback,next.chairs);
+        else if(changed[0]==='stools')ground.kitchen?.select(this.state);
+        this.picker.invalidate();
         this.renderer.shadowMap.needsUpdate=true;
       }
       // Show changes immediately, but capture reflections only after the slider or color picker settles.
@@ -536,7 +588,7 @@ export class Tour {
   private lightRooms(){
     const night=this.state.light==='night',late=this.state.light==='late';
     const l=this.rooms[this.state.mode==='house'?'G':this.state.id],lit=this.state.mode==='walk'||night;
-    const plan=lighting.get(l)!,[ox,oy]=l.offset;
+    const plan=this.lighting.get(l)!,[ox,oy]=l.offset;
     // Keep the shader light count bounded as rooms change.
     const distance=({at:[x,y]}:{at:Pt})=>(this.pose.x-ox-x)**2+(this.pose.y-oy-y)**2;
     const spots=[...plan.spots].sort((a,b)=>distance(a)-distance(b));
@@ -551,7 +603,7 @@ export class Tour {
       }
       const s=spots[i-trees.length];
       if(!lit||!s){v.intensity=0;return;}
-      v.position.set(s.at[0]+ox,l.ffl+l.clear-.043,-s.at[1]-oy);
+      v.position.set(s.at[0]+ox,l.ffl+(s.mount??l.clear)-.043,-s.at[1]-oy);
       v.target.position.set(s.aim[0]+ox,l.ffl+s.height,-s.aim[1]-oy);v.target.updateMatrixWorld();
       v.color.set(night?0xffc792:late?0xffcf9e:0xffe8d1);v.angle=s.height?.56:night?.86:.75;v.distance=5.7;
       v.intensity=s.intensity*(night?1.85:late?1.48:1);
@@ -578,7 +630,7 @@ export class Tour {
     window.clearTimeout(this.finishRefresh);this.finishRefresh=undefined;
     this.lightRooms();
     const l=this.rooms[this.state.id];this.lastLightAt=[this.pose.x,this.pose.y];
-    this.roomLight.update(l,this.pose.x-l.offset[0],this.pose.y-l.offset[1],this.state.light,this.state.mode==='walk',this.fast,this.state.glazing);
+    this.roomLight.update(l,this.pose.x-l.offset[0],this.pose.y-l.offset[1],this.state.light,this.state.mode==='walk',this.fast,this.state.glazing,this.state);
   }
   private visibility(){
     const id=this.state.id,m=this.state.mode;
@@ -586,6 +638,7 @@ export class Tour {
     ground.gardenWall?.select(this.state.glazing);
     ground.kitchen?.select(this.state);
     ground.dining?.select(this.state.southDining);
+    ground.seating?.select(this.state.southSetback,this.state.chairs);
     this.updateDoors();
     const night=this.state.light==='night';
     this.scene.background=m==='walk'?(night?this.night.sky:this.state.site==='real'?this.siteSky:this.sky):new T.Color(night?0x111b30:0xe4e0d8);
@@ -608,6 +661,8 @@ export class Tour {
     const real=this.state.site==='real';
     this.landscape.site.visible=m!=='cutaway';this.landscape.context.visible=m==='walk';
     this.landscape.water.visible=m!=='cutaway'||id==='G';
+    this.landscape.court.group.visible=m!=='cutaway'||id==='G';
+    this.landscape.court.plants.visible=m!=='cutaway';
     this.landscape.boundary.visible=m!=='cutaway'&&!real;this.realSite.visible=m!=='cutaway'&&real;
     this.landscape.neighbours.visible=m==='walk'&&!real;
     this.street.group.visible=m==='walk'&&real;
@@ -618,6 +673,8 @@ export class Tour {
   }
   private updateDoors(){
     const near=this.state.office==='office'&&this.state.mode==='walk'&&atOffice(this.pose);
+    if(this.landscape.court.position(this.state.mode==='walk'&&this.state.id==='G',this.pose.x,this.pose.y))
+      this.renderer.shadowMap.needsUpdate=true;
     if(!near)this.officeHeld=undefined;
     this.state.officeOpen=null;
     for(const [id,model] of this.models){
@@ -644,9 +701,12 @@ export class Tour {
     this.project();
     if(m==='walk'){this.walkCamera();}
     else{
-      const whole=m==='house';const target=new T.Vector3(whole?7:6.25,whole?3.25:l.ffl+.4,whole?-10:-(l.offset[1]+(l.id==='A'?5.7:8.1)));
-      const factor=Math.max(1,1.04/Math.max(.4,this.camera.aspect));
-      this.orbit.target.copy(target);this.camera.position.copy(target).add((whole?new T.Vector3(22,20,-35):new T.Vector3(11,17,14)).multiplyScalar(factor));
+      const whole=m==='house',roof=whole&&stop===roofView,canopy=whole&&stop===pergolaAbove;
+      const target=canopy?new T.Vector3(6,1.8,-17.8):roof?new T.Vector3(5.47,l.ffl+1.63,-8.32):
+        new T.Vector3(whole?7:6.25,whole?3.25:l.ffl+.4,whole?-10:-(l.offset[1]+(l.id==='A'?5.7:8.1)));
+      const factor=Math.max(1,(canopy?1.22:roof?1.17:1.04)/Math.max(.4,this.camera.aspect));
+      const offset=canopy?new T.Vector3(4.2,8.8,-11):roof?new T.Vector3(7.95,9.28,16):whole?new T.Vector3(22,20,-35):new T.Vector3(11,17,14);
+      this.orbit.target.copy(target);this.camera.position.copy(target).add(offset.multiplyScalar(factor));
       this.orbitDistance=this.orbit.getDistance();this.state.zoom=100;
       this.state.minZoom=100*this.orbitDistance/this.orbit.maxDistance;
       this.state.maxZoom=100*this.orbitDistance/this.orbit.minDistance;
@@ -706,7 +766,7 @@ export class Tour {
   dispose(){
     window.clearTimeout(this.finishRefresh);window.clearTimeout(this.publishTimer);this.picker.dispose();
     this.alive=false;cancelAnimationFrame(this.raf);this.events.abort();this.ro.disconnect();this.orbit.dispose();
-    const geometries=new Set<T.BufferGeometry>(),materials=new Set<T.Material>(),textures=new Set<T.Texture>();
+    const geometries=new Set<T.BufferGeometry>(),materials=new Set<T.Material>(),textures=new Set(this.terrace.maps.values());
     this.scene.traverse(obj=>{if(obj instanceof T.Mesh){geometries.add(obj.geometry);for(const m of Array.isArray(obj.material)?obj.material:[obj.material])materials.add(m);}});
     for(const g of geometries)g.dispose();for(const m of materials){for(const v of Object.values(m))if(v instanceof T.Texture)textures.add(v);m.dispose();}
     for(const t of textures)t.dispose();this.sky.dispose();this.siteSky.dispose();this.night.dispose();this.environment.dispose();this.nightEnvironment.dispose();

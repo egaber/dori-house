@@ -3,6 +3,7 @@ import { Batch } from './batch';
 import { random } from './materials';
 import type { Palette } from './materials';
 import { inside,pools,site,trees } from './plan';
+import { driveGate,gardenGate,outdoorKitchen,patioTable,poolBed } from './south';
 import type { Id,Level,Pt } from './plan';
 import type { Pose } from './navigation';
 import type { Mode } from './engine';
@@ -32,13 +33,16 @@ export const pathLights:Pt[]=[
   [.46,18.58],[.46,22.9],[.46,25.44],
   ...[1.6,4.48,7.36,10.24,13.12].map((x):Pt=>[x,27.65]),
   ...[7.84,11.06,14.28,17.5,20.72,23.94,26.52].map((y):Pt=>[14.76,y]),
-  [14.62,4.66],[14.62,-.66],[14.62,-3.83],[11.08,-5.24],[7.67,-5.24],[4.26,-5.55],[.34,-2.61],
+  [14.19,4.66],[14.19,-.66],[14.19,-3.83],[10.27,-4.49],[7.66,-4.76],[.58,-2.61],
 ];
 const terrace:Pt[]=[.9,3.44,5.98,8.52,11.06].map(x=>[x,17.9]);
 const poolLights=pools.flatMap(pool=>[pool.y,pool.Y].flatMap(y=>
   [pool.x+.76,(pool.x+pool.X)/2,pool.X-.76].map((x):Pt=>[x,y])));
 const amber=0xffbc76,ice=0x64e0ff;
-const uplights=trees.map(([x,y,h])=>({x,y,h,u:x+(x<site.plotWidth/2?.35:-.35),v:y-.15}));
+const uplights=[
+  ...trees.map(([x,y,h])=>({x,y,h,u:x+(x<site.plotWidth/2?.35:-.35),v:y-.15})),
+  ...[1.26,3.7,6.14].map(x=>({x,y:poolBed.y+.065,h:4.75,u:x,v:poolBed.Y-.074})),
+];
 
 // The ground batches already have metre-scale plan UVs. Bake the local spill once
 // rather than adding a fragment-shader light for every marker on the plot.
@@ -62,6 +66,8 @@ export function gardenIrradiance(){
   for(const [x,y] of pathLights)spill(x,y,2.18,.93);
   for(const [x,y] of terrace)spill(x,y,1.35,.42);
   for(const [x,y] of trees)spill(x,y,2.05,.82);
+  spill(patioTable.x,patioTable.y,1.48,.52);
+  spill(outdoorKitchen.x-outdoorKitchen.d/2,outdoorKitchen.y,1.56,.74);
   for(const [x,y] of poolLights)spill(x,y,2.25,1.5,ice);
   const map=new T.DataTexture(data,width,height);
   map.repeat.set(resolution/width,resolution/height);map.offset.set(3*resolution/width,9*resolution/height);
@@ -89,8 +95,9 @@ function gardenLamps(p:Palette){
   }
   for(const [x,y] of poolLights)b.box(x,y,-.049,.26,.024,.049,cool,.006);
   for(const {u,v} of uplights){
-    b.cyl(u,v,.064,.085,.073,.047,p.coal);
-    b.cyl(u,v,.111,.062,.062,.006,warm);
+    const base=inside(poolBed,u,v)?.076:.064;
+    b.cyl(u,v,base,.085,.073,.047,p.coal);
+    b.cyl(u,v,base+.047,.062,.062,.006,warm);
   }
   return b.finish('Path lanterns, olive uplights and recessed deck and pool lights');
 }
@@ -106,10 +113,17 @@ export function nightLighting(p:Palette,levels:Level[],skyWidth:number){
   const sky=nightSky(skyWidth),spill=gardenIrradiance(),group=new T.Group();
   const garden=gardenLamps(p);
   group.add(garden);
-  const sources=levels.flatMap(l=>bounce[l.id].map(([x,y])=>({
+  const sources:{id:Id;porch:boolean;position:T.Vector3;intensity?:number}[]=levels.flatMap(l=>bounce[l.id].map(([x,y])=>({
     id:l.id,porch:false,position:new T.Vector3(x+l.offset[0],l.ffl+l.clear-.94,-y-l.offset[1]),
   })));
   const ground=levels.find(l=>l.id==='G')!;
+  sources.push(
+    {id:'G',porch:true,position:new T.Vector3(patioTable.x-patioTable.w*.25,ground.ffl+.56,-patioTable.y),intensity:.48},
+    {id:'G',porch:true,position:new T.Vector3(outdoorKitchen.x-.46,ground.ffl+1.37,-outdoorKitchen.y),intensity:.85},
+  );
+  for(const gate of [gardenGate,driveGate]){
+    sources.push({id:'G',porch:true,position:new T.Vector3((gate.x+gate.X)/2,2.05,-gate.Y-.62)});
+  }
   for(const w of ground.walls)for(const g of w.gaps)if(g.leaf==='entrance'){
     const face=w.line+w.t/2+.24,at=g.at-.17;
     sources.push({id:'G',porch:true,position:new T.Vector3(w.axis==='x'?at:face,ground.ffl+2.16,w.axis==='x'?-face:-at)});
@@ -135,7 +149,7 @@ export function nightLighting(p:Palette,levels:Level[],skyWidth:number){
       const s=nearby[i];
       if(!s){lamp.intensity=0;return;}
       lamp.position.copy(s.position);lamp.color.set(s.porch?amber:0xffcc94);
-      lamp.intensity=s.porch?1.45:1.8;lamp.distance=s.porch?3.3:3.85;
+      lamp.intensity=s.intensity??(s.porch?1.45:1.8);lamp.distance=s.porch?3.3:3.85;
     });
     if(!garden.visible||mode==='walk'&&pose.id==='B')return [];
     return mode==='house'?uplights:uplights.filter(t=>(t.y>10)===(pose.y>10));

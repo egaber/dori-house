@@ -1,6 +1,6 @@
 import { H,rect,sillOf,win } from './plan';
 import type { FittedKitchen,Gap,Item,Level,Wall } from './plan';
-import { southFront } from './south';
+import { defaultSetback,maxSetback,southFront } from './south';
 import type { SouthDining } from './south';
 
 export type Island=Extract<FittedKitchen,{k:'island'}>;
@@ -15,14 +15,18 @@ export interface GardenDesign {
   islandFront:'oak'|'glass';
   glazing:Glazing;
   southDining:SouthDining;
+  southSetback:number;
   stools:readonly number[];
 }
 export function readDesign(params:URLSearchParams):GardenDesign{
   const end=params.get('islandEnd'),glazing=params.get('glazing'),stools=params.get('stools')?.split(',').map(Number);
+  const setback=params.get('southSetback');
+  const cm=setback&&/^\d+$/.test(setback)?Number(setback):defaultSetback;
   return {
     islandEnd:end==='oak'||end==='fluted'?end:'waterfall',
     worktop:params.get('worktop')==='marble'?'marble':'quartz',
     southDining:params.get('southDining')==='island'?'island':'west',
+    southSetback:cm<=maxSetback?cm:defaultSetback,
     islandFront:params.get('islandFront')==='glass'?'glass':'oak',
     glazing:glazing==='panorama'||glazing==='gap30'||glazing==='gap10'?glazing:'plan',
     stools:stools?.length===6&&stools.every(n=>Number.isInteger(n)&&n>=0&&n<=maxPull)?stools:tucked,
@@ -35,6 +39,8 @@ export function writeDesign(params:URLSearchParams,d:GardenDesign){
   }
   if(d.stools.some(Boolean))params.set('stools',d.stools.join(','));
   else params.delete('stools');
+  if(d.southSetback!==defaults.southSetback)params.set('southSetback',String(d.southSetback));
+  else params.delete('southSetback');
 }
 
 export const isGardenIsland=(i:Item):i is Island&{fit:'oak'}=>i.k==='island'&&i.fit==='oak';

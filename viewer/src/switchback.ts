@@ -1,0 +1,57 @@
+import { H,V,rect } from './plan';
+import type { Pt,Wall } from './plan';
+import type { Point3 } from './batch';
+import type { Step } from './navigation';
+import { stairSide } from './stairAccess';
+
+// The kitchen, living, north and east sheets replace the placement L-stair with
+// one stacked "ח" (switchback) core: two 90 cm flights either side of a 23 cm
+// spine wall, turning on a full-width half landing against the 20 cm divider.
+// The 2.04 x 3.38 m shaft follows the sheets and rises B-G-01-02 in one stack.
+export const core={west:4.80,east:6.84,south:9.42,north:12.80};
+export const flightWidth=(core.east-core.west-.23)/2;
+export const landingEdge=core.south+flightWidth;
+export const spine={lo:core.west+flightWidth,hi:core.east-flightWidth};
+export const coreWell=rect(core.west,core.south,core.east,core.north);
+// The basement sheets dimension both lower flights 2.88 m from the divider, landing
+// included, with seven treads each. They stop 0.50 m short of the shaft's north
+// wall: the basement lounge runs into the shaft, and the ground floor keeps that
+// strip as the top landing of the descent.
+export const basementTop=core.south+2.88;
+export const basementWell=rect(core.west,core.south,core.east,basementTop);
+const westX=core.west+flightWidth/2,eastX=core.east-flightWidth/2,turnY=core.south+flightWidth/2;
+// Up the east flight toward the divider, across the landing, then back up the west flight.
+export const corePath=(top=core.north):Pt[]=>[[eastX,top],[eastX,turnY],[westX,turnY],[westX,top]];
+
+export function switchbackSteps(low:number,rise:number,top=core.north,n=Math.round(rise/.173)):Step[]{
+  const first=Math.ceil((n-2)/2),second=n-2-first,run=top-landingEdge;
+  const h=(k:number)=>low+rise*k/n,steps:Step[]=[];
+  for(let k=1;k<=first;k++)
+    steps.push({r:rect(spine.hi,top-k*run/first,core.east,top-(k-1)*run/first),h:h(k),n:k,v:[0,-1]});
+  steps.push({r:rect(core.west,core.south,core.east,landingEdge),h:h(first+1),n:first+1,v:[0,0]});
+  for(let j=1;j<=second;j++)
+    steps.push({r:rect(core.west,landingEdge+(j-1)*run/second,spine.lo,landingEdge+j*run/second),h:h(first+1+j),n:first+1+j,v:[0,1]});
+  return steps;
+}
+
+// The ground flight is open on its east side beyond the welcome closet. Follow
+// the pitch line 2 cm outside the treads like the other flights, and leave the
+// first step open at the side.
+export function groundGuard(steps:Step[],closet:number):Point3[]{
+  const east=steps.filter(t=>t.v[1]===-1),riser=east[1].h-east[0].h;
+  const low=east[0].h-riser,d=east[0].r.Y-east[0].r.y,x=core.east+.02;
+  const at=(y:number):Point3=>[x,y,low+riser*(core.north-y)/d];
+  return [at(core.north-2*d+.055),at(closet+.02)];
+}
+
+// Both faces of the spine take the stair finish. Below the top storey it reaches
+// the next floor so the wall runs unbroken past the slab opening.
+export function spineWalls(offsetY:number,height?:number,top=core.north):Wall[]{
+  const lo=landingEdge-offsetY,hi=top-offsetY;
+  return [stairSide(V(spine.lo+.0575,lo,hi,.115,[],height),-1),stairSide(V(spine.hi-.0575,lo,hi,.115,[],height),1)];
+}
+// A shaft side between x and X; the face toward the flights takes the stair finish.
+export const shaftWall=(x:number,X:number,y:number,Y:number,facing:1|-1)=>stairSide(V((x+X)/2,y,Y,X-x),facing);
+// In the basement a plaster panel at the end of the upper flight closes the store beneath it.
+export const understairPanel=(x:number)=>H(basementTop+.05,x,spine.lo,.10);
+export const coreDivider=stairSide(H(9.32,.22,7.26,.20),1,core.west,core.east);

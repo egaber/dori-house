@@ -74,6 +74,25 @@ export interface GuardRun {
 export function flightGuard(s:Stair,max:number):GuardRun{
   return {line:flightLine(s,max),side:s.steps.some(t=>t.triangle)?0:s.railSide,steps:s.steps.filter(t=>t.h<=max)};
 }
+// A switchback carries its own rail lines (one per open side); trim them at the cut.
+export function flightLines(s:Stair,limit=Infinity):Point3[][]{
+  if(!s.guards)return [flightLine(s,limit)];
+  return s.guards.map(line=>{
+    const out:Point3[]=[];
+    for(const [i,p] of line.entries()){
+      if(p[2]<=limit){out.push(p);continue;}
+      const q=line[i-1];
+      if(q){const t=(limit-q[2])/(p[2]-q[2]);out.push([q[0]+(p[0]-q[0])*t,q[1]+(p[1]-q[1])*t,limit]);}
+      break;
+    }
+    return out;
+  }).filter(line=>line.length>1);
+}
+export function flightGuards(s:Stair,max:number):GuardRun[]{
+  if(!s.guards)return [flightGuard(s,max)];
+  const steps=s.steps.filter(t=>t.h<=max);
+  return flightLines(s,max).map(line=>({line,side:s.railSide,steps}));
+}
 // Fix into the oak edge, not the open air below the inclined pitch line.
 function fixingLevel(run:GuardRun,i:number,t:number){
   const [x,y,h]=run.line[i-1],[X,Y,H]=run.line[i],inset=run.side*.040;

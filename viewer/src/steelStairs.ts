@@ -1,7 +1,21 @@
 import { Batch } from './batch';
+import type { M } from './batch';
 import type { Palette } from './materials';
 import type { Stair } from './navigation';
 import { byId } from './levels';
+import { rect } from './plan';
+
+// Where a flight passes over another flight going down, a stepped cheek closes its
+// open side from the floor to just under each tread.
+export function stairCheek(b:Batch,s:Stair,max:number,m:M,gap:number,t:number){
+  if(!s.cheek)return;
+  const {x,lo,hi}=s.cheek,floor=byId[s.lower].ffl;
+  for(const step of s.steps){
+    const y=Math.max(step.r.y,lo),Y=Math.min(step.r.Y,hi);
+    if(step.h>max||Y-y<.001||Math.abs(step.r.X-x)>.001)continue;
+    b.block(rect(x-t,y,x+.002,Y),floor,step.h-gap-floor,m);
+  }
+}
 
 // Use the same walking surfaces as the closed stair, including the two winders.
 export function steelStairs(s:Stair,p:Pick<Palette,'stairOak'|'black'>,max:number){
@@ -39,5 +53,6 @@ export function steelStairs(s:Stair,p:Pick<Palette,'stairOak'|'black'>,max:numbe
       }
     });
   }
+  stairCheek(b,s,max,steel,oak+plate+web,.012);
   return b.finish('Open stair · black steel and solid oak');
 }

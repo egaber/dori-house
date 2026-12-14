@@ -2,18 +2,23 @@ import { describe,it } from 'node:test';
 import assert from 'node:assert/strict';
 import { register } from 'tsx/esm/api';
 import { options } from '../src/options';
+import { roofFloors,roofStyle } from '../src/roofFloor';
+import { roofFloorView } from '../src/levels';
 import { byId,levels,layouts,officeFront,bridgeGuard } from '../src/levels';
 import { clearAt,standing,move,tryStep,stairs,ceilingHoles,floorHoles,floors,basementFlight,gardenUp,onTread,windowTreads,benchSpots,reachableBench,landingGuards,atOffice,onOfficeThreshold,closedOffice } from '../src/navigation';
 import { flightLine,landingLine,metalGuard,railBottom,railTop } from '../src/stairRails';
 import type { Pose,Stair } from '../src/navigation';
-import { inside,item,site,sillOf,wallParts } from '../src/plan';
+import { inside,item,site,sillOf,trees,wallParts } from '../src/plan';
 import type { Id,Pt,Rect } from '../src/plan';
 import { footprint,wardrobeHeight } from '../src/plan';
-import { basementAccess as access } from '../src/stairAccess';
+import { basementAccess as access,welcomeWall } from '../src/stairAccess';
 import { buildLevel,buildFlight,landingRails,stairsMesh,stairPartition } from '../src/architecture';
 import { gardenGapCm,visibleWalls } from '../src/gardenDesign';
 import { closedCloset } from '../src/atelier';
-import { welcomeBench,benchLayout,paneledCloset,wardrobePanels } from '../src/entry';
+import { welcomeBench,benchLayout,paneledCloset,wardrobePanels,withEntry } from '../src/entry';
+import { defaultEntry,entryDepths,northEntry,readEntry,writeEntry } from '../src/homeDesign';
+import { buildPergola } from '../src/pergola';
+import { defaultPergola,pergolaLayout,readPergola,writePergola } from '../src/pergolaDesign';
 import { sinkSlab,sinkUppers } from '../src/kitchen';
 import { frontBody,gardenFront,hobZones,isGardenIsland,isGardenRun,islandLayout,islandSeats,maxPull,tucked,wallFit,readDesign,writeDesign } from '../src/gardenDesign';
 import type { Island } from '../src/gardenDesign';
@@ -21,10 +26,14 @@ import { buildGardenKitchen } from '../src/gardenIsland';
 import { buildGardenFront } from '../src/architecture';
 import { buildSouthPanels } from '../src/architecture';
 import { walkLimits } from '../src/navigation';
-import { diningBounds,diningLocations,southHearth,tableDiameter } from '../src/south';
+import { diningBounds,diningChairs,diningLocations,driveGate,gardenGate,maxSetback,poolBed,southBeds,southHearth,southSeating,southWalls,tableDiameter,withSetback } from '../src/south';
+import { apron,outdoorFit,outdoorKitchen,patioItems,patioSofa,patioTable,poolLounge,shoeBench,southEntry } from '../src/south';
+import { furnish } from '../src/interiors';
+import { courtyard } from '../src/courtyard';
 import { permanentWalls,tallBay } from '../src/gardenDesign';
 import type { Palette } from '../src/materials';
 import { downlights,fixtures,opalFloorLamp } from '../src/fixtures';
+import { tiledVault,vault } from '../src/roof';
 import { buildArmchairs,counterStool } from '../src/seating';
 import { buildDoors,interiorFrame,positionDoors } from '../src/doors';
 import { mediaSize,buildTvWall } from '../src/media';
@@ -34,7 +43,7 @@ import { gardenIrradiance,pathLights } from '../src/night';
 import { EYE,floorTiles } from '../src/navigation';
 import { placedPoint,placedRect } from '../src/plan';
 import { Batch } from '../src/batch';
-import { Group,MeshBasicMaterial,MeshStandardMaterial,MeshPhysicalMaterial,Raycaster,Box3,Vector3,Mesh,Texture } from 'three';
+import { DoubleSide,Group,MeshBasicMaterial,MeshStandardMaterial,MeshPhysicalMaterial,Raycaster,Box3,Vector3,Mesh,Texture } from 'three';
 
 const near=(a:number,b:number,tol=.000001)=>assert.ok(Math.abs(a-b)<tol,`Expected ${a} to be within ${tol} of ${b}`);
 function testPalette(){
@@ -86,6 +95,39 @@ function checkSeats(i:Island){
     for(const [k,t] of out.entries())if(j!==k)assert.deepEqual(t,seats[k]);
   }
 }
+describe('Roof terrace flooring',()=>{
+  it('uses one finish only on the three outdoor walkable strips, not the room, roof cover or paths',()=>{
+    const attic=byId.A,area=(r:Rect)=>(r.X-r.x)*(r.Y-r.y);
+    const patches=floors.get('A')!.filter(t=>t.finish==='roofPaving');
+    assert.equal(attic.deck.length,3);
+    for(const deck of attic.deck){
+      const overlap=patches.reduce((total,{r})=>total+
+        Math.max(0,Math.min(deck.X,r.X)-Math.max(deck.x,r.x))*Math.max(0,Math.min(deck.Y,r.Y)-Math.max(deck.y,r.y)),0);
+      near(overlap,area(deck));
+    }
+    near(patches.reduce((sum,t)=>sum+area(t.r),0),attic.deck.reduce((sum,r)=>sum+area(r),0));
+    for(const l of levels){
+      if(l!==attic)assert.ok(!floors.get(l.id)!.some(t=>t.finish==='roofPaving'));
+      assert.ok(!floorTiles(l,true).some(t=>t.finish==='roofPaving'));
+    }
+    const p=testPalette(),floor=meshes(buildLevel(attic,p).group).filter(m=>m.material===p.roofPaving);
+    assert.equal(floor.length,1);
+    const {position,normal,uv}=floor[0].geometry.attributes;
+    for(let i=0;i<position.count;i++){
+      near(position.getY(i),0);near(normal.getY(i),1);
+      near(uv.getX(i),position.getX(i));near(uv.getY(i),-position.getZ(i));
+    }
+    const [x,y]=roofFloorView.pos;
+    assert.ok(attic.deck.some(r=>inside(r,x,y))&&standing(attic,x+attic.offset[0],y+attic.offset[1]));
+  });
+  it('defaults to 120 cm silver stone and accepts only known finish identifiers',()=>{
+    for(const value of [null,'', 'unknown','constructor']){
+      const s=roofStyle(value);
+      assert.ok(s.id==='silver');assert.equal(s.width,120);assert.equal(s.depth,120);
+    }
+    for(const style of roofFloors)assert.equal(roofStyle(style.id),style);
+  });
+});
 describe('Night lighting',()=>{
   it('places warm path lights on dry ground and cool light along the pool',()=>{
     const map=gardenIrradiance(),{width,height,data}=map.image;
@@ -485,6 +527,215 @@ describe('Bedroom bridge',()=>{
     }
   });
 });
+describe('North garden pergola',()=>{
+  const design={...defaultPergola,pergola:true};
+  it('is optional, validates URL settings and preserves unrelated design choices',()=>{
+    const params=new URLSearchParams('plan=east&glazing=panorama&clawpilotTheme=dark');
+    assert.deepEqual(readPergola(params),defaultPergola);
+    const custom={...design,pergolaAlign:'east',pergolaType:'louvers',pergolaWidth:615,pergolaDepth:290,pergolaHeight:280,
+      pergolaGap:14,pergolaAngle:0,pergolaExtension:37,pergolaFrame:'oak',pergolaRoof:'aluminum',pergolaRoofColor:'white',pergolaFrameColor:'#a75c22'} as const;
+    for(const d of [custom,{...custom,pergola:false},defaultPergola]){
+      writePergola(params,d);assert.deepEqual(readPergola(params),d);
+    }
+    assert.equal(params.toString(),'plan=east&glazing=panorama&clawpilotTheme=dark');
+    const bad='pergola=1&pergolaType=unknown&pergolaAlign=south&pergolaFrame=glass&pergolaWidth=999999&pergolaHeight=-1&pergolaDepth=3.6&pergolaAngle=90&pergolaGap=0&pergolaExtension=&pergolaRoofColor=ff';
+    assert.deepEqual(readPergola(new URLSearchParams(bad)),defaultPergola);
+  });
+  it('keeps all feet on north paving and makes only the visible posts solid',()=>{
+    const g=byId.G;
+    for(const pergolaWidth of [240,600,601,800,1189])for(const pergolaDepth of [180,320])
+    for(const pergolaAlign of ['west','center','east'] as const){
+      const d={...design,pergolaWidth,pergolaDepth,pergolaAlign,glazing:'panorama' as const,stools:tucked};
+      const {bounds:r,posts}=pergolaLayout(d),limits=walkLimits(d);
+      near(r.y,16.16);near(r.Y-r.y,pergolaDepth/100);near(r.X-r.x,pergolaWidth/100);
+      assert.ok(r.x>=.03999&&r.X<=11.93001&&r.Y<site.yardFeature.y);
+      if(pergolaAlign==='center')near((r.x+r.X)/2,5.985);
+      for(const foot of posts){
+        for(const x of [foot.x,foot.X])for(const y of [foot.y,foot.Y])
+          assert.ok(floors.get('G')!.some(t=>t.finish==='pavers'&&inside(t.r,x,y)));
+        const x=(foot.x+foot.X)/2,y=(foot.y+foot.Y)/2;
+        assert.ok(!standing(g,x,y,limits));assert.ok(standing(g,x,y));
+        assert.ok(move(at('G',x,y-.52),0,1,undefined,limits).y<foot.y);
+      }
+      for(const s of g.stops.filter(v=>v.name.toLowerCase().includes('pergola')))assert.ok(standing(g,...s.pos,limits));
+      assert.ok(standing(g,5.98,16.05,limits));
+      assert.ok(standing(g,(r.x+r.X)/2,r.Y-.09,limits));
+    }
+  });
+  it('changes actual slat spacing, tilt and fabric travel without modifying shared finishes',()=>{
+    const p=testPalette(),original=p.stairRail.color.clone();
+    function geometry(settings:Partial<typeof design>){
+      const d={...design,pergolaWidth:540,pergolaDepth:260,pergolaHeight:285,...settings};
+      const model=buildPergola(p,d,byId.G.clear),parts=meshes(model.group);
+      const frame=parts.find(o=>o.material.name.startsWith('Pergola frame'))!;
+      const roof=parts.find(o=>o.material.name.startsWith('Pergola roof'))!;
+      const all=new Box3().setFromObject(model.group),shade=new Box3().setFromObject(roof),height=d.pergolaHeight/100;
+      near(all.max.x-all.min.x,5.4,.00001);near(-all.max.z,16.16,.00001);near(-all.min.z,18.76,.00001);
+      near(all.min.y,0);assert.ok(shade.min.y>=height-.26&&shade.max.y<=height+.00001);
+      near(all.max.y,byId.G.clear+.14);
+      const before=roof.material.color.clone();
+      model.colors({...d,pergolaFrameColor:'#aa4422'});
+      assert.equal(frame.material.color.getHexString(),'aa4422');assert.ok(before.equals(roof.material.color));
+      assert.ok(p.stairRail.color.equals(original));
+      const vertices=roof.geometry.attributes.position.count;
+      model.dispose();return {shade,vertices};
+    }
+    const slats=geometry({pergolaGap:2,pergolaHeight:250}),regular=geometry({}),sparse=geometry({pergolaGap:25,pergolaHeight:320});
+    near(slats.shade.max.y,2.50);near(sparse.shade.max.y,3.20);
+    assert.ok(slats.vertices>regular.vertices&&regular.vertices>sparse.vertices);
+    const closed=geometry({pergolaType:'louvers',pergolaAngle:0}),open=geometry({pergolaType:'louvers',pergolaAngle:85});
+    const tilted=geometry({pergolaType:'louvers'});
+    assert.ok(open.shade.max.y>closed.shade.max.y+.05&&tilted.shade.max.y>closed.shade.max.y&&tilted.shade.max.y<open.shade.max.y);
+    const folded=geometry({pergolaType:'fabric',pergolaExtension:0}),out=geometry({pergolaType:'fabric',pergolaExtension:100});
+    assert.ok(folded.shade.min.z-out.shade.min.z>2);
+    near(geometry({pergolaType:'fabric',pergolaExtension:50}).shade.min.z,(folded.shade.min.z+out.shade.min.z)/2,.00001);
+  });
+});
+
+describe('Northern entry wardrobe choices',()=>{
+  const layouts=['all','bench-plus','bench'] as const;
+  const positions=['door','after'] as const,ends=['plain','oak'] as const;
+  const g=byId.G;
+  it('saves depth, storage, seating and end choices without changing other URL settings',()=>{
+    assert.deepEqual(entryDepths,[30,35,40,45,50,55,60]);
+    const params=new URLSearchParams('plan=living&stairs=steel&glazing=panorama');
+    for(const entryDepth of entryDepths)for(const entryStorage of layouts)for(const entryBench of positions)for(const entryEnd of ends){
+      const design={entryDepth,entryStorage,entryBench,entryEnd};
+      writeEntry(params,design);assert.deepEqual(readEntry(params),design);
+    }
+    writeEntry(params,defaultEntry);
+    assert.equal(params.toString(),'plan=living&stairs=steel&glazing=panorama');
+    for(const depth of ['','25','33','65','35cm','0.4','NaN'])
+      assert.deepEqual(readEntry(new URLSearchParams(`entryDepth=${depth}&entryStorage=other&entryBench=x&entryEnd=none`)),defaultEntry);
+    assert.deepEqual(readEntry(new URLSearchParams('entryStorage=bench-plus&entryDepth=40')),{...defaultEntry,entryStorage:'bench-plus',entryDepth:40});
+  });
+  it('anchors every depth to the same wall, frees actual floor and keeps the oak seat lit and reachable',()=>{
+    const spot=g.stops.find(s=>s.name==='Welcome bench')!;
+    const yaw=Math.atan2(spot.pos[0]-spot.look[0],spot.look[1]-spot.pos[1]);
+    const base=readDesign(new URLSearchParams());
+    for(const entryDepth of entryDepths)for(const entryStorage of layouts){
+      const design={...defaultEntry,entryDepth,entryStorage},full=entryStorage==='all';
+      const limits=walkLimits({...base,...design}),front=access.wallFace+entryDepth/100;
+      const units=withEntry(g,design,g.items.filter(i=>northEntry(g,i)));
+      assert.equal(units.length,full?2:1);
+      const {item,unit,bench}=units.find(s=>s.bench)!;
+      assert.ok(bench);near(bench.opening,1.24);near(bench.seatTop,.45);
+      assert.equal(bench.doors,full?4:entryStorage==='bench-plus'?1:0);
+      assert.ok(bench.parts.every(p=>p.r.X>p.r.x&&p.r.Y>p.r.y));
+      near(footprint(item).X,11.75);near(item.w,full?3.18:entryStorage==='bench-plus'?1.884:1.284);
+      for(const s of units){const r=footprint(s.item);near(r.y,10.57);near(r.Y,front);}
+      const seat=placedRect(unit,bench.seat);
+      near(seat.X,11.728);near(seat.X-seat.x,1.24);near(seat.Y-seat.y,entryDepth/100-.024);
+      const lamp=fixtures(g,false,design).washes.find(s=>s.source==='niche'&&s.at[0]>10&&s.at[1]>10)!;
+      near(lamp.at[0],(seat.x+seat.X)/2);near(lamp.at[1],10.57+entryDepth*.0078);
+      const b=limits.benches.find(s=>s.north)!;
+      near(b.eye,1.21);near(b.stand[1],front+.32);
+      assert.ok(inside(seat,...b.seat)&&standing(g,...b.stand,limits));
+      assert.equal(reachableBench(at('G',...spot.pos),yaw,3.2+(60-entryDepth)/100,limits),b);
+      assert.deepEqual(limits.benches.filter(s=>!s.north),benchSpots.filter(s=>!s.north));
+      assert.equal(standing(g,7.40,10.81,limits),!full);
+      assert.equal(standing(g,9.25,10.81,limits),!full);
+      assert.equal(standing(g,10.22,10.81,limits),entryStorage==='bench');
+      assert.ok(!standing(g,10.91,front+.10,limits)&&standing(g,10.91,front+.22,limits));
+      const walk=(p:Pose,dx:number,dy:number)=>move(p,dx,dy,undefined,limits);
+      follow(at('G',11.42,11.75),[[8.105,11.75],[8.105,10.04]],walk);
+      if(!full)follow(at('G',9.2,11.75),[[9.2,10.87],[8.78,10.87]],walk);
+    }
+    near(access.lip-access.wallFace,.60);near(access.welcome.d,.60);
+  });
+  it('moves the entire bench one bay without moving the room, narrowing the seat or blocking the aisle',async()=>{
+    const {furnitureTags}=await import('../src/measure');
+    const spot=g.stops.find(s=>s.name==='Welcome bench')!;
+    const yaw=Math.atan2(spot.pos[0]-spot.look[0],spot.look[1]-spot.pos[1]);
+    const base=readDesign(new URLSearchParams()),original=g.items.filter(i=>northEntry(g,i));
+    for(const entryDepth of entryDepths)for(const entryStorage of layouts)for(const entryBench of positions)for(const entryEnd of ends){
+      const design={entryDepth,entryStorage,entryBench,entryEnd},oak=entryEnd==='oak',full=entryStorage==='all';
+      const shift=entryBench==='after'?.60:0,front=10.57+entryDepth/100,only=entryStorage==='bench';
+      const parts=withEntry(g,design,original),main=parts.find(s=>s.bench)!,b=main.bench!;
+      const seat=placedRect(main.unit,b.seat),run=footprint(main.item);
+      near(seat.x,10.488-shift);near(seat.X,11.728-shift);near(b.seatTop,.45);
+      near(run.X,11.75-(only?shift:0));near(main.item.w,full?3.18:only?1.284:1.884);
+      assert.equal(b.towers.reduce((n,t)=>n+t.doors,0),full?4:only?0:1);
+      for(const {r} of b.towers)assert.ok(r.X<=b.seat.x-.021||r.x>=b.seat.X+.021);
+      near(b.towers.reduce((n,t)=>n+t.r.X-t.r.x,1.284),main.item.w);
+      const lights=fixtures(g,false,design).washes.filter(q=>q.source==='niche');
+      assert.ok(lights.some(q=>Math.abs(q.at[0]-(seat.x+seat.X)/2)<.0001&&Math.abs(q.at[1]-10.57-entryDepth*.0078)<.0001));
+      const limits=walkLimits({...base,...design}),where=limits.benches.find(s=>s.north)!;
+      near(where.seat[0],10.9096-shift);near(where.stand[0],where.seat[0]);near(where.stand[1],front+.32);
+      assert.ok(inside(seat,...where.seat)&&standing(g,...where.stand,limits));
+      assert.equal(reachableBench(at('G',...spot.pos),yaw,3.2+(60-entryDepth)/100,limits),where);
+      assert.deepEqual(limits.benches.filter(b=>!b.north),benchSpots.filter(b=>!b.north));
+      assert.equal(standing(g,11.44,10.81,limits),only&&entryBench==='after');
+      assert.equal(standing(g,7.4,10.81,limits),!full);
+      const shelf=parts.find(s=>s.cubbies);
+      assert.equal(!!shelf,oak);
+      if(shelf){
+        const r=footprint(shelf.item);near(r.X,full?7.64:run.x);near(r.y,10.57);near(r.Y,front);
+        near(shelf.item.w,.48);assert.ok(full?r.x>=access.east-.00001:r.x>8.57);
+        assert.equal(furnitureTags([shelf.item])[0].text,`Shelf · 48 × ${entryDepth} cm`);
+        assert.ok(!standing(g,shelf.item.x,10.81,limits)&&standing(g,shelf.item.x,front+.24,limits));
+        assert.ok(lights.some(q=>Math.abs(q.at[0]-shelf.item.x)<.0001&&Math.abs(q.at[1]-front+.065)<.0001));
+      }
+      follow(at('G',11.42,11.75),[[8.105,11.75],[8.105,10.04]],(p,dx,dy)=>move(p,dx,dy,undefined,limits));
+    }
+  });
+  it('builds real open oak shelves, moved drawers and a new first door; restores the white end',()=>{
+    const p=testPalette(),m=buildLevel(g,p);
+    const face=(x:number,h:number)=>new Raycaster(new Vector3(x,h+g.ffl,-11.75),new Vector3(0,0,1),0,1.17)
+      .intersectObjects([m.furniture],true)[0];
+    for(const entryDepth of [30,60] as const)for(const entryStorage of layouts)for(const entryBench of positions){
+      const design={...defaultEntry,entryDepth,entryStorage,entryBench,entryEnd:'oak' as const};
+      m.selectEntry(design);m.group.updateMatrixWorld(true);
+      const unit=withEntry(g,design).find(q=>q.cubbies)!,front=10.57+entryDepth/100;
+      const x=unit.item.x-.17,shelf=face(x,1.48),inside=face(x,2.02);
+      assert.equal(shelf.object.material,p.brushedOak);near(-shelf.point.z,front-.012,.00001);
+      assert.equal(inside.object.material,p.litOak);near(-inside.point.z,front-Math.min(.36,entryDepth/100)+.018,.00001);
+      const shift=entryBench==='after'?.60:0,drawer=face(11.43-shift,.29);
+      assert.equal(drawer.object.material,p.inset);near(-drawer.point.z,front-.0145,.00001);
+      assert.equal(face(11.43-shift,1.56).object.material,p.brushedOak);
+      if(shift){
+        const first=face(11.43,1.56);
+        if(entryStorage==='bench')assert.ok(!first);
+        else {assert.equal(first.object.material,p.inset);near(first.point.z,drawer.point.z,.00001);}
+      }
+    }
+    m.selectEntry(defaultEntry);m.group.updateMatrixWorld(true);
+    assert.equal(face(7.40,1.56).object.material,p.inset);
+    assert.equal(face(11.43,1.56).object.material,p.brushedOak);
+  });
+  it('replaces the actual storage, frame and moving leaves, without leaving the old surfaces behind',()=>{
+    const p=testPalette(),m=buildLevel(g,p),count=m.doors.length;
+    const ray=(x:number,h:number,y:number,range:number)=>new Raycaster(new Vector3(x,h,-y),new Vector3(0,0,1),0,range);
+    for(const entryDepth of entryDepths)for(const entryStorage of layouts){
+      const old=m.furniture.getObjectByName('Northern entry storage')!;
+      m.selectEntry({...defaultEntry,entryDepth,entryStorage});m.group.updateMatrixWorld(true);
+      assert.equal(old.parent,null);assert.equal(m.doors.length,count);
+      const full=entryStorage==='all',front=access.wallFace+entryDepth/100;
+      const room=m.doors.find(d=>Math.abs(d.center-8.105)<.001&&d.axis==='x')!;
+      assert.equal(room.kind,full?'concealed':'interior');near(room.line,full?front:welcomeWall.line);
+      assert.equal(room.pivots.length,full?2:1);
+      const face=(x:number,h=1.47)=>ray(x,h,11.4,11.4-10.62).intersectObjects([m.full,m.furniture],true)[0];
+      const drawer=face(10.86,.32);near(-drawer.point.z,front-.0145,.00001);
+      for(const [x,exists] of [[7.53,full],[9.30,full],[10.16,entryStorage!=='bench']] as const){
+        const hit=face(x);assert.equal(!!hit,exists);
+        if(hit)near(hit.point.z,drawer.point.z,.00001);
+      }
+      for(const h of [1.47,2.82]){
+        const panel=face(7.96,h);assert.equal(!!panel,full);
+        if(panel)near(panel.point.z,drawer.point.z,.00001);
+      }
+      const through=ray(room.center,1.47,11.6,1.9);
+      const blocked=()=>room.pivots.some(({mesh})=>{mesh.updateMatrixWorld(true);return through.intersectObject(mesh,true).length>0;});
+      assert.ok(blocked());positionDoors([room],true,room.center,room.line);assert.ok(!blocked());
+      positionDoors([room],true,3,4);assert.ok(blocked());
+      const storage=m.furniture.getObjectByName('Northern entry storage')! as Group;
+      for(const mesh of meshes(storage))if([p.whiteLinen,p.throwFlax,p.leaf,p.leafLight,p.chalk].some(mat=>mesh.material===mat)){
+        const box=new Box3().setFromObject(mesh);
+        assert.ok(-box.max.z>=access.wallFace+.043&&-box.min.z<=front,'Decoration intersects bench lining or overhangs');
+      }
+    }
+  });
+});
 describe('Entry, media, seating and stairwell',()=>{
   it('aligns the concealed room leaves with the cabinet face and opens both entrances on approach',()=>{
     const l=byId.G,m=new MeshStandardMaterial();
@@ -617,9 +868,14 @@ describe('Entry, media, seating and stairwell',()=>{
   it('keeps independent glazing, stone and individual stool choices in the plan URL',()=>{
     const url=new URLSearchParams('plan=living&chairs=sling&clawpilotTheme=dark');
     const base=readDesign(url);
-    assert.equal(base.southDining,'west');
-    const design={...base,southDining:'island',glazing:'panorama',islandFront:'glass',worktop:'marble',islandEnd:'fluted',stools:[0,2,4,5,12,34]} as const;
+    assert.equal(base.southDining,'west');assert.equal(base.southSetback,45);
+    const design={...base,southDining:'island',southSetback:37,glazing:'panorama',islandFront:'glass',worktop:'marble',islandEnd:'fluted',stools:[0,2,4,5,12,34]} as const;
     writeDesign(url,design);assert.deepEqual(readDesign(url),design);
+    writeDesign(url,{...design,southSetback:0});
+    assert.equal(url.get('southSetback'),'0');assert.deepEqual(readDesign(url),{...design,southSetback:0});
+    for(const value of ['','  ','-3','3.5','NaN',String(maxSetback+1)]){
+      url.set('southSetback',value);assert.equal(readDesign(url).southSetback,45);
+    }
     url.set('stools','-1,100,2,2,3,4');assert.deepEqual(readDesign(url).stools,tucked);
     writeDesign(url,base);assert.equal(url.toString(),'plan=living&chairs=sling&clawpilotTheme=dark');
   });
@@ -803,8 +1059,8 @@ describe('Entry, media, seating and stairwell',()=>{
       near(post[0],guard[0]);near(post[1],guard[1]);near(post[2],level.ffl);
     }
   });
-  it('has clear sightlines from G and the actual ascending treads to the intact roof',()=>{
-    const m=new MeshStandardMaterial(),roof=byId.A.ffl+byId.A.clear;
+  it('has clear sightlines from G and the actual ascending treads to the vaulted roof',()=>{
+    const m=new MeshStandardMaterial(),p=testPalette(),roof=byId.A.ffl+byId.A.clear;
     const meshes=stairs.slice(3).map(s=>stairsMesh(s,{stairOak:m,oakFloor:m,stairRail:m,coal:m,plaster:m,pavers:m,concrete:m}));
     for(const l of levels.slice(1)){
       const b=new Batch();
@@ -812,13 +1068,14 @@ describe('Entry, media, seating and stairwell',()=>{
         const base=ceiling?l.clear:-.195;
         b.plates(floorTiles(l,ceiling).map(t=>({r:t.r,mat:m})),base,base+(ceiling?.04:.195),m);
       }
+      if(l.id==='A')tiledVault(b,l,p);
       const group=b.finish(l.id);group.position.set(l.offset[0],l.ffl,-l.offset[1]);meshes.push(group);
     }
     for(const g of meshes)g.updateMatrixWorld(true);
     const visible=(eye:Vector3,x:number,y:number)=>{
       const dir=new Vector3(x,roof,-y).sub(eye).normalize();
       const hit=new Raycaster(eye,dir).intersectObjects(meshes,true)[0];
-      return hit&&Math.abs(hit.point.y-roof)<.001;
+      return hit&&hit.point.y>roof&&hit.object instanceof Mesh&&[p.whiteTimber,p.trim].includes(hit.object.material);
     };
     assert.ok(visible(new Vector3(5.66,byId.G.ffl+EYE,-11.68),5.66,10.84));
     assert.ok(ceilingHoles(byId.F).some(r=>inside(r,5.66,11.68)));
@@ -831,9 +1088,199 @@ describe('Entry, media, seating and stairwell',()=>{
     }
   });
 });
+describe('Tiled attic',()=>{
+  const a=byId.A;
+  it('opens the lounge to the white ridge, with curved clay courses above and sky over the three terraces',()=>{
+    const p=testPalette(),model=buildLevel(a,p),ceiling=model.ceiling;
+    const {ridge,ridgeBase,soffit,rafters}=vault(a);
+    assert.deepEqual(floorTiles(a,true),[]);
+    const parts=meshes(ceiling);
+    const hit=(x:number,y:number,up=true)=>new Raycaster(new Vector3(x,up?1.62:7,-y),new Vector3(0,up?1:-1,0)).intersectObjects(parts)[0];
+    assert.ok(ridgeBase>4.7);
+    near(hit(ridge,1.1).point.y,ridgeBase);
+    assert.equal(hit(ridge,1.1).object.material,p.whiteTimber);
+    near(hit(7.4,1.84).point.y,soffit(7.4));
+    for(const x of [1.72,7.4,9.57]){
+      for(const y of rafters){
+        const beam=hit(x,y);
+        assert.equal(beam.object.material,p.whiteTimber);
+        assert.ok(soffit(x)-beam.point.y>.15);
+      }
+      const tiles=Array.from({length:25},(_,j)=>hit(x,1.1+j*.012,false));
+      assert.ok(tiles.every(t=>t.point.y>soffit(x)+.11&&[p.firedClay,p.sunClay,p.deepClay,p.terracotta].includes(t.object.material)));
+      const heights=tiles.map(t=>t.point.y);
+      assert.ok(Math.max(...heights)-Math.min(...heights)>.04,'Flat tile courses');
+    }
+    for(const [x,y] of [[5.47,-1.27],[11.7,3.5],[9.3,12.82]])assert.equal(hit(x,y),undefined);
+    model.group.traverse(o=>{if(o instanceof Mesh)o.geometry.dispose();});
+  });
+  it('closes the gables and private rooms, and attaches all attic fixtures to the timber',()=>{
+    const p=testPalette(),b=new Batch();
+    tiledVault(b,a,p);
+    const shell=b.finish('Roof'),parts=meshes(shell);
+    assert.ok(new Box3().setFromObject(shell).min.x>=-.0001);
+    const wall=(x:number,y:number,z:number,dx:number,dy:number)=>
+      new Raycaster(new Vector3(x,z,-y),new Vector3(dx,0,-dy)).intersectObjects(parts)[0];
+    near(wall(5.47,1,4.4,0,-1).distance,.80);
+    near(wall(5,2,3.7,-1,0).distance,.60);
+    near(wall(9,3.9,3.1,0,1).distance,.31);
+    const plan=fixtures(a);
+    for(const {at:[x,y],mount} of [...plan.spots,...plan.slots]){
+      assert.ok(mount&&mount>a.clear);
+      const hit=new Raycaster(new Vector3(x,2.4,-y),new Vector3(0,1,0)).intersectObjects(parts)[0];
+      assert.ok(hit&&hit.point.y>=mount-.0001&&hit.point.y<=mount+.17,`Unattached fixture at ${x},${y}`);
+    }
+    for(const part of parts)part.geometry.dispose();
+  });
+});
 describe('Southern house',()=>{
   const g=byId.G;
   const apart=(a:Rect,b:Rect)=>a.X<=b.x||a.x>=b.X||a.Y<=b.y||a.y>=b.Y;
+  it('keeps the bench against the WC return, with a real cushion, shoe drawers, planter and no tall cabinet',()=>{
+    const p=testPalette(),batch=new Batch(),{unit,seatX,potX}=shoeBench;
+    assert.deepEqual(g.items.filter(i=>i.k==='shoeBench'),[unit]);
+    const r=footprint(unit);
+    near(r.X-r.x,1.30);near(r.Y-r.y,.30);near(r.Y,5.65);near(r.y-5.11,.24);
+    assert.ok(!standing(g,unit.x,5.40)&&clearAt(unit.x,5.40,g.ffl+.50));
+    follow(at('G',9.99,5.38),[[8.48,5.38],[8.48,5.12],[6.64,5.12],[5.70,5.12],[5.70,6.07]]);
+    furnish(batch,unit,p,g.clear);
+    const parts=meshes(batch.finish('South entry'));
+    const cast=(x:number,y:number)=>new Raycaster(new Vector3(unit.x+x,2.5,-unit.y-y),new Vector3(0,-1,0)).intersectObjects(parts,false);
+    const cushion=cast(seatX+.02,0)[0];
+    assert.equal(cushion.object.material,p.whiteLinen);near(cushion.point.y,.45,.002);
+    assert.ok(cast(potX+.112,-.019).some(hit=>hit.object.material===p.chalk));
+    assert.ok(parts.some(m=>m.material===p.leaf));
+    const oak=parts.find(m=>m.material===p.brushedOak)!;
+    const fronts=new Box3().setFromObject(oak);
+    near(-fronts.max.z,r.y,.001);assert.ok(fronts.max.y<.38);
+    for(const mesh of parts)mesh.geometry.dispose();
+  });
+  it('separates the lounge and prep apron from the sliding exits, pedestrian gate, pool ladder and olive',()=>{
+    const pool=site.southPool,counter=footprint(outdoorKitchen);
+    near(counter.x-apron.x,1.20);near(apron.Y-apron.y,2.04);near(counter.X-counter.x,.62);
+    assert.ok(apron.y-(pool.Y+.15)>=.90&&standing(g,apron.x,apron.Y));
+    assert.ok(apron.x>5.27+.58&&counter.X<gardenGate.x);
+    for(const i of patioItems){
+      const r=footprint(i);
+      assert.ok(g.items.includes(i)&&!standing(g,i.x,i.y));
+      for(const other of patioItems)if(i!==other)assert.ok(apart(r,footprint(other)));
+      if(i===outdoorKitchen)continue;
+      assert.ok(r.y-(pool.Y+.15)>=1.00&&r.X<5.27-.58);
+      assert.ok(r.x>.95+.53&&r.x>pool.x+.77);
+    }
+    for(let x=apron.x+.02;x<=counter.x-.17;x+=.09)for(let y=apron.y+.02;y<apron.Y;y+=.10){
+      assert.ok(standing(g,x,y),`Obstructed work aisle ${x},${y}`);
+      assert.ok(floors.get('G')!.some(t=>t.finish==='pavers'&&inside(t.r,x,y)));
+    }
+    const ladder:Pt=[pool.x+.52,pool.Y+.30];
+    follow(at('G',5.27,1.60),[[5.27,-2.68],[ladder[0],-2.68],ladder]);
+    follow(at('G',8.47,4.42),[[8.47,-2.7],[6.56,-2.7],[6.56,-.29],[5.27,-.29],[5.27,1.26]]);
+    follow(at('G',...benchSpots.find(s=>s.outside)!.stand),[[2.105,-2.66],[6.20,-2.66],[6.20,-.22]]);
+  });
+  it('builds the garden furniture independently of indoor culling, with a recessed sink and a two-zone hob',()=>{
+    const p=testPalette(),model=buildLevel(g,p),{sinkX,sinkW,hob}=outdoorFit;
+    const patio=model.group.getObjectByName('Poolside seating and outdoor kitchen');
+    assert.ok(patio&&patio.parent===model.group);
+    model.furniture.visible=false;
+    model.group.updateMatrixWorld(true);
+    const top=(x:number,y:number)=>new Raycaster(new Vector3(x,g.ffl+2,-y),new Vector3(0,-1,0)).intersectObject(patio)[0].point.y-g.ffl;
+    near(sinkX-sinkW/2-(hob.x+hob.w/2),.95);
+    assert.equal(hobZones(hob).length,2);
+    near(top(...placedPoint(outdoorKitchen,sinkX+.095,0)),.732);
+    near(top(...placedPoint(outdoorKitchen,hob.x,hob.y)),.919);
+    near(top(outdoorKitchen.x,outdoorKitchen.y),.91);
+    near(top(patioTable.x,patioTable.y),.356);
+    near(top(patioSofa.x,patioSofa.y-.09),.45,.003);
+    model.group.traverse(o=>{if(o instanceof Mesh)o.geometry.dispose();});
+  });
+  it('walks past the former olive from parking along the east path to the north entrance',()=>{
+    assert.ok(!trees.some(([x,y])=>x>13&&y>0&&y<17.93));
+    for(const x of [13.56,13.63,14.03]){
+      const start=at('G',x,-.22);
+      near(move(start,0,18.15).y,17.93);
+    }
+    follow(at('G',13.63,-.22),[[13.63,2.08],[14.03,7.20],[14.03,11.79],[11.44,11.79]]);
+  });
+  it('screens the entire street at eye level, with a sliding pedestrian gate and a clear path to G08',()=>{
+    const p=testPalette(),leaves=new MeshStandardMaterial({side:DoubleSide});
+    const court=courtyard(p,{hedge:leaves,crown:leaves});
+    const enclosure=meshes(court.group).filter(m=>m.parent!==court.plants);
+    const streetVisible=(x:number)=>!new Raycaster(new Vector3(x,g.ffl+EYE,3.40),new Vector3(0,0,1),0,2.41)
+      .intersectObjects(enclosure,false).length;
+    for(let x=.04;x<site.plotWidth;x+=.07)assert.ok(!streetVisible(x),`Open street sightline at ${x}`);
+    for(const r of [...southWalls,...southBeds,driveGate]){
+      assert.ok(!standing(g,(r.x+r.X)/2,(r.y+r.Y)/2));
+      assert.ok(apart(r,site.southPool));
+    }
+    assert.ok(poolBed.Y<=site.southPool.y-.15&&poolBed.x<=site.southPool.x&&poolBed.X>=site.southPool.X);
+    const gateX=(gardenGate.x+gardenGate.X)/2;
+    court.position(true,gateX,-5.36);court.group.updateMatrixWorld(true);
+    assert.ok(streetVisible(gateX)&&!streetVisible(12));
+    court.position(true,7.96,-4.29);court.group.updateMatrixWorld(true);
+    assert.ok(!streetVisible(gateX));
+    follow(at('G',gateX,-5.68),[[gateX,1.7],[10.1,1.7],[10.1,5.38],[8.48,5.38]]);
+    const pool=site.southPool;
+    for(let x=pool.x;x<=pool.X;x+=.25)for(const z of [2.15,3.60,4.60]){
+      const ray=new Raycaster(new Vector3(x,z,4.48),new Vector3(0,0,1),0,1.32);
+      assert.ok(ray.intersectObject(court.plants).length,`Missing tall foliage behind pool at ${x},${z}`);
+    }
+    for(const mesh of meshes(court.plants)){
+      const v=mesh.geometry.attributes.position;
+      for(let i=0;i<v.count;i++)if(inside(pool,v.getX(i),-v.getZ(i)))assert.ok(v.getY(i)>2,'Planting crosses the water');
+    }
+    court.group.traverse(o=>{if(o instanceof Mesh)o.geometry.dispose();});
+    leaves.dispose();
+  });
+  it('tucks four seats under the stone, keeping the pedestal and curved backs clear',()=>{
+    const p=testPalette(),model=buildLevel(g,p);
+    assert.equal(diningChairs.length,4);
+    for(const c of diningChairs){
+      const radius=Math.hypot(c.x,c.y);
+      near(tableDiameter/2-radius,.04);
+      assert.ok(radius-c.d/2>.212&&radius-c.d/2>c.w/2);
+    }
+    const dining=model.dining!,upholstery=meshes(dining.group).find(m=>m.material===p.sand)!;
+    const v=upholstery.geometry.attributes.position;
+    for(let j=0;j<v.count;j++){
+      const r=Math.hypot(v.getX(j),v.getZ(j));
+      assert.ok(r>.212);
+      if(v.getY(j)>.706)assert.ok(r>tableDiameter/2,'Chair back cuts into the tabletop');
+    }
+    const group=model.seating!.group,north=model.armchairs!.group;
+    near(group.position.x,.45);
+    model.seating!.select(0,'upholstered');
+    const start=new Box3().setFromObject(group),fixed=new Box3().setFromObject(north);
+    const table=dining.group.position.clone();
+    model.seating!.select(maxSetback,'sling');
+    near(new Box3().setFromObject(group).min.x-start.min.x,maxSetback/100);
+    assert.ok(meshes(group).some(m=>m.material===p.sling));
+    assert.ok(new Box3().setFromObject(north).equals(fixed)&&dining.group.position.equals(table));
+    model.group.traverse(o=>{if(o instanceof Mesh)o.geometry.dispose();});
+  });
+  it('moves only the seating group, preserving the rear aisle and both dining layouts at every position',()=>{
+    assert.deepEqual(southSeating.map(i=>i.k),['rug','sofa','entryArmchair','entryArmchair','coffee']);
+    const sofa=southSeating.find(i=>i.k==='sofa')!;
+    near(6.03-footprint(withSetback(sofa,maxSetback)).X,1.01);
+    const design={stools:tucked,glazing:'plan'} as const;
+    const start=walkLimits({...design,southSetback:0}),end=walkLimits(design);
+    for(const [x,y] of [[4.86,2.63],[3.70,1.03],[3.70,4.23]]){
+      assert.ok(standing(g,x,y,start)&&!standing(g,x,y,end));
+    }
+    assert.ok(!standing(g,2.3,2.63,start)&&standing(g,2.3,2.63,end));
+    for(const southDining of ['west','island'] as const)for(let cm=0;cm<=maxSetback;cm++){
+      const limits=walkLimits({...design,southDining,southSetback:cm});
+      for(const stop of g.stops.filter(s=>s.pos[1]<6.92))
+        assert.ok(standing(g,...stop.pos,limits),`${stop.name} blocked at ${cm} cm`);
+      for(const i of g.items){
+        const moved=withSetback(i,cm);
+        if(!southSeating.includes(i)){assert.equal(moved,i);continue;}
+        near(moved.x-i.x,cm/100);near(moved.y,i.y);
+        if(i.k!=='rug')for(const r of diningBounds(southDining))assert.ok(apart(r,footprint(moved)));
+      }
+      near(move(at('G',5.40,4.49),0,-6,undefined,limits).y,-1.51);
+    }
+    near(sofa.x,4.10);
+  });
   it('frames the sink with two 60 cm towers per side and keeps the fridge in the WC recess clear of both flights',()=>{
     const run=g.items.find(i=>i.k==='kitchen'&&i.fit==='sink-niche');
     const fridge=g.items.find(i=>i.k==='fridge'&&i.fit==='recess');
@@ -897,6 +1344,28 @@ describe('Southern house',()=>{
     assert.ok(floors.get('G')!.some(t=>t.finish==='grass'&&inside(t.r,3,-2)));
     for(const f of [site.yardFeature,site.southPool])assert.ok(!standing(g,(f.X+f.x)/2,(f.Y+f.y)/2,limits));
     assert.ok(walk(at('G',5.27,-1.50),0,-3).y>=site.southPool.Y);
+  });
+});
+describe('Glass balconies',()=>{
+  for(const l of [byId.F,byId.A])it(`${l.name}: closes every open deck edge with clear panels, not concrete`,()=>{
+    const guards=l.walls.filter(w=>w.guard==='glass');
+    assert.equal(guards.length,l.id==='F'?1:7);
+    const p=testPalette(),model=buildLevel(l,p);
+    model.group.updateMatrixWorld(true);
+    for(const w of guards){
+      const parts=wallParts(w,l.clear);
+      assert.equal(parts.length,1);assert.equal(parts[0].type,'glass');
+      const along=w.lo+.317*(w.hi-w.lo),horizontal=w.axis==='x';
+      const x=l.offset[0]+(horizontal?along:w.line),y=l.offset[1]+(horizontal?w.line:along);
+      assert.ok(!clearAt(x,y,l.ffl));
+      const dir=horizontal?new Vector3(0,0,1):new Vector3(1,0,0);
+      for(const shell of [model.full,model.cut]){
+        const origin=new Vector3(x,l.ffl+.63,-y).addScaledVector(dir,-.20);
+        const hit=new Raycaster(origin,dir,0,.4).intersectObject(shell)[0];
+        assert.ok(hit?.object instanceof Mesh&&hit.object.material===p.glass);
+      }
+    }
+    model.group.traverse(o=>{if(o instanceof Mesh)o.geometry.dispose();});
   });
 });
 describe('Walking the model',()=>{
@@ -1003,9 +1472,10 @@ describe('Walking the model',()=>{
     const landingEye=new Vector3(access.view.pos[0],1.63,-access.view.pos[1]);
     assert.ok(targets.some(t=>visible(landingEye,t)),'The same unchanged scene must expose the descent at the landing');
   });
-  it('keeps closed full-height storage alongside each open seating niche and clear entrance paths',()=>{
+  it('keeps closed full-height storage at the basement and north niches and clear entrance paths',()=>{
     const units=levels.flatMap(l=>l.items.filter(i=>i.k==='entryCloset').map(i=>({l,i})));
-    assert.deepEqual(units.map(u=>u.l.id),['B','G','G']);
+    assert.deepEqual(units.map(u=>u.l.id),['B','G']);
+    assert.ok(units.find(u=>u.l.id==='G')!.i.y>10);
     for(const {l,i} of units){
       const b=benchLayout(i.w,i.d,l.clear,i.style===1);
       near(b.h,wardrobeHeight(l.clear));near(b.seatTop,.45);assert.ok(b.opening>=.63);
@@ -1018,8 +1488,9 @@ describe('Walking the model',()=>{
     follow(at('G',11.41,11.75),[[8.30,11.75],[8.14,11.39],[8.14,10.06]]);
     follow(at('B',12.46,11.13),[[10.83,11.13]]);
   });
-  it('provides actual seated camera positions and unobstructed standing floor at all three benches',()=>{
-    assert.equal(benchSpots.length,3);
+  it('provides actual seated camera positions and clear standing floor at three benches and the garden sofa',()=>{
+    assert.deepEqual(benchSpots.filter(b=>!b.outside).map(b=>b.id),['B','G','G']);
+    assert.equal(benchSpots.filter(b=>b.outside).length,1);
     for(const b of benchSpots){
       near(b.eye,1.21);assert.ok(standing(byId[b.id],...b.stand));
       const p=at(b.id,...b.stand);assert.equal(reachableBench(p,b.yaw+Math.PI,1.1),b);assert.equal(reachableBench(p,b.yaw,1.1),undefined);
@@ -1027,6 +1498,12 @@ describe('Walking the model',()=>{
     const v=byId.G.stops.find(s=>s.name==='Welcome bench')!;
     const yaw=Math.atan2(v.pos[0]-v.look[0],v.look[1]-v.pos[1]);
     assert.ok(reachableBench(at('G',...v.pos),yaw,3.2));
+    for(const stop of [southEntry,poolLounge]){
+      const angle=Math.atan2(stop.pos[0]-stop.look[0],stop.look[1]-stop.pos[1]);
+      const seat=reachableBench(at('G',...stop.pos),angle,1.65);
+      assert.ok(seat&&!seat.north);assert.equal(seat.outside,stop===poolLounge);
+      if(!seat.outside){near(seat.seat[0],6.64);near(seat.stand[1],5.03);}
+    }
   });
   it('fits a continuous garden appliance wall, a free work aisle and low cabinetry under the basement window',()=>{
     const runs=byId.G.items.filter(i=>i.k==='kitchen'),fridge=byId.G.items.find(i=>i.k==='fridge'&&i.fit==='tower')!,islands=byId.G.items.filter(i=>i.k==='island');
@@ -1099,6 +1576,33 @@ describe('Walking the five plan options',()=>{
       const nav:typeof import('../src/navigation')=await page.import('../src/navigation.ts',import.meta.url);
       const g=model.byId.G;
       const bridge=model.layouts.bridge,limits=nav.walkLimits({...selected.initialDesign,office:'bridge'});
+      const shaded=nav.walkLimits({...selected.initialDesign,pergola:true});
+      for(const stop of [model.northPergola,model.pergolaAbove]){
+        assert.ok(g.stops.includes(stop));assert.ok(nav.standing(g,...stop.pos,shaded),`${id}: ${stop.name}`);
+      }
+      assert.equal(g.items.filter(i=>i.k==='shoeBench'&&i.d===.30).length,1);
+      assert.equal(g.items.filter(i=>i.k==='patioSeat').length,2);
+      assert.ok(g.items.some(i=>i.k==='outdoorKitchen'&&i.w===2.04));
+      assert.equal(limits.benches.filter(b=>b.outside).length,1);
+      near(nav.move(at('G',13.63,-.22),0,18.15,undefined,limits).y,17.93);
+      for(const entryDepth of entryDepths)for(const entryStorage of ['all','bench-plus','bench'] as const)
+      for(const entryBench of ['door','after'] as const)for(const entryEnd of ['plain','oak'] as const){
+        const design={...selected.initialDesign,entryDepth,entryStorage,entryBench,entryEnd};
+        const entry=nav.walkLimits({...design,office:'bridge'});
+        assert.equal(nav.standing(g,7.40,10.81,entry),entryStorage!=='all');
+        assert.equal(nav.standing(g,9.03,10.81,entry),entryStorage!=='all');
+        assert.equal(nav.standing(g,10.22,10.81,entry),entryStorage==='bench'&&entryBench==='door'&&entryEnd==='plain');
+        const oak=withEntry(g,design).find(s=>s.cubbies);
+        assert.equal(!!oak,entryEnd==='oak');
+        if(oak){
+          const full=entryStorage==='all';near(oak.item.w,full&&id!=='placement'?.80:.48);
+          if(full)near(footprint(oak.item).X,7.64);
+          assert.equal(nav.standing(g,oak.item.x,10.81,entry),false);
+        }
+        const b=entry.benches.find(s=>s.north)!;
+        near(b.stand[0],entryBench==='door'?10.9096:10.3096);
+        near(b.stand[1],10.89+entryDepth/100);assert.ok(nav.standing(g,...b.stand,entry));
+      }
       for(const l of [bridge.G,bridge.F])for(const s of l.stops)
         assert.ok(nav.standing(l,...s.pos,limits),`${id}: ${s.name} in bridge mode`);
       const lights=new Batch();
@@ -1110,7 +1614,7 @@ describe('Walking the five plan options',()=>{
       const sink=g.stops.find(s=>s.name==='Sink wall & AC');
       assert.equal(!!sink,id==='placement'||id==='living');
       if(sink)assert.ok(nav.standing(g,...sink.pos)&&nav.clearAt(...sink.pos,g.ffl));
-      assert.equal(g.stops.some(s=>s.name==='Opal floor lamp'),id==='placement');
+      assert.ok(g.stops.some(s=>s.name==='Opal floor lamp'),`${id}: opal floor lamp`);
       const chairs=g.items.filter(i=>i.k==='entryArmchair');
       assert.equal(chairs.filter(i=>i.y>9).length,2);
       assert.equal(chairs.filter(i=>i.y<5).length,2);
@@ -1139,9 +1643,9 @@ describe('Walking the five plan options',()=>{
       assert.equal(wallParts(front[0],g.clear).filter(p=>p.type==='wall').length,2);
       for(const southDining of ['west','island'] as const)for(const glazing of ['plan','gap30','gap10','panorama'] as const)for(const stools of [tucked,tucked.map(()=>maxPull)]){
         const limits=nav.walkLimits({stools,glazing,southDining});
-        for(const s of g.stops){
-          assert.ok(nav.standing(g,...s.pos,limits),`${id}: ${s.name} with ${glazing} and ${stools[0]} cm`);
-          near(nav.tryStep(at('G',...s.pos),...s.pos,undefined,limits)!.h,g.ffl);
+        for(const positions of [limits,nav.walkLimits({stools,glazing,southDining,southSetback:0})])for(const s of g.stops){
+          assert.ok(nav.standing(g,...s.pos,positions),`${id}: ${s.name} with ${glazing} and ${stools[0]} cm`);
+          near(nav.tryStep(at('G',...s.pos),...s.pos,undefined,positions)!.h,g.ffl);
         }
         for(const seat of islandSeats(island,stools)){
           const box=placedRect(island,seat.bounds);
@@ -1168,11 +1672,63 @@ describe('Walking the five plan options',()=>{
       }
       const [outside,...up]=route(nav.stairs.find(s=>s.exterior)!);
       near(follow(at('B',...outside),up,nav.move).h,g.ffl);
-      const start=g.stops.find(s=>s.name==='Stairwell to roof')!;
-      const p=follow(at('G',...start.pos),[
-        [5.66,10.55],[3.45,10.55],[3.45,9.87],...route(nav.gardenUp),...route(nav.stairs[5]),
+      const roof=g.stops.find(s=>s.name==='Stairwell to roof');
+      const p=follow(at('G',...(roof??g.stops.find(s=>s.name==='Oak staircase')!).pos),[
+        ...(roof?[[5.66,10.55],[3.45,10.55],[3.45,9.87]] as Pt[]:[]),...route(nav.gardenUp),...route(nav.roofStair),
       ],nav.move);
       assert.equal(p.id,'A');near(p.h,model.byId.A.ffl);
+      // Every plan keeps the placement vitrines and has no recessed north entrance.
+      const facade=g.walls.filter(w=>w.axis==='x'&&w.line===16.05);
+      assert.equal(facade.length,1);assert.ok(!facade[0].gaps.some(gap=>gap.leaf),`${id}: north entrance`);
+      const [g01,g02]=facade[0].gaps;
+      near(g01.at,.94);near(g01.w,3);assert.ok(!g01.pass&&!g01.sill);
+      near(g02.at,4.48);near(g02.w,id==='east'?1.95:3);assert.ok(g02.pass&&!g02.sill);
+      // Worktops against a wall get a French-paned window from just above the counter to the ceiling.
+      const runs=g.items.filter(i=>i.k==='kitchen'&&i.fit==='window-run');
+      assert.equal(runs.length,id==='placement'||id==='living'?0:1);
+      for(const run of runs){
+        const [x,y]=placedPoint(run,wallFit(run,true).sinkX,0);
+        const panes=g.walls.flatMap(w=>w.gaps.filter(gap=>{const u=w.axis==='x'?x:y;return gap.muntins&&gap.at<u&&gap.at+gap.w>u;}));
+        assert.equal(panes.length,1,`${id}: window over the sink`);
+        assert.ok(panes[0].sill!>.91&&panes[0].sill!<1.1);near(panes[0].sill!+panes[0].h,g.clear);
+      }
+      if(id==='placement')assert.equal(nav.gardenUp.path.length,3);
+      else{
+        // One stacked switchback shaft from the basement: up the east flight, across a full-width landing, up the west flight.
+        const sw:typeof import('../src/switchback')=await page.import('../src/switchback.ts',import.meta.url);
+        assert.ok(!nav.stairs.includes(nav.basementFlight)&&!g.stops.some(s=>s.name==='Basement stair landing'));
+        const lower=nav.basementCore!;
+        assert.ok(nav.stairs.includes(lower));assert.deepEqual(lower.holes,[sw.basementWell]);
+        // Seven treads each way below ground; the lounge runs 0.50 m into the shaft.
+        assert.equal(lower.steps.length,15);assert.ok(lower.steps.every(t=>t.r.Y<=sw.basementTop+1e-9));
+        for(const s of [lower,nav.gardenUp,nav.roofStair]){
+          if(s!==lower)assert.deepEqual(s.holes,[sw.coreWell]);
+          const landing=s.steps.filter(t=>!t.v[0]&&!t.v[1]);
+          assert.equal(landing.length,1);near(landing[0].r.x,sw.core.west);near(landing[0].r.X,sw.core.east);
+          for(const t of s.steps)if(t!==landing[0])assert.ok(t.v[1]===-1?t.r.x>=sw.spine.hi:t.r.X<=sw.spine.lo);
+        }
+        const b=model.byId.B;
+        for(const l of [b,g,model.byId.F,model.byId.A])
+          assert.equal(l.walls.filter(w=>w.axis==='y'&&w.lo===sw.landingEdge-l.offset[1]).length,2,`${id}: ${l.id} spine`);
+        // Down the west flight from the living room, back up the east flight from the lounge.
+        for(const s of b.stops)assert.ok(nav.standing(b,...s.pos),`${id}: ${s.name}`);
+        const top=g.stops.find(s=>s.name==='Basement stair')!,foot=b.stops.find(s=>s.name==='Foot of the stair')!;
+        let q=follow(at('G',...top.pos),route(lower,true),nav.move);assert.equal(q.id,'B');near(q.h,b.ffl);
+        q=follow(at('B',...foot.pos),route(lower),nav.move);assert.equal(q.id,'G');near(q.h,g.ffl);
+        // Beside the welcome closet a stepped cheek closes the ground flight down to the floor.
+        const arch:typeof import('../src/architecture')=await page.import('../src/architecture.ts',import.meta.url);
+        const p=testPalette(),flight=arch.buildFlight(nav.gardenUp,p);
+        for(const [style,finish] of [['original',p.plaster],['steel',p.black]] as const){
+          flight.select!(style,'mesh');
+          // This namespace loads its own three.js, so collect meshes by flag rather than class.
+          const live:Mesh[]=[];flight.group.updateMatrixWorld(true);
+          flight.group.traverseVisible(o=>{if((o as Mesh).isMesh)live.push(o as Mesh);});
+          for(const y of [11.3,11.8,12.2]){
+            const hit=new Raycaster(new Vector3(7.3,g.ffl+.05,-y),new Vector3(-1,0,0),0,1).intersectObjects(live,false)[0];
+            assert.equal(hit?.object.material,finish,`${id}: ${style} cheek at ${y}`);near(hit.point.x,sw.core.east+.002,.001);
+          }
+        }
+      }
     }finally{
       Reflect.deleteProperty(globalThis,'window');await page.unregister();
     }

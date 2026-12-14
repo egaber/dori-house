@@ -28,13 +28,13 @@ function ironLight(b:Batch,w:number,h:number,cap:number,moving:boolean,p:DoorFin
   }
 }
 
-export function interiorFrame(b:Batch,w:Wall,g:Gap,ceiling:number,cap:number,p:DoorFinish){
+export function interiorFrame(b:Batch,w:Wall,g:Gap,ceiling:number,cap:number,p:DoorFinish,projection=wardrobeDepth){
   const center=g.at+g.w/2,alongX=w.axis==='x',h=g.h;
-  const {lo,hi}=doorSpan(g),inset=lo-g.at;
-  if(g.leaf==='concealed'&&h<cap){
+  const {lo,hi}=doorSpan(g),inset=lo-g.at,concealed=g.leaf==='concealed'&&projection>0;
+  if(concealed&&h<cap){
     const top=wardrobeHeight(ceiling);
-    b.at(center,wardrobeFront(w),0,180,()=>{
-      const depth=wardrobeDepth-.032;
+    b.at(center,wardrobeFront(w,projection),0,180,()=>{
+      const depth=projection-.032;
       b.box(0,.032+depth/2,h,g.w,depth,top-h,p.lacquer);
       for(const s of [-1,1])wardrobeFace(b,s*g.w/4,0,g.w/2,top,-s,p,'header');
     });
@@ -50,7 +50,7 @@ export function interiorFrame(b:Batch,w:Wall,g:Gap,ceiling:number,cap:number,p:D
     for(const s of [-1,1]){
       b.box(s*(g.w-inset)/2,0,0,inset,w.t+.005,top,p.lacquer);
       b.box(s*(g.w/2+(ext-.012)/2),0,0,ext+.012,w.t+.032,top,p.lacquer,.003);
-      if(g.leaf!=='concealed')b.box(s*((hi-lo)/2-.006),stopSide*.032,0,.012,.019,top,p.inset);
+      if(!concealed)b.box(s*((hi-lo)/2-.006),stopSide*.032,0,.012,.019,top,p.inset);
       if(country){
         b.box(s*(g.w/2+ext-.008),0,.135,.014,w.t+.044,top-.135,p.lacquer,.003);
         b.box(s*(g.w/2+.018),0,0,.082,w.t+.050,.135,p.lacquer,.002);
@@ -118,8 +118,9 @@ function hingedDoor(w:Wall,g:Gap,kind:'interior'|'country'|'belgian',p:DoorFinis
   return {axis:w.axis,center:g.at+g.w/2,line:w.line,width:hi-lo,kind,swingSide,pivots};
 }
 
-function roomDoor(w:Wall,g:Gap,p:DoorFinish):Doorway {
-  const center=g.at+g.w/2, line=wardrobeFront(w), width=g.w/2, inset=.034,h=g.h;
+export function roomDoor(w:Wall,g:Gap,p:DoorFinish,projection=wardrobeDepth):Doorway {
+  if(!projection)return hingedDoor(w,g,'interior',p);
+  const center=g.at+g.w/2, line=wardrobeFront(w,projection), width=g.w/2, inset=.034,h=g.h;
   const pivots=[-1,1].map(hand=>{
     const b=new Batch(),x=hand*(width/2-inset);
     b.box(x,.001,.066,width-.005,.018,h-.066,p.lacquer,.002);

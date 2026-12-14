@@ -5,13 +5,14 @@ import type { Palette } from './materials';
 import type { Item } from './plan';
 import { screenHeight,wallTvCenter } from './plan';
 import { linenSofa,caneChair,closedCloset,cushion } from './atelier';
-import { welcomeBench,paneledCloset } from './entry';
+import { welcomeBench,paneledCloset,type cubbyLayout } from './entry';
 import { upholstered } from './seating';
 import { primaryBed,oakNightstand } from './bedroom';
-import { kitchen } from './kitchen';
+import { kitchen,trailingPlant } from './kitchen';
 import { mediaFixtures,wallScreen } from './media';
 import { opalFloorLamp } from './fixtures';
-import { diningChairs,diningLocations,tableDiameter } from './south';
+import { diningChairs,diningLocations,shoeBench,tableDiameter } from './south';
+import { gardenSeat,gardenTable,prepCounter } from './patio';
 import type { SouthDining } from './south';
 
 function legs(b:Batch,w:number,d:number,h:number,m:M,r=.028){
@@ -39,6 +40,45 @@ function vase(b:Batch,x:number,y:number,z:number,s:number,p:Palette,stems=false)
     }
   }
 }
+export function entryCubbies(b:Batch,w:number,d:number,p:Palette,c:ReturnType<typeof cubbyLayout>){
+  const {h,front,back,t,tops,light}=c,oak=p.brushedOak,inner=w-2*t,depth=back-front;
+  const y=(front+back)/2,lip=front+.012;
+  b.box(0,.022,0,w-.025,d-.054,.066,p.inset);
+  for(const side of [-1,1])b.box(side*(w-t)/2,0,.066,t,d,h-.066,oak,.003);
+  for(const [j,top] of tops.entries()){
+    b.box(0,(lip+back)/2,top-t,inner,back-lip,t,oak,.003,(x,y,z)=>[y+z,x]);
+    if(j===0)continue;
+    const bottom=tops[j-1],clear=top-t-bottom;
+    b.box(0,back+.009,bottom,inner,.018,clear,j===4?p.litOak:oak);
+    if(j===2||j===6)b.box((j===2?.10:-.12)*w,y+.007,bottom,t,depth-.014,clear,oak,.002);
+  }
+  b.box(0,front+.065,light,w-.09,.012,.005,p.glow);
+
+  const basket=inner*.79;
+  b.box(0,y,tops[0],basket,.224,.208,p.braid,.016);
+  b.box(0,y,tops[0]+.197,basket+.01,.232,.022,p.rush,.008);
+  b.box(0,y-.114,tops[0]+.121,.091,.008,.029,p.bark,.004);
+  const covers=[p.olive,p.chalk,p.coal,p.clay,p.ivory];
+  for(let j=0;j<covers.length;j++){
+    const x=-inner/2+.041+j*.039,z=tops[1],height=[.27,.245,.32,.30,.236][j];
+    b.box(x,y,z,.036,.186,height,covers[j],.003);
+    b.box(x,y-.094,z+height-.05,.027,.003,.006,p.brass);
+  }
+  vase(b,w*.29,y,tops[1],.49,p);
+  book(b,-w*.10,y,tops[2],.266,.186,.039,p.coal,p,3);
+  book(b,-w*.09,y,tops[2]+.039,.24,.175,.032,p.olive,p,-5);
+  b.turned(-w*.09,y,tops[2]+.071,[[0,0],[.056,0],[.058,.01],[.092,.024],[.111,.064],[.105,.067],[.084,.034],[.048,.019],[0,.019]],p.chalk,36);
+
+  // The loop vase and trailing stems share a tall, illuminated opening.
+  const x=w*.055,z=tops[3];
+  b.cyl(x,y,z,.067,.078,.035,p.chalk,36);
+  b.tube(Array.from({length:32},(_,k)=>{
+    const a=k*Math.PI/16;return [x+.102*Math.cos(a),y,z+.20+.131*Math.sin(a)];
+  }),.049,p.chalk,true,64);
+  b.turned(x,y,z+.37,[[.042,0],[.037,.042],[.04,.061],[.031,.061],[.03,.028]],p.chalk,32);
+  b.at(-w*.10,lip,tops[4],0,()=>trailingPlant(b,0,p));
+  vase(b,w*.16,y,tops[5],.86,p);
+}
 export function potted(b:Batch,x:number,y:number,z:number,w:number,p:Palette,seed=10){
   const r=random(seed),s=w/.62;
   b.turned(x,y,z,[[.001,0],[.128,0],[.175,.04],[.205,.34],[.195,.35],[.182,.33]].map(([a,h])=>[a*s,h*s]),p.chalk);
@@ -50,6 +90,25 @@ export function potted(b:Batch,x:number,y:number,z:number,w:number,p:Palette,see
       const t=.42+j*.083;b.leaf(x+(X-x)*t,y+(Y-y)*t,z+(.31+H*t)*s,a+j*2.55,(.12+r()*.13)*s,(.045+r()*.06)*s,(r()*.12-.02)*s,[p.leaf,p.leafLight,p.leafDark][j%3]);
     }
   }
+}
+function entrySeat(b:Batch,w:number,d:number,p:Palette){
+  const {seatX,seatW,seatTop,potX}=shoeBench;
+  const front=-d/2;
+  b.box(0,.009,0,w-.112,d-.068,.075,p.charredOak);
+  b.box(0,0,.069,w-.014,d-.034,.275,p.brushedOak,.008);
+  b.box(0,0,.34,w,d,.034,p.blondeOak,.008);
+  for(const s of [-1,1]){
+    const x=s*w/4;
+    b.box(x,front+.012,.076,w/2-.01,.018,.244,p.sage,.005);
+    for(let j=0;j<21;j++)b.box(x+(j-10)*.03,front+.004,.08,.026,.008,.234,p.brushedOak,.003);
+    b.box(x,front+.019,.322,w/2-.012,.006,.014,p.bronze);
+  }
+  cushion(b,seatX,0,.37,seatW,d-.019,seatTop-.379,p.whiteLinen,0,true);
+  potted(b,potX,-.019,.374,.36,p,37);
+  const y=d/2;
+  b.rod(seatX,y,1.46,seatX,y-.012,1.46,.379,p.glow,.379,72);
+  b.rod(seatX,y-.012,1.46,seatX,y-.033,1.46,.374,p.bronze,.374,72);
+  b.rod(seatX,y-.033,1.46,seatX,y-.036,1.46,.364,p.mirror,.364,72);
 }
 function laundryBasket(b:Batch,w:number,p:Palette){
   const r=w/2;
@@ -185,6 +244,10 @@ export function furnish(b:Batch,i:Item,p:Palette,ceil:number){
         break;
       }
       case 'sofa':linenSofa(b,w,d,p);break;
+      case 'shoeBench':entrySeat(b,w,d,p);break;
+      case 'patioSeat':gardenSeat(b,w,d,p);break;
+      case 'patioTable':gardenTable(b,w,d,p);break;
+      case 'outdoorKitchen':prepCounter(b,w,d,p);break;
       case 'lounge':caneChair(b,w,d,p);break;
       case 'armchair':
         if(style===2)upholstered(b,w,d,p,-1,p.rose,true);

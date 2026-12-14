@@ -1,22 +1,17 @@
-import { DoubleSide,Group } from 'three';
+import { DoubleSide,Mesh } from 'three';
 import { Batch } from './batch';
-import { ceilingOptions,ceilingZones,mainEntry,extraEntry,pergolaFootprint,pergolaPosts } from './homeDesign';
-import type { HomeDesign } from './homeDesign';
+import { ceilingOptions,ceilingZones,northEntry,entryProjection } from './homeDesign';
+import type { HomeDesign,EntryDesign } from './homeDesign';
 import { floorTiles } from './navigation';
 import { downlights } from './fixtures';
-import { welcomeBench } from './entry';
-import { furnish } from './interiors';
+import { welcomeBench,withEntry } from './entry';
+import { interiorFrame,roomDoor } from './doors';
+import { welcomeWall } from './stairAccess';
+import { entryCubbies,furnish } from './interiors';
 import { inside,sillOf } from './plan';
 import type { Level } from './plan';
 import type { Palette } from './materials';
 
-export function buildPergola(p:Palette){
-  const b=new Batch(),r=pergolaFootprint,h=2.91;
-  for(const post of pergolaPosts)b.block(post,0,h,p.brushedOak);
-  for(const y of [r.y+.11,r.Y-.11])b.box((r.x+r.X)/2,y,h,r.X-r.x,.14,.18,p.brushedOak);
-  for(let x=r.x+.09;x<r.X;x+=.31)b.box(x,(r.y+r.Y)/2,h+.18,.065,r.Y-r.y,.12,p.brushedOak);
-  return b.finish('Optional north garden pergola');
-}
 export function buildCeilingChoices(l:Level,p:Palette){
   const modes=l.id==='G'?Object.keys(ceilingOptions) as HomeDesign['ceiling'][]:['none'] as const;
   return modes.map(mode=>{
@@ -53,14 +48,25 @@ export function buildCurtains(l:Level,p:Palette){
   group.userData.curtainMaterial=linen;
   return group;
 }
-export function buildEntryChoices(l:Level,p:Palette){
-  if(l.id!=='G')return [];
-  return (['all','bench','bench-plus'] as const).map(mode=>{
-    const b=new Batch();
-    for(const i of l.items){
-      if(mainEntry(l,i))b.at(i.x,i.y,0,i.a,()=>welcomeBench(b,i.w,i.d,l.clear,p,i.style===1,mode));
-      else if(extraEntry(l,i)&&mode==='all')furnish(b,i,p,l.clear);
+export function buildEntry(l:Level,p:Palette,design:EntryDesign){
+  const b=new Batch(),trim=new Batch(),projection=entryProjection(design);
+  for(const {unit,item,bench,cubbies} of withEntry(l,design,l.items.filter(i=>northEntry(l,i)))){
+    if(!bench&&!cubbies){furnish(b,item,p,l.clear);continue;}
+    b.disc(item.x,item.y,.019,item.w*1.29,item.d*1.38,p.shadow);
+    b.at(unit.x,unit.y,0,unit.a,()=>{
+      if(cubbies)entryCubbies(b,item.w,item.d,p,cubbies);
+      else welcomeBench(b,unit.w,unit.d,l.clear,p,unit.style===1,bench);
+    });
+  }
+  const storage=b.finish('Northern entry storage'),gap=welcomeWall.gaps[0];
+  interiorFrame(trim,welcomeWall,gap,l.clear,l.clear,p,projection);
+  const frame=trim.finish('Entry bedroom doorway'),door=roomDoor(welcomeWall,gap,p,projection);
+  for(const pivot of door.pivots)frame.add(pivot.mesh);
+  function dispose(){
+    for(const part of [storage,frame]){
+      part.removeFromParent();
+      part.traverse(o=>{if(o instanceof Mesh)o.geometry.dispose();});
     }
-    return {mode,group:b.finish(`Northern entry storage: ${mode}`)};
-  });
+  }
+  return {storage,frame,door,dispose};
 }

@@ -37,6 +37,7 @@ export function roomSpan(l:Level,walls:Wall[],x:number,y:number):Rect|null{
 const names:Partial<Record<Kind,[string,number]>>={
   bed:['Bed',.62],nightstand:['Nightstand',.6],sofa:['Sofa',.8],lounge:['Chair',.82],entryArmchair:['Armchair',.8],armchair:['Armchair',.82],
   coffee:['Coffee table',.46],hamper:['Laundry basket',.56],desk:['Desk',.76],closet:['Wardrobe',1.5],entryCloset:['Closet',1.5],
+  shoeBench:['Storage bench',.45],patioSeat:['Garden seat',.73],patioTable:['Garden table',.36],outdoorKitchen:['Outdoor kitchen',.91],
   dining:['Dining table',.76],rug:['Rug',.02],media:['Media unit',.5],wallTv:['TV',wallTvCenter],vanity:['Vanity',.86],shower:['Shower',1.1],
   toilet:['WC',.42],shelf:['Shelf',1.2],kitchen:['Kitchen run',.92],island:['Island',.92],fridge:['Fridge',1.7],
 };
