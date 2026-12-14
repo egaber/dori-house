@@ -2,7 +2,7 @@ import { Batch } from './batch';
 import type { M } from './batch';
 import { cushion } from './atelier';
 import type { Palette } from './materials';
-import { rect,wardrobeHeight } from './plan';
+import { rect,wardrobeHeight,interiorHeight } from './plan';
 import type { Rect } from './plan';
 
 type BenchPalette=Pick<Palette,'lacquer'|'inset'|'brushedOak'|'black'|'whiteLinen'|'throwFlax'|'glow'|'leaf'|'leafLight'|'chalk'|'bark'>;
@@ -32,24 +32,36 @@ function pull(b:Batch,x:number,y:number,z:number,length:number,vertical:boolean,
   for(const s of [-1,1])b.rod(x+s*dx,y,z+s*dz,x+s*dx,y-.016,z+s*dz,.005,m);
   b.rod(x-dx,y-.016,z-dz,x+dx,y-.016,z+dz,.006,m,.006,10);
 }
-function panel(b:Batch,x:number,y:number,base:number,w:number,h:number,p:FrontPalette){
+function panel(b:Batch,x:number,y:number,base:number,w:number,h:number,p:FrontPalette,omitRail=0){
   const rail=Math.min(.047,w*.12,h*.16);
   b.box(x,y+.010,base,w,.017,h,p.inset,.003);
   for(const s of [-1,1]){
     b.box(x+s*(w/2-rail/2),y-.003,base,rail,.019,h,p.lacquer,.002);
-    b.box(x,y-.003,base+(s===1?h-rail:0),w-2*rail,.019,rail,p.lacquer,.002);
+    if(s!==omitRail)b.box(x,y-.003,base+(s===1?h-rail:0),w-2*rail,.019,rail,p.lacquer,.002);
   }
 }
-// One facade datum for real storage, the stair-side end bay and the two secret leaves.
-export function wardrobeFace(b:Batch,x:number,face:number,w:number,h:number,hand:number,p:FrontPalette){
-  for(const [bottom,top] of [[.073,.92],[.925,h-.021]])panel(b,x,face+.013,bottom,w-.005,top-bottom,p);
-  pull(b,x+hand*(w/2-.052),face-.001,1.135,.228,true,p.black);
+// Real storage, concealed leaves and their fixed headers share the same rails.
+export function wardrobeFace(b:Batch,x:number,face:number,w:number,h:number,hand:number,p:FrontPalette,part:'full'|'leaf'|'header'='full'){
+  if(part!=='header'){
+    panel(b,x,face+.013,.073,w-.005,.92-.073,p);
+    pull(b,x+hand*(w/2-.052),face-.001,1.135,.228,true,p.black);
+  }
+  // A fine joint, not a second pair of rails, hides the fixed panel over the passage.
+  const bottom=part==='header'?interiorHeight+.002:.925,top=part==='leaf'?h-.002:h-.021;
+  panel(b,x,face+.013,bottom,w-.005,top-bottom,p,part==='header'?-1:part==='leaf'?1:0);
 }
-export function endBay(b:Batch,w:number,d:number,ceil:number,p:BenchPalette){
+export function wardrobePanels(w:number){
+  const count=Math.max(1,Math.round(w/.53)),span=w/count;
+  return Array.from({length:count},(_,j)=>{
+    const center=(j+.5)*span-w/2,hand=j%2||j===count-1?-1:1;
+    return {center,span,hand,hinge:center-hand*span/2};
+  });
+}
+export function paneledCloset(b:Batch,w:number,d:number,ceil:number,p:FrontPalette){
   const h=wardrobeHeight(ceil);
   b.box(0,.014,.066,w,d-.028,h-.066,p.lacquer);
   b.box(0,.024,0,w-.016,d-.048,.066,p.inset);
-  wardrobeFace(b,0,-d/2,w,h,-1,p);
+  for(const {center,span,hand} of wardrobePanels(w))wardrobeFace(b,center,-d/2,span,h,hand,p);
 }
 export function welcomeBench(b:Batch,w:number,d:number,ceil:number,p:BenchPalette,reverse=false){
   const v=benchLayout(w,d,ceil,reverse),front=-d/2+.013;

@@ -9,7 +9,8 @@
     "test": "tsx --test tests/model.test.ts",
     "build": "npm run check && vite build && node tools/publish.mjs",
     "test:browser": "node tests/browser.mjs",
-    "test:photo": "node tests/photo.mjs"
+    "test:photo": "node tests/photo.mjs",
+    "test:site": "node tests/site.mjs"
   },
   "dependencies": {
     "lucide-react": "0.468.0",

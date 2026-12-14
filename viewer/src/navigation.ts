@@ -1,7 +1,9 @@
-import { byId, levels } from './levels';
-import { inside, rect, footprint,placedRect,placedPoint, wallParts, site, externalWell, rearWell, trees, wardrobeHeight } from './plan';
+import { byId, levels, officeFront } from './levels';
+import { inside, rect, footprint,placedRect,placedPoint, wallParts, wallRect, doorSpan, site, externalWell, rearWell, trees, wardrobeHeight, wallTvCenter, screenHeight } from './plan';
 import { benchLayout } from './entry';
-import { islandSeats } from './kitchen';
+import { gardenFront,isGardenIsland,isGardenWall,islandSeats } from './gardenDesign';
+import type { GardenDesign } from './gardenDesign';
+import { initialDesign } from './options';
 import type { Id, Pt, Rect, Level, Wall, Part } from './plan';
 import { basementAccess as access } from './stairAccess';
 import { flightLine,railBottom,railTop } from './stairRails';
@@ -182,16 +184,21 @@ for(const s of stairs){
 for(const l of levels){
   const add=(r:Rect,b:number,h:number)=>colliders.push({r:shift(r,...l.offset), low:l.ffl+b,high:l.ffl+h});
   for(const r of landingGuards[l.id])add(local(l,r),0,1.04);
-  for(const w of l.walls)for(const p of enclosureParts(l,w))add(p.bounds,p.bottom,p.top);
+  for(const w of l.walls)if(!isGardenWall(l,w))for(const p of enclosureParts(l,w))add(p.bounds,p.bottom,p.top);
   for(const i of l.items){
     if(i.k==='rug'||i.k==='art')continue;
+    if(i.k==='wallTv'){
+      const half=screenHeight(i.w)/2;
+      add(footprint(i),wallTvCenter-half,wallTvCenter+half);
+      continue;
+    }
     if(i.k==='entryCloset'){
       const {parts}=benchLayout(i.w,i.d,l.clear,i.style===1);
       for(const s of parts)add(placedRect(i,s.r),s.low,s.high);
       continue;
     }
-    const height=i.k==='kitchen'?(i.fit==='appliance-wall'?l.clear-.025:1.31):
-      ({bed:.65,desk:.78,closet:wardrobeHeight(l.clear),fridge:l.clear-.025,island:.94,dining:.76,sofa:.86,lounge:.84,coffee:.37,media:.66,vanity:.88,shower:1.75,toilet:.56,plant:1.35,shelf:1.0,lamp:1.5})[i.k];
+    const height=i.k==='kitchen'?(i.fit==='appliance-wall'?l.clear:1.31):
+      ({bed:.65,nightstand:.55,desk:.78,closet:wardrobeHeight(l.clear),fridge:l.clear-.025,island:.94,dining:.76,sofa:.86,lounge:.84,entryArmchair:.90,armchair:.84,hamper:.55,coffee:.37,media:.66,vanity:.88,shower:1.75,toilet:.56,plant:1.35,shelf:1.0,lamp:1.5})[i.k];
     // Shower footprints are wet floors, not solid blocks. Only the screen is solid.
     const r=footprint(i);
     if(i.k==='shower') add(rect(r.x,r.y,r.x+.025,r.Y),0,height);
@@ -200,7 +207,7 @@ for(const l of levels){
       const a=i.a*Math.PI/180,x=i.x+u*Math.cos(a)-v*Math.sin(a),y=i.y+u*Math.sin(a)+v*Math.cos(a);
       add(rect(x-w/2,y-w/2,x+w/2,y+w/2),0,.87);
     };
-    if(i.k==='island')for(const seat of islandSeats(i.w,i.d))add(placedRect(i,seat.bounds),0,.88);
+    if(i.k==='island'&&!isGardenIsland(i))for(const seat of islandSeats(i))add(placedRect(i,seat.bounds),0,.88);
     if(i.k==='desk')chair(0,-i.d*.56);
     if(i.k==='dining')for(const s of [-1,1]){
       if(i.style){chair(0,s*(i.d/2+.22));chair(s*(i.w/2+.19),0);}
@@ -210,12 +217,28 @@ for(const l of levels){
   if(l.id==='G')for(const [x,y] of trees)add(rect(x-.25,y-.25,x+.25,y+.25),0,1.8);
 }
 const touch=(r:Rect,x:number,y:number,rad:number)=>Math.hypot(x-Math.max(r.x,Math.min(x,r.X)),y-Math.max(r.y,Math.min(y,r.Y)))<rad;
-export function clearAt(x:number,y:number,h:number) {
-  return !colliders.some(c=>h+.21<c.high && h+EYE+.10>c.low && touch(c.r,x,y,RADIUS));
+export function gardenBarriers({stools,glazing}:Pick<GardenDesign,'stools'|'glazing'>):Collider[]{
+  const l=byId.G,limits:Collider[]=[];
+  for(const w of gardenFront(l,glazing))for(const s of wallParts(w,l.clear))
+    limits.push({r:s.bounds,low:l.ffl+s.bottom,high:l.ffl+s.top});
+  for(const i of l.items.filter(isGardenIsland))for(const s of islandSeats(i,stools))
+    limits.push({r:placedRect(i,s.bounds),low:l.ffl,high:l.ffl+.88});
+  return limits;
 }
-export const standing=(l:Level,x:number,y:number)=>floors.get(l.id)!.some(s=>inside(s.r,x-l.offset[0],y-l.offset[1]))&&clearAt(x,y,l.ffl);
+const defaultGarden=gardenBarriers(initialDesign);
+export function clearAt(x:number,y:number,h:number,garden=defaultGarden) {
+  const blocked=(c:Collider)=>h+.21<c.high && h+EYE+.10>c.low && touch(c.r,x,y,RADIUS);
+  return !colliders.some(blocked)&&!garden.some(blocked);
+}
+export const standing=(l:Level,x:number,y:number,garden=defaultGarden)=>floors.get(l.id)!.some(s=>inside(s.r,x-l.offset[0],y-l.offset[1]))&&clearAt(x,y,l.ffl,garden);
 export interface Pose {x:number;y:number;h:number;id:Id}
-export function tryStep(p:Pose,x:number,y:number):Pose|undefined{
+const officeSpan=doorSpan(officeFront.gaps[0]);
+export const closedOffice=shift(wallRect(officeFront,officeSpan.lo,officeSpan.hi,.042),...byId.F.offset);
+export const atOffice=(p:Pose)=>p.id==='F'&&Math.abs(p.h-byId.F.ffl)<.02&&p.y>=gardenLip&&
+  p.x>=officeFront.lo+byId.F.offset[0]&&p.x<=officeFront.hi+byId.F.offset[0];
+export const onOfficeThreshold=(p:Pose)=>touch(closedOffice,p.x,p.y,RADIUS);
+export function tryStep(p:Pose,x:number,y:number,barrier?:Rect,garden=defaultGarden):Pose|undefined{
+  if(barrier&&touch(barrier,x,y,RADIUS))return;
   let best=-Infinity, id=p.id;
   const consider=(h:number,i:Id)=>{if(h<=p.h+.235 && h>=p.h-.25 && h>best){best=h;id=i;}};
   for(const l of levels){
@@ -229,13 +252,13 @@ export function tryStep(p:Pose,x:number,y:number):Pose|undefined{
       if(t.h>p.h+.235)head=Math.min(head,soffit(s,t));
     }
   }
-  if(!Number.isFinite(best)||head-best<EYE+.08||!clearAt(x,y,best))return;
+  if(!Number.isFinite(best)||head-best<EYE+.08||!clearAt(x,y,best,garden))return;
   return {x,y,h:best,id};
 }
-export function move(p:Pose,dx:number,dy:number):Pose {
+export function move(p:Pose,dx:number,dy:number,barrier?:Rect,garden=defaultGarden):Pose {
   const n=Math.max(1,Math.ceil(Math.hypot(dx,dy)/.055));
   for(let k=0;k<n;k++){
-    p=tryStep(p,p.x+dx/n,p.y+dy/n)??tryStep(p,p.x+dx/n,p.y)??tryStep(p,p.x,p.y+dy/n)??p;
+    p=tryStep(p,p.x+dx/n,p.y+dy/n,barrier,garden)??tryStep(p,p.x+dx/n,p.y,barrier,garden)??tryStep(p,p.x,p.y+dy/n,barrier,garden)??p;
   }
   return p;
 }

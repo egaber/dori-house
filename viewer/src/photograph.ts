@@ -12,20 +12,28 @@ export const dimensions=(aspect:number,edge:number)=>({width:Math.max(1,Math.rou
 export function png(canvas:HTMLCanvasElement):Promise<Blob>{
   return new Promise((ok,fail)=>canvas.toBlob(b=>b&&b.size?ok(b):fail(new Error('The browser could not encode this photo.')),'image/png'));
 }
-interface PhotoSet {scene:T.Scene;camera:T.PerspectiveCamera;sky:T.Texture;exposure:number;interior:boolean}
+interface PhotoSet {scene:T.Scene;camera:T.PerspectiveCamera;sky:T.Texture;night:boolean;exposure:number;interior:boolean}
 function photographSet(s:PhotoSet){
   const scene=new T.Scene(),glass=Object.assign(new T.MeshPhysicalMaterial({color:0xfdfffe,transmission:1,roughness:.012,ior:1.52,thickness:0,side:T.DoubleSide}),{castShadow:false});
   const finishes=new Map<T.Material,T.Material>();
   scene.background=s.scene.background;scene.environment=s.sky;scene.backgroundRotation.copy(s.scene.backgroundRotation);
   scene.environmentRotation.copy(s.scene.environmentRotation);scene.backgroundIntensity=s.scene.backgroundIntensity;
-  scene.environmentIntensity=s.interior?1.52:1.04;s.scene.updateMatrixWorld(true);
+  scene.environmentIntensity=s.night?s.scene.environmentIntensity:s.interior?1.52:1.04;s.scene.updateMatrixWorld(true);
   s.scene.traverseVisible(o=>{
     if(o instanceof T.Mesh&&!Array.isArray(o.material)){
       if(o.material.isMeshBasicMaterial)return; // Exclude the preview's painted contact shadows.
       let finish=finishes.get(o.material);
       if(!finish){
         finish=o.material.name==='Clear architectural glazing'?glass:o.material.clone();
-        if(finish instanceof T.MeshStandardMaterial)finish.envMap=null;
+        if(finish instanceof T.MeshStandardMaterial){
+          finish.envMap=null;
+          // The path tracer has no light-map channel. Retain the small garden lights'
+          // diffuse footprint in the traced materials without changing the live scene.
+          if(s.night&&finish.lightMap&&finish.lightMapIntensity>0){
+            finish.emissiveMap=finish.lightMap;
+            finish.emissive.copy(finish.color).multiplyScalar(finish.lightMapIntensity/Math.PI);
+          }
+        }
         finishes.set(o.material,finish!);
       }
       const m=new T.Mesh(o.geometry,finish);
@@ -38,6 +46,8 @@ function photographSet(s:PhotoSet){
     }else if(o instanceof T.RectAreaLight&&!o.userData.daylightProxy&&o.intensity>0){
       const light=new ShapedAreaLight();light.width=o.width;light.height=o.height;
       light.color.copy(o.color);light.intensity=o.intensity;light.position.copy(o.position);light.quaternion.copy(o.quaternion);scene.add(light);
+    }else if(o instanceof T.PointLight&&o.intensity>0){
+      scene.add(o.clone());
     }else if(o instanceof T.SpotLight&&o.intensity>0){
       // The walkthrough uses point proxies; resolve each into a finite diffusing ceiling fixture.
       const lamp=new ShapedAreaLight();lamp.isCircular=true;lamp.width=lamp.height=.28;lamp.color.copy(o.color);
@@ -69,6 +79,7 @@ export async function refinePhoto(set:PhotoSet,canvas:HTMLCanvasElement,format:F
     film=new PhotoFilm(renderer,prepared.scene,set.camera,width,height);
     const ctx=canvas.getContext('2d');if(!ctx)throw new Error('Image preview canvas is unavailable.');
     canvas.width=width;canvas.height=height;
+    const gl=renderer.getContext(),frame=ctx.createImageData(width,height),rgba=new Uint8Array(frame.data.buffer);
     progress({stage:'Compiling the light transport shader',samples:0,target:spec.samples});
     let lastAdvance=performance.now(),previous=-1;
     while(!signal.aborted&&done<spec.samples){
@@ -79,7 +90,12 @@ export async function refinePhoto(set:PhotoSet,canvas:HTMLCanvasElement,format:F
       if(performance.now()-lastAdvance>90000)throw new Error('The GPU did not complete a tile. Try the clean snapshot instead.');
       const n=Math.floor(tracer.samples+1e-7);
       if(n>done&&(n===1||n%4===0||n===spec.samples)){
-        done=n;film.draw(tracer.target.texture,n);ctx.drawImage(raster,0,0);
+        done=n;film.draw(tracer.target.texture,n);
+        // Read the opaque film in the draw call's frame. A deferred cross-canvas
+        // drawImage can otherwise copy a discarded WebGL buffer on subsequent shots.
+        gl.readPixels(0,0,width,height,gl.RGBA,gl.UNSIGNED_BYTE,rgba);
+        if(!rgba[3]||gl.isContextLost())throw new Error('The browser could not copy the refined photo.');
+        ctx.putImageData(frame,0,0);
         progress({stage:done===spec.samples?'Refined photo ready':'Tracing indirect light, shadows and reflections',samples:done,target:spec.samples});
       }
       if(done<spec.samples)await next();

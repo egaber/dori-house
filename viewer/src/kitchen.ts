@@ -1,16 +1,19 @@
 import { Batch } from './batch';
 import type { M,Point3 } from './batch';
 import type { FittedKitchen } from './plan';
-import { rect } from './plan';
+import { frontBody,hobZones,islandSeats,wallFit } from './gardenDesign';
+import type { Island,KitchenRun } from './gardenDesign';
 import type { Palette } from './materials';
+import { counterStool } from './seating';
 
-const top=.91,slab=.023,plinth=.085,tau=2*Math.PI;
+export const top=.91,slab=.023;
+const plinth=.085,tau=2*Math.PI;
 
 function grip(b:Batch,x:number,y:number,z:number,length:number,p:Palette,out=-1){
   for(const s of [-1,1])b.rod(x+s*length*.46,y,z,x+s*length*.46,y+out*.019,z,.005,p.brass);
   b.box(x,y+out*.020,z-.004,length,.012,.011,p.brass,.003);
 }
-function fronts(b:Batch,x:number,face:number,w:number,low:number,high:number,lines:number[],m:M,p:Palette,out=-1){
+export function fronts(b:Batch,x:number,face:number,w:number,low:number,high:number,lines:number[],m:M,p:Palette,out=-1){
   const breaks=[low,...lines,high];
   for(let j=1;j<breaks.length;j++){
     const a=breaks[j-1],z=breaks[j];
@@ -18,16 +21,39 @@ function fronts(b:Batch,x:number,face:number,w:number,low:number,high:number,lin
     if(z-a>.12)grip(b,x,face+out*.003,z-.046,Math.min(.24,w*.42),p,out);
   }
 }
-function topCupboards(b:Batch,left:number,right:number,d:number,z:number,h:number,m:M,p:Palette){
-  const w=right-left,n=Math.max(1,Math.round(w/.56)),dw=w/n,f=-d/2;
+const doorCount=(w:number)=>Math.max(1,Math.round(w/.56));
+function topCupboards(b:Batch,left:number,right:number,d:number,z:number,h:number,m:M,p:Pick<Palette,'edge'|'brass'>,n=doorCount(right-left),knobs=true){
+  const w=right-left,dw=w/n,f=-d/2;
   b.box((left+right)/2,.010,z,w,d-.020,h,p.edge);
   for(let j=0;j<n;j++){
     const x=left+(j+.50)*dw;
     b.box(x,f+.008,z+.003,dw-.005,.018,h-.006,m,.002);
-    b.ball(x+(j%2?-1:1)*(dw/2-.046),f-.017,z+.055,.032,.033,.032,p.brass,16);
+    if(knobs)b.ball(x+(j%2?-1:1)*(dw/2-.046),f-.017,z+.055,.032,.033,.032,p.brass,16);
   }
 }
-function grille(b:Batch,x:number,y:number,z:number,w:number,p:Palette){
+type UpperFinishes=Pick<Palette,'sage'|'edge'|'brass'|'brushedOak'|'glow'|'black'|'gunmetal'>;
+export function sinkUppers(b:Batch,left:number,right:number,d:number,ceil:number,p:UpperFinishes){
+  const w=right-left,x=(left+right)/2,depth=.334,cy=(d-depth)/2,face=cy-depth/2;
+  const base=1.58,head=ceil-.025,bayHeight=.54,sill=head-bayHeight;
+  // Keep the door joints continuous around the central-air outlet recess.
+  const n=Math.max(3,doorCount(w)),bay=2*w/n;
+  b.at(0,cy,0,0,()=>{
+    topCupboards(b,left,right,depth,base,sill-base,p.sage,p,n);
+    topCupboards(b,left,right-bay,depth,sill,bayHeight,p.sage,p,n-2,false);
+  });
+  b.box(x,cy+.002,head,w,depth-.004,ceil-head,p.sage);
+  b.at(right-bay/2,face,sill,0,()=>{
+    const back=.047,lining=.018;
+    b.box(0,(back+depth)/2,0,bay,depth-back,bayHeight,p.brushedOak);
+    b.box(0,back/2,0,bay,back,lining,p.brushedOak);
+    for(const s of [-1,1])b.box(s*(bay-lining)/2,back/2,lining,lining,back,bayHeight-lining,p.brushedOak);
+    b.box(0,back-.009,.20,bay-.060,.018,.122,p.edge,.003);
+    grille(b,0,back-.023,.22,bay-.100,p);
+  });
+  b.box(x,cy,base-.016,w,depth,.016,p.brushedOak);
+  b.box(x,cy-depth*.32,base-.020,w-.060,.010,.004,p.glow);
+}
+function grille(b:Batch,x:number,y:number,z:number,w:number,p:Pick<Palette,'black'|'gunmetal'>){
   b.box(x,y,z,w,.010,.082,p.black);
   for(let k=0;k<4;k++)b.box(x,y-.008,z+.011+k*.019,w-.016,.008,.008,p.gunmetal);
   for(let k=1;k<Math.ceil(w/.33);k++)b.box(x-w/2+w*k/Math.ceil(w/.33),y-.009,z+.009,.008,.009,.063,p.gunmetal);
@@ -47,7 +73,7 @@ function oven(b:Batch,x:number,y:number,z:number,w:number,h:number,p:Palette){
   for(let j=0;j<3;j++)b.box(x+(j-1)*.015,y-.020,z+h-.057,.006,.002,.006,p.chalk);
   grip(b,x,y-.016,z+h-.125,w*.80,p);
 }
-function cup(b:Batch,x:number,y:number,z:number,scale:number,p:Palette,m:M=p.porcelain){
+export function cup(b:Batch,x:number,y:number,z:number,scale:number,p:Palette,m:M=p.porcelain){
   b.turned(x,y,z,[[.001,0],[.030,0],[.035,.007],[.041,.070],[.040,.077],[.035,.078],[.031,.057],[.022,.013]].map(([r,h])=>[r*scale,h*scale]),m,24);
   b.tube([[x+.034*scale,y,z+.059*scale],[x+.059*scale,y,z+.059*scale],[x+.061*scale,y,z+.034*scale],[x+.036*scale,y,z+.026*scale]],.0048*scale,m,false,9);
 }
@@ -76,14 +102,12 @@ function herb(b:Batch,x:number,y:number,z:number,p:Palette){
     }
   }
 }
-function induction(b:Batch,x:number,y:number,z:number,w:number,p:Palette,extraction:boolean){
-  const d=.43;b.box(x,y,z,w,d,.009,p.screen,.004);
-  const cols=w>.45?2:1,rad=cols===1?.066:.079;
-  for(let j=0;j<cols;j++)for(const s of [-1,1]){
-    const X=x+(j-(cols-1)/2)*w*.50,Y=y+s*.100;
+export function induction(b:Batch,x:number,y:number,z:number,w:number,p:Palette,extraction:boolean,d=.43){
+  b.box(x,y,z,w,d,.009,p.screen,.004);
+  for(const {x:X,y:Y,rad} of hobZones({x,y,w,d})){
     for(let arc=0;arc<4;arc++){
       const pts:Point3[]=Array.from({length:7},(_,k)=>{const a=arc*Math.PI/2+.11+k*.208;return [X+rad*Math.cos(a),Y+rad*Math.sin(a),z+.0095];});
-      b.tube(pts,.0010,p.steel,false,7);
+      b.tube(pts,d>.45?.0015:.0010,p.steel,false,7);
     }
   }
   if(extraction){
@@ -92,7 +116,7 @@ function induction(b:Batch,x:number,y:number,z:number,w:number,p:Palette,extract
   }
   for(let k=0;k<5;k++)b.box(x+(k-2)*.021,y-d/2+.022,z+.0095,.008,.002,.001,p.trim);
 }
-export function sinkSlab(b:Batch,left:number,right:number,d:number,sx:number,sw:number,m:M,p:Pick<Palette,'steel'|'chrome'>){
+export function sinkSlab(b:Batch,left:number,right:number,d:number,sx:number,sw:number,m:M,p:Pick<Palette,'steel'|'chrome'>,mixer:M=p.chrome){
   const sy=-.012,sd=Math.min(.382,d-.19),x0=sx-sw/2,x1=sx+sw/2,y0=sy-sd/2,y1=sy+sd/2;
   const cut=(a:number,A:number,q:number,Q:number)=>b.box((a+A)/2,(q+Q)/2,top-slab,A-a,Q-q,slab,m);
   cut(left,x0,-d/2,d/2);cut(x1,right,-d/2,d/2);cut(x0,x1,-d/2,y0);cut(x0,x1,y1,d/2);
@@ -104,10 +128,21 @@ export function sinkSlab(b:Batch,left:number,right:number,d:number,sx:number,sw:
   }
   b.cyl(sx,sy+.048,top-slab-well+.008,.026,.026,.002,p.chrome,24);
   const f=y1+.040;
-  b.cyl(sx,f,top,.025,.029,.048,p.steel,20);
-  b.tube([[sx,f,top+.033],[sx,f,top+.212],[sx,f-.013,top+.275],[sx,f-.065,top+.305],[sx,f-.133,top+.285],[sx,f-.154,top+.228]],.012,p.chrome,false,30);
-  b.cyl(sx,f-.154,top+.203,.016,.015,.029,p.chrome,20);
-  b.rod(sx+.015,f,top+.050,sx+.076,f-.019,top+.089,.006,p.chrome);
+  if(mixer!==p.chrome){
+    b.cyl(sx,f,top,.033,.035,.008,mixer,32);
+    b.cyl(sx,f,top+.008,.022,.023,.109,mixer,32);
+    b.cyl(sx,f,top+.117,.018,.020,.012,mixer,32);
+    b.tube([[sx,f,top+.121],[sx,f,top+.287],[sx,f-.031,top+.36],[sx,f-.098,top+.385],[sx,f-.167,top+.36],[sx,f-.199,top+.29]],.016,mixer,false,36);
+    b.cyl(sx,f-.199,top+.219,.020,.019,.075,mixer,32);
+    b.cyl(sx,f-.199,top+.216,.017,.017,.004,p.steel,24);
+    b.rod(sx+.015,f,top+.072,sx+.053,f,top+.072,.018,mixer,.018,24);
+    b.rod(sx+.044,f,top+.084,sx+.044,f-.028,top+.159,.0055,mixer);
+  }else{
+    b.cyl(sx,f,top,.025,.029,.048,p.steel,20);
+    b.tube([[sx,f,top+.033],[sx,f,top+.212],[sx,f-.013,top+.275],[sx,f-.065,top+.305],[sx,f-.133,top+.285],[sx,f-.154,top+.228]],.012,p.chrome,false,30);
+    b.cyl(sx,f-.154,top+.203,.016,.015,.029,p.chrome,20);
+    b.rod(sx+.015,f,top+.050,sx+.076,f-.019,top+.089,.006,p.chrome);
+  }
 }
 function baseCase(b:Batch,l:number,r:number,d:number,p:Palette,shell:M){
   const w=r-l,x=(r+l)/2;
@@ -161,20 +196,15 @@ function tower(b:Batch,w:number,d:number,ceil:number,p:Palette,fridge:boolean){
   }
   b.box(0,f+.008,h-.145,w,.027,.145,p.sage);grille(b,0,f-.009,h-.124,w-.045,p);
 }
-export function wallFit(w:number,fit:'appliance-wall'|'low-galley'|'window-run'){
-  const l=-w/2,r=w/2,workLeft=fit==='appliance-wall'?l+.675+1.19:l;
-  const sinkX=fit==='appliance-wall'?workLeft+(r-workLeft)*.43:fit==='window-run'?l+w*.34:-w*.11;
-  return {l,r,workLeft,sinkX,sinkW:fit==='window-run'?.445:.575};
-}
-function wallRun(b:Batch,w:number,d:number,fit:'appliance-wall'|'low-galley'|'window-run',ceil:number,p:Palette){
-  const {l,r,workLeft,sinkX,sinkW}=wallFit(w,fit),h=ceil-.025,f=-d/2;
+export function wallRun(b:Batch,i:KitchenRun,ceil:number,p:Palette,garden:boolean){
+  const {w,d,fit}=i,{l,r,workLeft,sinkX,sinkW,hob}=wallFit(i,garden),h=ceil-.025,f=-d/2;
   const tall=fit==='appliance-wall',small=fit==='window-run';
   const doors=p.sage,worktop=p.paleQuartz;
   if(tall){
     b.at(l+.335,0,0,0,()=>tower(b,.67,d,ceil,p,false));
     coffeeBay(b,l+.675,1.19,d,h,p);
   }
-  baseCase(b,workLeft,r,d,p,doors);sinkSlab(b,workLeft,r,d,sinkX,sinkW,worktop,p);
+  baseCase(b,workLeft,r,d,p,doors);sinkSlab(b,workLeft,r,d,sinkX,sinkW,worktop,p,garden?p.gold:p.chrome);
   const n=Math.max(3,Math.round((r-workLeft)/.685)),mw=(r-workLeft-.038)/n;
   for(let j=0;j<n;j++){
     const x=workLeft+.019+(j+.5)*mw;
@@ -190,66 +220,27 @@ function wallRun(b:Batch,w:number,d:number,fit:'appliance-wall'|'low-galley'|'wi
   }
   if(tall){
     b.box((r+workLeft)/2,d/2-.012,top,r-workLeft,.024,.668,worktop);
-    const ud=.334,uy=d/2-ud/2,up=1.58;
-    b.at((r+workLeft)/2,uy,0,0,()=>topCupboards(b,-(r-workLeft)/2,(r-workLeft)/2,ud,up,.84,p.sage,p));
-    b.box((r+workLeft)/2,uy,up-.016,r-workLeft,ud,.016,p.brushedOak);
-    b.box((r+workLeft)/2,uy-ud*.32,up-.020,r-workLeft-.060,.010,.004,p.glow);
-    b.box((r+workLeft)/2,d/2-.060,2.426,r-workLeft,.120,h-2.426,p.plaster);
+    sinkUppers(b,workLeft,r,d,ceil,p);
   }else{
     if(!small)b.box(0,d/2-.014,top,w,.027,.085,worktop);
-    if(small)induction(b,r-.38,.012,top,.32,p,false);
-    else espresso(b,r-.57,.034,top,p);
+    if(!small)espresso(b,r-.57,.034,top,p);
   }
+  if(hob)induction(b,hob.x,hob.y,top,hob.w,p,false,hob.d);
   if(!small)herb(b,r-.195,d*.16,top,p);
   for(let j=0;j<(small?2:3);j++)b.cyl(workLeft+.18,d*.11,top+j*.013,.090,.071,.016,p.chalk,28);
 }
-function counterStool(b:Batch,p:Palette,dark:boolean){
-  const shell=dark?p.pine:p.brushedOak,frame=dark?p.coal:p.oak;
-  b.disc(0,0,.006,.69,.62,p.shadow);
-  for(const sx of [-1,1])for(const sy of [-1,1]){
-    b.rod(sx*.193,sy*.184,.009,sx*.143,sy*.133,.643,.014,frame,.022,12);
-    b.rod(sx*.193,sy*.184,.002,sx*.190,sy*.181,.041,.015,p.brass,.015,12);
-  }
-  for(const side of [-1,1]){
-    b.rod(side*.174,-.163,.257,side*.174,.163,.257,.008,p.gunmetal);
-    b.rod(-.174,side*.163,.257,.174,side*.163,.257,.009,side<0?p.brass:p.gunmetal);
-  }
-  b.box(0,-.005,.608,.403,.368,.037,shell,.016);
-  b.box(0,-.018,.641,.395,.332,.055,p.ivory,.027);
-  const skin=(u:number,v:number,t:number):Point3=>[(u-.5)*.405,(.172-.058*(2*u-1)**2)+.052*v+t,.648+.018*(2*u-1)**2+v*(.193+.036*Math.cos((u-.5)*Math.PI))];
-  b.surface(20,5,(u,v)=>skin(u,v,0),shell,.405,.24);
-  b.surface(20,5,(u,v)=>skin(u,v,.017),shell,.405,.24,true);
-  b.surface(20,1,(u,v)=>skin(u,1,v*.017),shell,.405,.017);
-  for(const side of [0,1])b.surface(1,6,(u,v)=>skin(side,v,u*.017),shell,.017,.24,side===1);
-}
-function spinPendant(b:Batch,x:number,ceiling:number,rad:number,p:Palette){
+export function spinPendant(b:Batch,x:number,ceiling:number,rad:number,p:Palette){
   const z=2.03,h=rad*.93;
   b.cyl(x,0,ceiling-.029,.045,.045,.029,p.black,20);b.rod(x,0,ceiling-.026,x,0,z+h+.036,.0043,p.black);
   b.cyl(x,0,z+h-.005,.018,.020,.041,p.bronze,18);
   b.turned(x,0,z,[[rad*.954,0],[rad,.005],[rad*.97,.023],[rad*.84,h*.48],[rad*.57,h*.88],[rad*.19,h],[.001,h]],p.coal,48);
   b.cyl(x,0,z+.003,rad*.947,rad*.947,.007,p.glow,40);
 }
-const wrapsEnds=(w:number)=>w<6*.57;
-export function islandSeats(w:number,d:number){
-  const seat=(x:number,y:number,a:number)=>{
-    const sideways=Math.abs(a)===90,u=sideways?.245:.209,v=sideways?.209:.245;
-    return {x,y,a,bounds:rect(x-u,y-v,x+u,y+v)};
-  };
-  const wrap=wrapsEnds(w),count=wrap?4:6,pitch=Math.min(w/count,.68);
-  const places=Array.from({length:count},(_,j)=>seat((j-(count-1)/2)*pitch,-d/2-.072,180));
-  if(wrap)for(const end of [-1,1])places.push(seat(end*(w/2+.072),0,-90*end));
-  return places;
-}
-export function islandBody(w:number,d:number){
-  const back=d/2-.026,front=-d/2+Math.min(.30,d*.275);
-  return {front,back,cy:(front+back)/2,depth:back-front,w:w-(wrapsEnds(w)?.56:.060)};
-}
-function island(b:Batch,w:number,d:number,fit:'oak'|'pine',ceil:number,p:Palette){
-  const {front,back,cy,depth,w:bw}=islandBody(w,d),oak=fit==='oak',finish=oak?p.brushedOak:p.pine,stone=p.paleQuartz;
+function frontIsland(b:Batch,i:Island,ceil:number,p:Palette){
+  const {w,d}=i,{front,back,cy,depth,w:bw}=frontBody(i),finish=p.pine,stone=p.paleQuartz;
   b.box(0,cy,0,bw-.10,depth-.08,.099,p.coal);
   const wineW=.42,wineX=-bw/2+wineW/2+.022,left=wineX+wineW/2+.009;
   b.box((left+bw/2)/2,cy,.099,bw/2-left,depth,top-slab-.099,p.coal);
-  b.box(wineX,front+.286,.102,wineW,.020,top-slab-.102,p.coal);
   b.box(0,0,top-slab,w,d,slab,stone,.007);
   const n=Math.round(bw/.72),dw=(bw-.032)/n;
   for(let j=0;j<n;j++)fronts(b,(j-(n-1)/2)*dw,back+.015,dw,.104,top-slab-.014,[.365,.638],finish,p,1);
@@ -258,6 +249,14 @@ function island(b:Batch,w:number,d:number,fit:'oak'|'pine',ceil:number,p:Palette
     b.box(s*(bw/2-.014),front-.014,.108,.024,.036,.763,finish);
   }
   b.box((left+bw/2)/2,front-.009,.103,bw/2-left,.020,.776,finish);
+  wineCooler(b,wineX,front,wineW,p);
+  induction(b,-w*.235,d*.124,top,.60,p,true);
+  fruitDish(b,w*.285,p);
+  for(const seat of islandSeats(i))b.at(seat.x,seat.y,0,seat.a,()=>counterStool(b,p));
+  for(let j=-1;j<=1;j++)spinPendant(b,j*w*.31,ceil,.146,p);
+}
+export function wineCooler(b:Batch,wineX:number,front:number,wineW:number,p:Palette){
+  b.box(wineX,front+.286,.102,wineW,.020,top-slab-.102,p.coal);
   for(const s of [-1,1])b.box(wineX+s*(wineW/2-.014),front+.116,.117,.028,.28,.742,p.gunmetal,.004);
   b.box(wineX,front+.117,.117,wineW,.28,.067,p.gunmetal);b.box(wineX,front+.117,.801,wineW,.28,.058,p.gunmetal);
   for(let j=0;j<4;j++){
@@ -272,16 +271,15 @@ function island(b:Batch,w:number,d:number,fit:'oak'|'pine',ceil:number,p:Palette
   }
   b.box(wineX,front-.021,.184,wineW-.036,.006,.616,p.smokedGlass);
   for(let j=0;j<3;j++)b.box(wineX,front-.029,.135+j*.010,wineW-.10,.009,.003,p.black);
-  induction(b,-w*.235,d*.124,top,.60,p,true);
-  b.turned(w*.285,.038,top,[[.001,0],[.064,.002],[.117,.021],[.157,.047],[.152,.055],[.089,.027],[.002,.013]],p.chalk,36);
-  for(let j=0;j<4;j++)b.ball(w*.285+.049*Math.cos(j*2.4),.038+.043*Math.sin(j*2.4),top+.027,.071,.070,.069,j%2?p.ceramic:p.leafLight,12);
-  for(const seat of islandSeats(w,d))b.at(seat.x,seat.y,0,seat.a,()=>counterStool(b,p,!oak));
-  for(let j=-1;j<=1;j++)spinPendant(b,j*w*.31,ceil,oak?.16:.146,p);
+}
+export function fruitDish(b:Batch,x:number,p:Palette){
+  b.turned(x,.038,top,[[.001,0],[.064,.002],[.117,.021],[.157,.047],[.152,.055],[.089,.027],[.002,.013]],p.chalk,36);
+  for(let j=0;j<4;j++)b.ball(x+.049*Math.cos(j*2.4),.038+.043*Math.sin(j*2.4),top+.027,.071,.070,.069,j%2?p.ceramic:p.leafLight,12);
 }
 export function kitchen(b:Batch,i:FittedKitchen,ceil:number,p:Palette){
   switch(i.k){
     case 'fridge':tower(b,i.w,i.d,ceil,p,true);break;
-    case 'kitchen':wallRun(b,i.w,i.d,i.fit,ceil,p);break;
-    case 'island':island(b,i.w,i.d,i.fit,ceil,p);break;
+    case 'kitchen':wallRun(b,i,ceil,p,false);break;
+    case 'island':frontIsland(b,i,ceil,p);break;
   }
 }

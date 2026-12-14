@@ -34,9 +34,11 @@ void main(){
  }
  gl_FragColor=vec4(weights>.0001?sum/weights:c*min(1.,limit/max(.00001,lum(c))),1.);
 }`;
+// readPixels returns the bottom row first; write that row at the top of the PNG.
 const finish=`
 varying vec2 v;uniform sampler2D image,albedo;uniform vec3 balance;
-void main(){gl_FragColor=vec4(texture2D(image,v).rgb*max(vec3(.12),texture2D(albedo,v).rgb*.84+.08)*balance,1.);
+void main(){vec2 uv=vec2(v.x,1.-v.y);vec4 base=texture2D(albedo,uv);
+ gl_FragColor=vec4(base.a<.5?base.rgb:texture2D(image,uv).rgb*max(vec3(.12),base.rgb*.84+.08)*balance,1.);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
 }`;
@@ -57,8 +59,20 @@ export class PhotoFilm{
     try{
       scene.traverse(o=>{if(o instanceof T.Mesh&&!Array.isArray(o.material)){
         const m=o.material;restore.push({o,m,visible:o.visible});
-        if(m.transmission>.9){o.visible=false;return;}
-        let flat=materials.get(m);if(!flat){flat=new T.MeshBasicMaterial({color:m.color,map:m.map,side:m.side,alphaTest:m.alphaTest});materials.set(m,flat);}
+        // Guide the filter with the shelves, bottles and ceramics behind the pane, not a flat glass surface.
+        if(m.transmission>.9||m.name==='Tinted appliance glass'){o.visible=false;return;}
+        let flat=materials.get(m);if(!flat){
+          flat=new T.MeshBasicMaterial({color:m.color,map:m.map,side:m.side,alphaTest:m.alphaTest});
+          if(m.name==='Site photograph'){
+            // Photographs contain resolved lighting; do not denoise their painted detail.
+            flat.color.set(0xffffff);
+            flat.onBeforeCompile=shader=>{
+              shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>','#include <opaque_fragment>\ngl_FragColor.a=0.;');
+            };
+            flat.customProgramCacheKey=()=>'site-photo-albedo';
+          }
+          materials.set(m,flat);
+        }
         o.material=flat;
       }});
       scene.background=new T.Color(.72,.72,.72);r.setRenderTarget(this.colors);r.render(scene,camera);

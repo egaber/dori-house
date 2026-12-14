@@ -16,10 +16,10 @@ export class Batch {
     const g=geo.index?geo.toNonIndexed():geo;g.applyMatrix4(local).applyMatrix4(this.transform);
     const group=this.pieces.get(m);if(group)group.push(g);else this.pieces.set(m,[g]);if(geo!==g)geo.dispose();
   }
-  surface(nu:number,nv:number,fn:(u:number,v:number)=>Point3,m:M,uw=1,vh=1,reverse=false){
+  surface(nu:number,nv:number,fn:(u:number,v:number)=>Point3,m:M,uw=1,vh=1,reverse=false,origin:Pt=[0,0]){
     const pos:number[]=[],uv:number[]=[],ix:number[]=[];
     for(let j=0;j<=nv;j++)for(let i=0;i<=nu;i++){
-      const u=i/nu,v=j/nv,[x,y,h]=fn(u,v);pos.push(x,h,-y);uv.push(u*uw,v*vh);
+      const u=i/nu,v=j/nv,[x,y,h]=fn(u,v);pos.push(x,h,-y);uv.push(origin[0]+u*uw,origin[1]+v*vh);
       if(i<nu&&j<nv){const a=j*(nu+1)+i,b=a+1,c=b+nu+1,d=a+nu+1;ix.push(...(reverse?[a,d,b,b,d,c]:[a,b,d,b,c,d]));}
     }
     const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(ix);g.computeVertexNormals();this.push(g,m,new T.Matrix4());
@@ -28,13 +28,14 @@ export class Batch {
     const c=new T.CatmullRomCurve3(points.map(([x,y,z])=>new T.Vector3(x,z,-y)),closed,'centripetal');
     this.push(new T.TubeGeometry(c,divisions,radius,6,closed),m,new T.Matrix4());
   }
-  box(x:number,y:number,z:number,w:number,d:number,h:number,m:M,r=0){
+  box(x:number,y:number,z:number,w:number,d:number,h:number,m:M,r=0,uvAt?:(x:number,y:number,z:number)=>Pt){
     if(w<.0001||d<.0001||h<.0001)return;
     const g=r>0?new RoundedBoxGeometry(w,h,d,1,Math.min(r,w*.47,d*.47,h*.47)):new T.BoxGeometry(w,h,d);
     const p=g.attributes.position,n=g.attributes.normal,uv=g.attributes.uv;
     for(let j=0;j<p.count;j++){
       const a=p.getX(j)+x,b=p.getY(j)+z+h/2,c=-p.getZ(j)+y;
-      if(Math.abs(n.getY(j))>.60)uv.setXY(j,a,c);
+      if(uvAt)uv.setXY(j,...uvAt(a,c,b));
+      else if(Math.abs(n.getY(j))>.60)uv.setXY(j,a,c);
       else if(Math.abs(n.getX(j))>.65)uv.setXY(j,c,b);
       else uv.setXY(j,a,b);
     }
@@ -58,11 +59,16 @@ export class Batch {
     const g=new T.CylinderGeometry(r2,r,v.length(),n);
     const mat=new T.Matrix4().makeRotationFromQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),v.normalize()));mat.setPosition(a.lerp(b,.5));this.push(g,m,mat);
   }
-  slope(x:number,y:number,z:number,X:number,Y:number,Z:number,w:number,h:number,m:M){
+  slope(x:number,y:number,z:number,X:number,Y:number,Z:number,w:number,h:number,m:M,bevel=0){
     const a=new T.Vector3(x,z,-y),b=new T.Vector3(X,Z,-Y),along=b.clone().sub(a);
     const side=new T.Vector3(0,1,0).cross(along).normalize(),up=along.clone().cross(side).normalize();
     const length=along.length(),mat=new T.Matrix4().makeBasis(side,up,along.normalize());mat.setPosition(a.lerp(b,.5));
-    this.push(new T.BoxGeometry(w,h,length),m,mat);
+    if(!bevel){this.push(new T.BoxGeometry(w,h,length),m,mat);return;}
+    const g=new RoundedBoxGeometry(w,h,length,1,bevel);
+    const {position:p,normal:n,uv}=g.attributes;
+    // Keep the grain lengthwise on the eased faces of inclined timber stock.
+    for(let i=0;i<p.count;i++)uv.setXY(i,x+y+(Math.abs(n.getX(i))>.65?p.getY(i):p.getX(i)),z+p.getZ(i));
+    this.push(g,m,mat);
   }
   // Shared grid vertices avoid light leaking through T-junctions between coplanar slab boxes.
   plates(regions:{r:Rect;mat:M}[],bottom:number,top:number,side:M,rim?:(x:number,y:number)=>M){

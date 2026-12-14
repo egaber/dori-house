@@ -1,5 +1,6 @@
 import { entrance, fitted, H, item, stop, V, win } from './plan';
 import type { Level } from './plan';
+import { readDesign } from './gardenDesign';
 
 export const options = [
   {id:'placement', sheet:2, label:'Alternate placement', date:'13 Dec'},
@@ -9,8 +10,19 @@ export const options = [
   {id:'east', sheet:3, label:'East entry', date:'19 Nov'},
 ] as const;
 const selection=new URLSearchParams(typeof window==='undefined'?'':window.location.search);
+export const lightLabels={day:'Daylight',late:'Golden hour',night:'Night'};
+export type Light=keyof typeof lightLabels;
+const light=selection.get('light');
+export const initialLight:Light=light==='late'||light==='night'?light:'day';
+export const initialDesign=readDesign(selection);
 export const activePlan=options.find(o=>o.id===selection.get('plan'))??options[0];
 export const initialRail=selection.get('mesh')==='white'?'white':'black';
+export const initialChairs=selection.get('chairs')==='sling'?'sling':'upholstered';
+export type TvWall='original'|'stone'|'concrete';
+export type StairWall='plaster'|'concrete';
+const tvWall=selection.get('tvWall');
+export const initialTvWall:TvWall=tvWall==='stone'||tvWall==='concrete'?tvWall:'original';
+export const initialStairWall:StairWall=selection.get('stairWall')==='concrete'?'concrete':'plaster';
 
 // Ground-floor fit-outs in the common placement model's coordinate system.
 export function arrange(g:Level,id:typeof options[number]['id']){
@@ -31,8 +43,8 @@ export function arrange(g:Level,id:typeof options[number]['id']){
       fitted({k:'island',fit:'oak'},2.61,12.44,2.55,1.20,90),
       item('dining',2.56,15,1.18,.89),
       item('rug',9.34,13.52,4.16,2.86),item('sofa',9.34,14.7,2.64,.94),
-      item('coffee',9.34,12.9,1.12,.84),item('lounge',7.26,12.97,.84,.82,90),
-      item('lounge',10.89,13.96,.84,.82,-90),item('media',11.61,13.13,1.98,.28,-90,1));
+      item('coffee',9.34,12.9,1.12,.84),item('entryArmchair',7.26,12.97,.84,.82,90),
+      item('entryArmchair',10.89,13.72,.84,.82,-90),item('media',11.61,13.13,1.98,.28,-90,1));
     g.stops[0]=stop('Garden living',[5.41,13.52],[9.44,13.44],-.12);
     g.stops[7]=stop('Welcome bench',[10.12,13.34],[10.2,10.88],-.09);
   }else{
@@ -56,8 +68,8 @@ export function arrange(g:Level,id:typeof options[number]['id']){
     }
     // Leave a path around the low end of the shared G-to-01 flight.
     g.items.push(item('rug',2.2,11.72,3.78,3.57),item('sofa',4.17,12.10,2.64,.94,-90),
-      item('coffee',2.2,11.68,1.1,.84),item('lounge',1.32,10.05,.84,.82,180),
-      item('lounge',2.80,10.56,.84,.82,180),item('media',.36,11.78,2,.28,90,1));
+      item('coffee',2.2,11.68,1.1,.84),item('entryArmchair',1.32,10.05,.84,.82,180),
+      item('entryArmchair',2.80,10.56,.84,.82,180),item('media',.36,11.78,2,.28,90,1));
     if(east||north)g.items.push(item('dining',2.31,14.94,1.32,1));
     g.stops[0]=stop('Garden living',[4.94,14.34],[2.07,11.3],-.14);
     g.stops[2]=stop('Garden kitchen',[7.13,13.37],[10.6,14.02],-.11);

@@ -1,0 +1,126 @@
+import { Group,Mesh } from 'three';
+import { Batch } from './batch';
+import { fronts,fruitDish,induction,slab,spinPendant,top,wallRun,wineCooler,cup } from './kitchen';
+import { isGardenRun,isGardenIsland,islandLayout,islandSeats } from './gardenDesign';
+import type { GardenDesign } from './gardenDesign';
+import type { Palette } from './materials';
+import type { Level } from './plan';
+import { counterStool } from './seating';
+
+const under=top-slab,toe=.099;
+
+function display(b:Batch,l:number,r:number,y:number,p:Palette){
+  const w=r-l,x=(l+r)/2,h=under-toe;
+  b.box(x,y+.195,toe,w,.016,h,p.litOak);
+  for(const side of [-1,1])b.box(x+side*(w/2-.009),y+.09,toe,.018,.217,h,p.brushedOak);
+  for(const z of [toe,.36,.609,under-.019]){
+    b.box(x,y+.09,z,w-.036,.196,.019,p.litOak,.002);
+    b.box(x,y-.01,z,w-.035,.005,.009,p.bronze);
+    if(z>toe)b.box(x,y-.012,z-.004,w-.042,.006,.005,p.glow);
+  }
+  const v=y+.084;
+  for(let j=0;j<3;j++){
+    const X=l+w*(.13+.096*j);
+    b.turned(X,v,.118,[[0,0],[.052,0],[.064,.012],[.069,.105],[.049,.138],[.024,.149],[.024,.184],[.018,.183],[.018,.138]],j===1?p.ceramic:p.chalk,20);
+  }
+  for(let j=0;j<3;j++)for(let k=0;k<4+j;k++)
+    b.turned(l+w*(.53+.16*j),v,.118+.017*k,[[0,0],[.048,0],[.083,.023],[.081,.030],[.046,.011],[0,.011]],p.porcelain,24);
+  for(let j=0;j<4;j++){
+    const X=l+w*(.105+.115*j);
+    for(let k=0;k<3;k++)b.turned(X,v,.379+.039*k,[[0,0],[.042,.002],[.060,.019],[.068,.058],[.064,.061],[.042,.015],[0,.011]],j%2?p.sage:p.chalk,24);
+    cup(b,l+w*(.538+.111*j),v,.379,1.18,p,j%2?p.pine:p.porcelain);
+  }
+  for(let j=0;j<Math.floor((w-.10)/.115);j++){
+    const X=l+.104+j*.115;
+    b.cyl(X,v,.628,.036,.035,.004,p.glass);
+    b.cyl(X,v,.632,.003,.003,.086,p.glass,10);
+    b.turned(X,v,.715,[[0,0],[.022,.007],[.038,.025],[.043,.058],[.034,.112],[.032,.112],[.041,.058],[.036,.026],[0,.004]],p.glass,16);
+    b.turned(X,v,.825,[[.032,0],[.035,0],[.034,.002],[.032,.002]],p.steel,16);
+  }
+  // One uninterrupted bronze-framed pane, recessed clear of the tucked stool backs.
+  b.box(x,y-.021,toe+.014,w-.028,.006,h-.028,p.smokedGlass);
+  for(const z of [toe,under-.017])b.box(x,y-.022,z,w,.021,.017,p.gunmetal,.002);
+  for(const u of [l+.009,r-.009])b.box(u,y-.022,toe,.018,.021,h,p.gunmetal,.002);
+  b.box(r-.036,y-.040,.402,.012,.018,.183,p.brass,.003);
+}
+
+function reeded(b:Batch,l:number,r:number,y:number,p:Palette){
+  const count=Math.round((r-l)/.034),pitch=(r-l)/count;
+  b.box((l+r)/2,y+.012,toe,r-l,.024,under-toe,p.walnut);
+  for(let j=0;j<count;j++)b.box(l+(j+.5)*pitch,y-.006,toe,pitch-.003,.023,under-toe-.004,p.brushedOak,.009);
+}
+
+export function buildGardenKitchen(l:Level,p:Palette){
+  const i=l.items.find(isGardenIsland);
+  if(!i)return;
+  const group=new Group(),base=new Group(),fixed=new Batch(),run=new Batch();
+  group.name='Garden kitchen';base.name='Garden island';
+  base.position.set(i.x,0,-i.y);base.rotation.y=i.a*Math.PI/180;group.add(base);
+  for(const item of l.items)if(item.k==='kitchen'&&isGardenRun(l,item)){
+    run.at(item.x,item.y,0,item.a,()=>{
+      run.disc(0,0,.019,item.w*1.29,item.d*1.38,p.shadow);
+      wallRun(run,item,l.clear,p,true);
+    });
+  }
+  group.add(run.finish('Garden sink and four-zone hob'));
+  const {hand,hob,cookEnd,start,deep,last,face,spine,back,wineW,wineX,displayEnd}=islandLayout(i);
+  const body=new Group();body.scale.x=hand;base.add(body);
+  const variant=(name:string,make:(b:Batch)=>void)=>{
+    const b=new Batch();make(b);const model=b.finish(name);body.add(model);return model;
+  };
+  const mid=(start+last)/2,short=(start+deep)/2,wide=(deep+last)/2;
+  fixed.disc(mid,0,.008,last-start+.42,i.d*1.1,p.shadow);
+  // The narrow spine leaves knee space on both sides. Only the cooking half
+  // has full-depth drawers on the work-aisle side.
+  fixed.box(mid,.016,0,last-start-.076,spine-face-.07,toe,p.coal);
+  fixed.box(wide,(back+spine)/2,0,last-deep-.076,back-spine,toe,p.coal);
+  const shelfBack=face+.205;
+  fixed.box((start+displayEnd)/2,(shelfBack+spine)/2,toe,displayEnd-start,spine-shelfBack,under-toe,p.brushedOak);
+  fixed.box((deep+displayEnd)/2,(spine+back)/2,toe,displayEnd-deep,back-spine,under-toe,p.brushedOak);
+  fixed.box(wineX,(face+.296+back)/2,toe,wineW,back-face-.296,under-toe,p.brushedOak);
+  fixed.box(start+.008,(face+shelfBack)/2,toe,.016,shelfBack-face,under-toe,p.brushedOak);
+  for(const x of [displayEnd+.007,last-.007])fixed.box(x,(face+back)/2,toe,.014,back-face,under-toe,p.brushedOak);
+  fixed.box(short,spine+.008,toe,deep-start,.016,under-toe,p.brushedOak,.003);
+  const drawers=Math.round((last-deep)/.62),pitch=(last-deep)/drawers;
+  for(let j=0;j<drawers;j++)fronts(fixed,deep+(j+.5)*pitch,back+.022,pitch,toe,under,[.357,.623],p.brushedOak,p,1);
+  // Cut from the same slab, with a grey vein crossing the fold on every island width.
+  const stoneUV=(x:number,y:number,z:number):[number,number]=>[2.66+x-cookEnd+top-z,y];
+  fixed.box(0,0,under,i.w,i.d,slab,p.paleQuartz,.003,stoneUV);
+  induction(fixed,hand*hob.x,hob.y,top,hob.w,p,false,hob.d);
+  fruitDish(fixed,-.19,p);
+  for(let j=-1;j<=1;j++)spinPendant(fixed,j*i.w*.31,l.clear,.16,p);
+  body.add(fixed.finish('Island worktop and domino hob'));
+  variant('Wine cooler',b=>wineCooler(b,wineX,face,wineW,p));
+  const ends={
+    waterfall:variant('Waterfall',b=>{
+      b.box(cookEnd-slab/2,0,0,slab,i.d,under,p.paleQuartz,.002,stoneUV);
+      b.box((last+cookEnd-slab)/2,(face+back)/2,toe,cookEnd-slab-last,back-face,under-toe,p.brushedOak);
+    }),
+    oak:variant('Plain oak end',b=>b.box(last+.009,(face+back)/2,toe,.018,back-face,under-toe,p.brushedOak,.003)),
+    fluted:variant('Fluted oak end',b=>b.at(last,0,0,90,()=>reeded(b,face,back,0,p))),
+  };
+  const panel=variant('Oak fronts',b=>{
+    const n=Math.round((displayEnd-start)/.52),dw=(displayEnd-start)/n;
+    for(let j=0;j<n;j++)b.box(start+(j+.5)*dw,face-.011,toe+.003,dw-.004,.022,under-toe-.006,p.brushedOak,.002);
+  });
+  const flutes=variant('Fluted fronts',b=>reeded(b,start,displayEnd,face,p));
+  const vitrine=variant('Glass display',b=>display(b,start,displayEnd,face,p));
+
+  const stool=new Batch();counterStool(stool,p);
+  const prototype=stool.finish('Oak stool');
+  const stools=islandSeats(i).map((seat,j)=>{
+    const chair=prototype.clone();chair.name=`Oak stool ${j+1}`;chair.rotation.y=seat.a*Math.PI/180;
+    base.add(chair);return chair;
+  });
+  const tops:Mesh[]=[];
+  group.traverse(o=>{if(o instanceof Mesh&&o.material===p.paleQuartz)tops.push(o);});
+  const select=(d:GardenDesign)=>{
+    for(const m of tops)m.material=d.worktop==='marble'?p.marble:p.paleQuartz;
+    for(const [key,end] of Object.entries(ends))end.visible=d.islandEnd===key;
+    vitrine.visible=d.islandFront==='glass';
+    panel.visible=!vitrine.visible&&d.islandEnd!=='fluted';
+    flutes.visible=!vitrine.visible&&d.islandEnd==='fluted';
+    islandSeats(i,d.stools).forEach(({x,y},j)=>stools[j].position.set(x,0,-y));
+  };
+  return {group,select};
+}

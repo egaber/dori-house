@@ -73,6 +73,31 @@ function weaveRug(){
   for(let n=0;n<15000;n++){g.fillStyle=r()>.5?'rgba(75,63,46,.14)':'rgba(255,244,218,.31)';g.fillRect(r()*512,r()*512,1,1+r()*3);}
   return texture(c,.55);
 }
+// Warp a periodic mineral field at several scales so grey veins split, fade
+// and cross the mitre without a painted line or a texture seam.
+function veinedMarble(){
+  const size=1024,{c,g}=surface(size),im=g.createImageData(size,size),r=random(928);
+  const grid=Float32Array.from({length:256*256},()=>r()-.5);
+  const smooth=(x:number)=>x*x*(3-2*x);
+  function field(u:number,v:number,n:number){
+    const x=u*n,y=v*n,X=Math.floor(x),Y=Math.floor(y),s=smooth(x-X),t=smooth(y-Y);
+    const row=(k:number)=>grid[(k&(n-1))*256+(X&(n-1))]*(1-s)+grid[(k&(n-1))*256+((X+1)&(n-1))]*s;
+    return row(Y)*(1-t)+row(Y+1)*t;
+  }
+  for(let j=0;j<size;j++)for(let i=0;i<size;i++){
+    const u=i/size,v=j/size,q=(j*size+i)*4;
+    const bed=field(u,v,4),mist=field(v,u,8),cloud=field(u,v,16);
+    const ripple=.26*bed+.09*mist+.044*cloud+.024*field(u,v,32)+.012*field(v,u,64)+.006*field(u,v,128)+.003*field(v,u,256);
+    const x=3*u+2*v+3*ripple,branch=u-v+1.8*ripple+.28*mist;
+    const ridge=(a:number)=>Math.abs(a-Math.round(a));
+    const a=ridge(x),b=ridge(x+.44*bed+.08*cloud),f=ridge(branch);
+    const ink=(.66+mist)*(77*Math.exp(-a*88)+38*Math.exp(-a*12)+44*Math.exp(-b*120))
+      +(.49-bed)*44*Math.exp(-f*102);
+    const white=248+bed*9+cloud*8+5*(r()-.5)-ink;
+    im.data[q]=white;im.data[q+1]=white+.023*ink;im.data[q+2]=white-1+.065*ink;im.data[q+3]=255;
+  }
+  g.putImageData(im,0,0);return texture(c,3.8);
+}
 function calibratedScan(source:T.Texture,base:[number,number,number],spread:number,metres:number){
   const {c,g}=surface(512);g.drawImage(source.image,0,0,512,512);
   const im=g.getImageData(0,0,512,512),d=im.data;
@@ -84,6 +109,18 @@ function calibratedScan(source:T.Texture,base:[number,number,number],spread:numb
     for(let k=0;k<3;k++)d[j+k]=base[k]+grain;
   }
   g.putImageData(im,0,0);return texture(c,metres);
+}
+function beddingMap(plaid:boolean){
+  const n=256,{c,g}=surface(n),im=g.createImageData(n,n),r=random(41);
+  const stripe=(i:number)=>Math.abs(i-128)<29?34:i<4||Math.abs(i-47)<2||Math.abs(i-209)<2?60:0;
+  for(let j=0;j<n;j++)for(let i=0;i<n;i++){
+    const seam=Math.max(Math.cos(tau((i+j)/64)),Math.cos(tau((i-j)/64)));
+    const twill=7*Math.sin(tau((i+(i<128?j:-j))/8));
+    const tone=(plaid?202-stripe(i)-stripe(j)+twill:251-22*Math.max(0,seam)**9)+(r()-.5)*15;
+    const q=(j*n+i)*4;
+    im.data[q]=tone;im.data[q+1]=tone-1;im.data[q+2]=tone-(plaid?4:2);im.data[q+3]=255;
+  }
+  g.putImageData(im,0,0);return texture(c,plaid?.23:.21);
 }
 function braidedRush(){
   const n=512,{c,g}=surface(n),im=g.createImageData(n,n),d=im.data,r=random(125);
@@ -127,17 +164,44 @@ function halo(){
 export const railFinishes={black:0x202225,white:0xfaf9f6};
 export type RailFinish=keyof typeof railFinishes;
 
+// Sample the same metre-space UVs as the normal map. Deep joints recede
+// into the wall, never out through the screen or the firebox trim.
+function stoneRecess(image:HTMLImageElement,map:T.Texture){
+  const n=image.width,{g}=surface(n);
+  g.drawImage(image,0,0);
+  const pixels=g.getImageData(0,0,n,n).data;
+  const wrap=(v:number)=>Math.floor((v-Math.floor(v))*n);
+  return (x:number,z:number)=>.026*pixels[4*(wrap(-z*map.repeat.y)*n+wrap(x*map.repeat.x))]/255;
+}
+
 export function palette(assets:Assets,rail:RailFinish='black'){
   const oak=assets.joinery, boards=assets.wood, stone=aggregate('stone'),plaster=aggregate('plaster'),linen=assets.cloth,pave=assets.tile,water=aggregate('water');
   const mat=(color:T.ColorRepresentation,roughness=.75,metalness=0, map?:T.Texture,bump=0)=>new T.MeshStandardMaterial({color,roughness,metalness,...(map?{map,...(bump?{bumpMap:map,bumpScale:bump}:{})}:{})});
   const glow=new T.MeshStandardMaterial({name:'Warm diffuser',color:0xfff2dd,roughness:.58,emissive:0xffc188,emissiveIntensity:2.4});
+  const opal=glow.clone();opal.name='Frosted opal glass';opal.emissiveIntensity=.95;opal.roughness=.28;
   const whiteLinen=new T.MeshPhysicalMaterial({name:'Chalk white washed linen',color:0xf9f8f5,map:assets.flax,normalMap:assets.flaxN,normalScale:new T.Vector2(.52,.52),roughness:.86,sheen:.56,sheenColor:0xfff8ec,sheenRoughness:.88});
+  const quilt=whiteLinen.clone(),plaid=whiteLinen.clone();
+  quilt.name='White diamond quilt';quilt.map=beddingMap(false);
+  plaid.name='Grey checked throw';plaid.map=beddingMap(true);
+  quilt.side=plaid.side=T.DoubleSide;
+  const pearlGrey=whiteLinen.clone(),rose=whiteLinen.clone();
+  pearlGrey.name='Pearl grey upholstery';pearlGrey.map=calibratedScan(assets.flax,[171,167,163],.63,.34);pearlGrey.sheen=.22;
+  rose.name='Dusty rose linen';rose.map=calibratedScan(assets.flax,[215,148,142],.82,.34);rose.sheen=.28;
   const lacquer=new T.MeshPhysicalMaterial({name:'Porcelain white satin lacquer',color:0xf4f3ef,roughness:.39,clearcoat:.32,clearcoatRoughness:.30,ior:1.48});
   const travertine=new T.MeshPhysicalMaterial({name:'Honed warm limestone',color:0xfffcf4,map:assets.honedStone,roughnessMap:assets.stoneR,roughness:.74,clearcoat:.18,clearcoatRoughness:.34});
+  const fieldstone=new T.MeshStandardMaterial({name:'Split natural fieldstone',map:assets.rock,normalMap:assets.rockN,normalScale:new T.Vector2(.64,.64),roughness:.92});
+  const exposedConcrete=new T.MeshStandardMaterial({name:'Board-formed exposed concrete',map:assets.cast,normalMap:assets.castN,roughness:.87});
   const rugMap=weaveRug();
   const smokedQuartz=new T.MeshPhysicalMaterial({name:'Graphite honed ceramic',map:calibratedScan(assets.honedStone,[66,69,67],.22,1.34),roughness:.49,bumpMap:assets.honedStone,bumpScale:.0012,clearcoat:.13,clearcoatRoughness:.35});
   const paleQuartz=new T.MeshPhysicalMaterial({name:'Milk quartz',color:0xfaf9f6,roughness:.34,roughnessMap:assets.stoneR,clearcoat:.21,clearcoatRoughness:.31});
+  const marble=new T.MeshPhysicalMaterial({name:'White marble with grey veins',map:veinedMarble(),roughness:.29,roughnessMap:assets.stoneR,clearcoat:.28,clearcoatRoughness:.23});
+  const gold=mat(0xf9b843,.245,.78);gold.name='Satin gold mixer';
   const brushedOak=mat(0xfff8ea,.51,0,calibratedScan(oak,[183,143,95],.58,1.48),.0025);brushedOak.name='Clear-oiled rift oak';
+  const litOak=brushedOak.clone();litOak.emissive.set(0xffcf92);litOak.emissiveMap=brushedOak.map;litOak.emissiveIntensity=.54;
+  const stoolOak=mat(0xffffff,.46,0,calibratedScan(oak,[181,132,85],.74,.94),.0012);stoolOak.name='Honey oak stool';
+  const blondeOak=mat(0xffffff,.52,0,calibratedScan(oak,[210,176,133],.55,.93),.0012);blondeOak.name='Blonde oak armchair frame';
+  const sand=new T.MeshPhysicalMaterial({name:'Sand upholstery',color:0xdbbea5,map:assets.flax,normalMap:assets.flaxN,normalScale:new T.Vector2(.50,.50),roughness:.84,sheen:.31,sheenColor:0xffeee0,sheenRoughness:.85});
+  const sling=new T.MeshPhysicalMaterial({name:'Taupe sling',color:0x9e8c79,map:assets.flax,normalMap:assets.flaxN,normalScale:new T.Vector2(.24,.24),roughness:.68,sheen:.17,sheenColor:0xf1e4da,sheenRoughness:.78});
   const grain=calibratedScan(oak,[188,137,82],.73,1.56);
   grain.rotation=Math.PI/2;grain.anisotropy=8;
   const stairOak=mat(0xfffaf3,.47,0,grain,.0018);stairOak.name='Oiled oak treads and risers';
@@ -148,7 +212,8 @@ export function palette(assets:Assets,rail:RailFinish='black'){
   const inset=lacquer.clone();inset.color.set(0xefeee8);inset.roughness=.45;inset.name='Soft white recessed panel';
   const smokedGlass=new T.MeshPhysicalMaterial({name:'Tinted appliance glass',color:0x4e5752,roughness:.12,metalness:.15,clearcoat:.90,clearcoatRoughness:.10,transparent:true,opacity:.30,depthWrite:false,side:T.DoubleSide});
   return {
-    stairOak,stairRail,
+    stairOak,stairRail,stoolOak,blondeOak,sand,sling,opal,marble,gold,litOak,quilt,plaid,pearlGrey,rose,
+    fieldstone,stoneDepth:stoneRecess(assets.depth,assets.rock),exposedConcrete,
     charredOak:mat(0xffffff,.42,.05,calibratedScan(oak,[49,46,42],.21,1.55),.0014),
     flame:fireRibbon(),ember:new T.MeshStandardMaterial({color:0x782a13,emissive:0xff5016,emissiveIntensity:1.7}),
     television:new T.MeshPhysicalMaterial({name:'Graphite display glass',color:0x101518,roughness:.19,metalness:.27,clearcoat:.42,clearcoatRoughness:.12}),

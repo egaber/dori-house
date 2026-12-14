@@ -30,7 +30,7 @@ function grassClump(b:Batch,x:number,y:number,s:number,seed:number,p:Palette){
   }
 }
 export function garden(p:Palette){
-  const b=new Batch(),context=new Batch(),studio=new Batch();
+  const b=new Batch(),context=new Batch(),studio=new Batch(),boundary=new Batch(),neighbours=new Batch();
   // Ground outside the plot must not cap the basement or its two open lightwells.
   context.box(-100,11,-.36,200,400,.32,p.grass);context.box(115,11,-.36,200,400,.32,p.grass);
   context.box(7.5,128.1,-.36,15,200,.32,p.grass);context.box(7.5,-8.60,-.36,15,5.6,.32,p.pavers);
@@ -38,9 +38,9 @@ export function garden(p:Palette){
   for(const x of [-.035,15.035])studio.box(x,11.15,-3.22,.07,34.02,3.225,p.concrete);
   for(const y of [-5.835,28.135])studio.box(7.5,y,-3.22,15.13,.07,3.225,p.concrete);
   studio.box(7.5,11,-3.25,200,200,.025,p.roof);
-  b.box(-.095,11.15,-.06,.18,33.9,1.30,p.plaster);b.box(15.09,11.15,-.06,.18,33.9,1.30,p.plaster);
-  b.box(7.5,28.18,-.06,15.36,.18,1.49,p.plaster);b.box(7.5,28.18,1.43,15.39,.22,.06,p.stone);
-  for(let j=0;j<5;j++)b.box(7.50,28.15,1.55+j*.08,14.98,.058,.040,p.walnut);
+  boundary.box(-.095,11.15,-.06,.18,33.9,1.30,p.plaster);boundary.box(15.09,11.15,-.06,.18,33.9,1.30,p.plaster);
+  boundary.box(7.5,28.18,-.06,15.36,.18,1.49,p.plaster);boundary.box(7.5,28.18,1.43,15.39,.22,.06,p.stone);
+  for(let j=0;j<5;j++)boundary.box(7.50,28.15,1.55+j*.08,14.98,.058,.040,p.walnut);
   const f=site.yardFeature,fx=(f.x+f.X)/2,fy=(f.y+f.Y)/2;
   b.box(fx,fy,-.158,7,3.5,.10,p.water);
   for(const y of [f.y-.075,f.Y+.075])b.box(fx,y,-.12,7.30,.15,.15,p.stone);
@@ -53,8 +53,8 @@ export function garden(p:Palette){
   }
   for(let j=0;j<28;j++)grassClump(b,.46+j*.514,27.68,.73+(j%4)*.11,j+733,p);
   for(let j=0;j<12;j++)grassClump(b,14.68,16.9+j*.88,1.12-(j%3)*.10,j+5,p);
-  for(const [x,y,h,s] of [[-5,33,5.2,103],[6,38,5.65,177],[18,33,5.3,217],[2,-13,4.6,197],[13,-16,5.1,93]])olive(context,x,y,h,s,p);
+  for(const [x,y,h,s] of [[-5,33,5.2,103],[6,38,5.65,177],[18,33,5.3,217],[2,-13,4.6,197],[13,-16,5.1,93]])olive(neighbours,x,y,h,s,p);
   for(const [x,y,h,s] of [[17.5,10.7,4.5,367],[19.2,15.4,5.8,291],[16.9,17.7,3.32,913],[-3.3,17.6,4.54,423],[11,31,4.2,516]])
-    olive(context,x,y,h,s,p);
-  return {site:b.finish('Site and garden'),context:context.finish('Illustrative surroundings'),studio:studio.finish('Study plinth')};
+    olive(neighbours,x,y,h,s,p);
+  return {site:b.finish('Site and garden'),boundary:boundary.finish('Proposed boundary walls'),context:context.finish('Surrounding ground'),neighbours:neighbours.finish('Illustrative surroundings'),studio:studio.finish('Study plinth')};
 }

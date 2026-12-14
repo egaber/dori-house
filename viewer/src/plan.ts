@@ -4,12 +4,23 @@ export type Pt = [number, number];
 export interface Rect { x: number; y: number; X: number; Y: number }
 export const rect = (x: number, y: number, X: number, Y: number): Rect => ({ x, y, X, Y });
 export const inside = (r: Rect, x: number, y: number) => x >= r.x && x <= r.X && y >= r.y && y <= r.Y;
-export interface Gap { at: number; w: number; h: number; sill?: number; id?: string; pass: boolean; leaf?:'entrance'|'concealed' }
-export interface Wall { axis: 'x' | 'y'; line: number; lo: number; hi: number; t: number; gaps: Gap[]; height?: number }
+export type DoorKind = 'entrance'|'concealed'|'interior'|'country'|'belgian';
+export interface Gap { at: number; w: number; h: number; sill?: number; id?: string; pass: boolean; leaf?:DoorKind; swingSide?:1|-1; slider?:{lo:number;hi:number} }
+export interface Wall {
+  axis: 'x' | 'y'; line: number; lo: number; hi: number; t: number; gaps: Gap[]; height?: number;
+  stairFace?: {side:1|-1; lo:number; hi:number};
+}
 export const H = (line: number, lo: number, hi: number, t: number, gaps: Gap[] = [], height?: number): Wall => ({ axis: 'x', line, lo, hi, t, gaps, height });
 export const V = (line: number, lo: number, hi: number, t: number, gaps: Gap[] = [], height?: number): Wall => ({ axis: 'y', line, lo, hi, t, gaps, height });
-export const door = (at: number, w = .84): Gap => ({ at, w, h: 2.12, pass: true });
-export const entrance = (id:string,at:number,w=1):Gap => ({id,at,w,h:2.80,pass:true,leaf:'entrance'});
+export const interiorHeight = 2.40;
+// Positive swing is toward increasing plan Y on a horizontal wall, X on a vertical wall.
+export const door = (at:number,w=.84,swingSide:1|-1=1,leaf:Exclude<DoorKind,'entrance'>='interior'):Gap =>
+  ({at,w,h:interiorHeight,pass:true,leaf,swingSide});
+export const entrance = (id:string|undefined,at:number,w=1,h=2.80):Gap => ({id,at,w,h,pass:true,leaf:'entrance'});
+export function doorSpan(g:Gap) {
+  const inset=g.leaf==='belgian'?(g.w-.94)/2:g.leaf==='country'?.034:.028;
+  return {lo:g.at+inset,hi:g.at+g.w-inset};
+}
 export const win = (id: string, at: number, w: number, h: number, sill?: number, pass = false): Gap => ({ id, at, w, h, sill, pass });
 export const sillOf = (g: Gap) => g.sill ?? 0; // Display convention for unlabelled tall openings only.
 export interface Part { bounds: Rect; bottom: number; top: number; type: 'wall' | 'glass' }
@@ -19,23 +30,32 @@ export function wallRect(w: Wall, lo: number, hi: number, t = w.t): Rect {
 }
 export function wallParts(w: Wall, clear: number): Part[] {
   const p: Part[] = [], top = w.height ?? clear;
-  function add(lo: number, hi: number, b: number, h: number, glass = false) {
-    if (hi-lo > .0001 && h-b > .0001) p.push({ bounds: wallRect(w, lo, hi, glass ? .032 : w.t), bottom: b, top: h, type: glass ? 'glass' : 'wall' });
+  function add(lo: number, hi: number, b: number, h: number, glass = 0) {
+    if (hi-lo > .0001 && h-b > .0001) p.push({ bounds: wallRect(w, lo, hi, glass || w.t), bottom: b, top: h, type: glass ? 'glass' : 'wall' });
   }
   let mark = w.lo;
   for (const g of w.gaps) {
     const b = sillOf(g), e = g.at+g.w;
     add(mark, g.at, 0, top); add(g.at,e,0,b); add(g.at,e,b+g.h,top);
-    if (g.id && !g.leaf && (!g.pass || g.w >= 1.4)) add(g.at, g.pass ? g.at+g.w*.46 : e,b,b+g.h,true);
+    if (g.slider) {
+      add(g.at,g.slider.lo,b,b+g.h,.014);add(g.slider.hi,e,b,b+g.h,.014);
+    } else if (g.leaf==='belgian') {
+      const {lo,hi}=doorSpan(g);
+      add(g.at,lo,b,b+g.h,.010);add(hi,e,b,b+g.h,.010);
+    } else if (g.id && !g.leaf && (!g.pass || g.w >= 1.4)) add(g.at, g.pass ? g.at+g.w*.46 : e,b,b+g.h,.032);
     mark = e;
   }
   add(mark,w.hi,0,top);
   return p;
 }
-type LooseKind = 'sofa'|'lounge'|'coffee'|'bed'|'desk'|'closet'|'entryCloset'|'dining'|'rug'|'media'|'vanity'|'shower'|'toilet'|'plant'|'art'|'shelf'|'lamp';
+type LooseKind = 'sofa'|'lounge'|'entryArmchair'|'armchair'|'coffee'|'hamper'|'bed'|'nightstand'|'desk'|'closet'|'entryCloset'|'dining'|'rug'|'media'|'wallTv'|'vanity'|'shower'|'toilet'|'plant'|'art'|'shelf'|'lamp';
 export type KitchenSpec = {k:'kitchen';fit:'appliance-wall'|'low-galley'|'window-run'} | {k:'island';fit:'oak'|'pine'} | {k:'fridge';fit:'tower'};
 export type Kind = LooseKind | KitchenSpec['k'];
 export const wardrobeHeight=(ceiling:number)=>ceiling-.015;
+export const wardrobeDepth=.60;
+export const wardrobeFront=(w:Wall)=>w.line+w.t/2+wardrobeDepth;
+export const wallTvCenter=1.14;
+export const screenHeight=(width:number)=>width*9/16;
 interface Placement {x:number;y:number;w:number;d:number;a:number;style:number}
 export type FittedKitchen = Placement & KitchenSpec;
 export type Item = (Placement & {k:LooseKind}) | FittedKitchen;
@@ -53,8 +73,8 @@ export function footprint(i: Item): Rect {
   const a = i.a*Math.PI/180, w = Math.abs(i.w*Math.cos(a))+Math.abs(i.d*Math.sin(a)), d = Math.abs(i.d*Math.cos(a))+Math.abs(i.w*Math.sin(a));
   return rect(i.x-w/2,i.y-d/2,i.x+w/2,i.y+d/2);
 }
-export interface Stop { name: string; pos: Pt; look: Pt; pitch: number }
-export const stop = (name: string, pos: Pt, look: Pt, pitch = -.055): Stop => ({ name,pos,look,pitch });
+export interface Stop { name: string; pos: Pt; look: Pt; pitch: number; minHorizontalFov?:number; minVerticalFov?:number }
+export const stop = (name: string, pos: Pt, look: Pt, pitch = -.055,minHorizontalFov?:number,minVerticalFov?:number): Stop => ({ name,pos,look,pitch,minHorizontalFov,minVerticalFov });
 export interface Control { text: string; from: Pt; to: Pt }
 export const dim = (text: string, from: Pt, to: Pt): Control => ({text,from,to});
 export interface Level {

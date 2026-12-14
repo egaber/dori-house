@@ -8,9 +8,64 @@ The options compare ground-floor kitchens, seating and entrances within the Dece
 
 The new-build interiors keep the white linen sofas, oak floors and black window frames. **The windows are bare throughout**: the model has no curtains or curtain rods.
 
+### Interior doors
+
+The **2.40 m** interior doors have white satin frames and paneled leaves. Walk toward a door to open it; it closes as you move away. The concealed pair at the welcome bench has a fixed, matching panel above the opening. The exterior doors and facade window schedule are unchanged.
+
+On **01**, choose **Viewpoint → Primary suite doors** for the garden-side suite. The white country-style pair has beaded panels, brass handles and a 1.40 m opening. Both leaves swing into the bedroom. **Office glazing** faces the two desks opposite the stairs. The 2.47 m black Belgian-style steel screen has two fixed sidelights and a central hinged glass door.
+
+To work with the office door shut, step inside, clear the threshold and choose **Close office door** or press **E**. Use **Open office door** or **E** to leave. This manual setting overrides proximity opening until you leave the office and landing or choose another viewpoint. **Inside office** looks back at the landing from the desks. The interactive plan shows the swings and fixed glass. These are design choices, not measurements taken from the original PDFs.
+
+### Family corner and primary suite · 01
+
+- **Viewpoint → Family corner** shows two compact upholstered chairs beside the stair guard, a woven laundry basket and a round oak coffee table. The wall-mounted TV has no cabinet below it. The 42 cm table leaves about 91 cm to the screen along the route to the bedrooms. **Family armchairs** shows the seating from the TV side.
+- **Garden suite** looks from the double doors toward the upholstered bed. The bed, rug and oak nightstands sit 65 cm closer to the window, leaving 1.27 m from the wardrobe to the bed and 77 cm to the nearest nightstand. The interactive plan shows the swing of each wardrobe panel; the widest is 59 cm.
+- **Pink armchair** looks toward the window corner, with a rose linen armchair on tapered oak legs set diagonally beside the cane chair.
+- **Ensuite wardrobe** shows the full 3.95 m run of white paneled storage. Walk around the foot of the bed toward the **second pair of black pulls from the right**, or select **Ensuite entrance** and walk forward. The two panels swing into the recess to reveal the existing shower-room passage, then close when you walk away. The interactive plan marks the concealed opening with a dashed line.
+
+These furnishings are shared by all five plans. The original PDF sheets are unchanged.
+
+### The house in the photographed plot
+
+**Surroundings → Real site** is now the default. The existing model stays in its original metre-scale position inside the 15 m-wide plot. Four fixed, sky-masked photographic boundary layers place the timber-gabled neighbour and palms on the right, the hedged neighbour on the left, the green gate at the rear and the street at the front. They are anchored to the ground rather than following your camera: walking, looking through windows and changing floors retain their relationship to the house. The proposed garden, pool and house remain 3D. **Study** restores the original proposed boundary walls and illustrative context without moving the camera. The selection carries over between plans (`?site=study`).
+
+Choose a **Real site · …** viewpoint for the rear gate, timber neighbour, street, or a view back toward the house. **Site photos · 14** opens all fourteen locally supplied photographs from 7 December 2026 for comparison. Sky-masked layers and resized references are embedded in the standalone file; originals in `גינה` are untouched. No photos are uploaded and no network is needed. The same surroundings appear in clean snapshots and refined photos.
+
+**Accuracy limitation:** this is a photo-assisted **2.5D site impression**, not photogrammetry, a stitched 360° panorama, or a survey. Boundary orientation is inferred from the repeated landmarks; neighbour heights, depths and image registration are approximate. Flat photographic layers do not supply unseen sides or correct close-range/elevated parallax. The existing plan dimensions are preserved, but exact positioning on the real parcel needs a measured site plan or a calibrated scan. The source photos show the existing boundary, not a promise that it remains in the proposed design.
+
+To regenerate the derived photo assets locally, run `node tools/prepare-site.mjs` from `viewer` with Playwright Chromium or Chrome available (or set `CHROME_PATH`). This uses only the source photographs and the browser's image encoders; no cloud image service.
+
+Run `npm run test:site` for the focused offline site/gallery/mobile regression checks. Set `DORI_SITE_TRACE=1` to also complete a 16-sample refined photo of the photographed rear boundary. The real-site background uses a sky-only derivative of a supplied photo, not the illustrative meadow horizon; HDR lighting is retained for the modeled house.
+
+**Southern frontage / Google Maps:** the owner identified the supplied street screenshots as the **south side, by the front house**. `Google Maps · South` opens an official, key-free address search for **Yaakov Dori 50, Ra'anana**, inferred from the address and HaMelakhim intersection. Select Street View there; the exact panorama has **not** been verified or registered. In this viewer, choose **South frontage · front house** or **Entrance door**. The first is a model-space viewpoint based on the owner's orientation, not a surveyed geographic camera. Other plan axes are not newly certified as compass bearings.
+
+Google Maps runs in a separate tab and needs internet; the local model still works offline and makes no automatic Google requests. This is **not an embedded Street View or a synchronized 3D overlay**. A registered overlay requires an exact panorama/share link, an appropriately configured Maps JavaScript API project and camera calibration. Google screenshots are not copied, sky-masked, redistributed or used as model textures. See Google's [Street View service and overlay documentation](https://developers.google.com/maps/documentation/javascript/streetview), [Maps URLs](https://developers.google.com/maps/documentation/urls/get-started) and [imagery policies](https://developers.google.com/maps/documentation/streetview/policies).
+
 The main **Welcome bench** has a 1.24 m-wide oak seat at 45 cm, shoe drawers, overhead cabinets, white paneled coat storage and slim black pulls. All three bench niches have solid oak-lined backs and concealed lighting, with no windows. On G the paired doors beside the main bench are flush with the full 60 cm-deep closet run. Choose **Concealed room door** and walk forward: the matching panels swing into the recess and close as you walk away. **Entrance door** shows the exterior paneled door and long brass pull; it opens as you approach from either side.
 
-**TV & fireplace** faces a single wall assembly with a dark glazed screen, fluted oak edges, a honed stone surround and a recessed electric fire. Each kitchen island seats six. The long front island has one row of six; shorter tops have four stools along the long edge and one under each end. The interactive plan shows their footprints; the original PDF crops are unchanged.
+Choose **Viewpoint → Living armchairs** to see the pair in the entrance living room. Switch **Armchairs** between **Upholstered** (sand fabric, piped arms, light cushions and black legs) and **Oak sling** (taupe fabric suspended from a light oak frame). The two chairs change together, without moving your camera or changing the lighting. The choice is independent of the stair finish, carries over to all five plans and appears in photos. The front living room and upstairs chairs are unchanged.
+
+In **Alternate placement**, choose **Opal floor lamp** for a close look at the softly lit globe suspended in a black ring, with brass-toned fittings and a honed stone base beside the garden windows.
+
+Choose **Sink wall & AC** in **Alternate placement** or **East corner · Living** to see the ceiling-height sink cabinets. Handleless upper doors follow the joints below. The last two upper bays form an oak-lined recess for a slim central-air supply grille, not a separate wall-mounted air conditioner. Kitchens under windows or stairs stay low.
+
+### Garden island and glazing
+
+Open **Kitchen** in the top bar. The labels with arrows are shortcuts to the relevant viewpoints; the buttons beside them change the design without moving the camera. Choices carry across the five layouts in the URL and appear in photos.
+
+- **Oak bar stools** shows six oak stools tucked into one end of the garden island: two on each long side and two across the short end. The 3.03 × 1.20 m island in **Alternate placement** follows the supplied plan crop. The same six-seat arrangement is adapted to the other garden islands; the separate front island keeps its row of six. Select a number or **All 6**, then drag the slider from 0 to 34 cm or choose **Tuck in** / **Pull out**. **Reset** tucks all six back in. On phones choose **Move stools**. The interactive plan follows the stool positions.
+- **Island & wine** shows **Waterfall** (stone down to the floor at the cooking end), **Plain oak** or **Fluted oak**. **Worktop** switches the island and sink counter between milk quartz and white marble with grey veins. The two-zone induction hob is at the opposite end from the stools. The four-zone hob is on the counter beside the sink and gold tap.
+- **Island front → Glass display** replaces the oak front with a single lit, glazed display. The wine fridge stays beside it in every design.
+- **Garden facade → Panorama** is independent of the cabinet. Compare **Facing the garden** from inside and **Garden glazing** from outside. The full-height glass spans 11.53 m, with a 2.73 m central panel that slides aside on approach. **Plan openings** restores the chosen layout's facade. Panorama is a design study, not a structural proposal. The original PDF images and opening register do not change.
+
+### Comparing wall finishes
+
+Click **TV wall ↗** or **Stair wall ↗** in the bottom bar to face that wall. Only the heading moves the camera. Use the buttons below it to compare finishes with the same framing and light.
+
+- **TV wall** (Viewpoint → **TV & fireplace**): **Original** keeps the honed stone and fluted oak. **Natural stone** wraps the full width in irregular warm stones with recessed joints. **Exposed concrete** shows horizontal timber formwork and tie marks. The TV, glass, logs and recessed fire stay in place in all three versions.
+- **Stair wall** (Viewpoint → **Oak staircase**): choose **Plaster** or **Exposed concrete** independently. Only the faces along the main indoor stair change, not the oak steps, railings or rooms behind the walls. Try **Stair profile** or **Upper staircase** for other angles.
+
+Both choices carry across all five plans and into saved photos. On narrow screens the buttons read **Stone** and **Concrete**. The default is the original TV wall and plaster; the URL retains non-default choices (for example `?tvWall=stone&stairWall=concrete`).
 
 Choose **Viewpoint → Oak staircase** on G to face the oak treads and risers, **Stair profile** for a side view of the stepped white underside, or **Upper staircase** on 01 for the landing. **Stair mesh → Black / White** changes the diamond nets, frames, posts and fixings on all six indoor flights and the landing guards without moving the camera. Black is the default. The finish carries over when you switch plans and appears in saved photos. The separate outdoor basement stair stays concrete with its dark round rail.
 
@@ -18,12 +73,13 @@ Choose **Viewpoint → Oak staircase** on G to face the oak treads and risers, *
 
 **Entrance door** shows the paneled door, brass pull, bronze trim and porch light from outside. Walk toward it to enter. In the two east-corner layouts, the separate exterior basement flight ends earlier to leave a landing at the entrance. Its run is illustrative, not a measured stair design.
 
-In the original placement option, **Garden kitchen** combines satin cabinetry, a graphite fridge and oven stack, an oak-lined coffee niche, pale quartz and an oak island with a seating overhang. **Front kitchen** uses a lacquered island and pale quartz; low cabinets respect the stair above. The basement kitchenette stays low at the lightwell window. The islands, kitchen runs and facade openings retain their plan positions.
+In the original placement option, **Garden kitchen** combines satin cabinetry, a graphite fridge and oven stack, an oak-lined coffee niche and an oak island with a seating overhang. **Front kitchen** uses a lacquered island and pale quartz; low cabinets respect the stair above. The basement kitchenette stays low at the lightwell window. The islands and kitchen runs retain their plan positions.
 
 | To… | Use… |
 |---|---|
 | Walk or strafe | **W A S D**; Shift for faster travel. Up/Down also walk. |
 | Look around | Drag the scene, turn with Left/Right, or use **Free look** and release with Esc. |
+| See more from the same spot | In **Walk**, use **−** to widen the view and **+** to zoom in. Scroll over the scene, pinch with two fingers, or use the keyboard. Click the percentage or press **0** to restore the viewpoint's original framing. The same controls move the camera toward or away from the orbit centre in Cutaway and Exterior. |
 | Walk on a touch screen | Hold the movement pad with one thumb; drag the scene with the other. The file must open in a browser that runs local JavaScript and WebGL 2, not a document preview. |
 | Explore a different wing or level | Walk the stairs, use the level selector, or choose a named **Viewpoint**. The two depicted circulation zones are not artificially joined through their dividing walls. |
 | Try the built-in bench | Choose **Viewpoint → Welcome bench → Sit on bench**. Look around at seated eye height; choose **Stand up** or start walking to return to the clear aisle. **E** also toggles sitting and standing, including in free look. You can approach and face the seat in any of the three entrance units. |
@@ -31,8 +87,13 @@ In the original placement option, **Garden kitchen** combines satin cabinetry, a
 | Understand the layout | **Cutaway** removes the ceiling and cuts walls to 0.99 m. **Exterior** shows the stacked house and its plot. Drag to orbit and scroll/pinch to zoom. |
 | Check a size | **Floor plan → Plan evidence** highlights printed controls and lists facade openings. **Measure** gives the straight-line distance between two points on this model, not an additional surveyed dimension. |
 | Start at a point on the plan | Choose a floor, **Explore → Place me**, then click clear floor. |
-| Change the lighting or improve speed | Toggle **Daylight / Golden hour**. Under **?**, enable **Fast rendering** for a lower-resolution view without the ambient-occlusion pass. |
-| Photograph the design | Frame a view, click **Photo**, then **Save PNG** for a clean 1920-pixel snapshot. For the most realistic result, choose **Gallery** or **Fine**, click **Refine lighting**, let the samples accumulate, then save. The stated pixel size is the long edge; the image keeps your framing and contains no interface overlays. |
+| Change the lighting or improve speed | Select **Daylight**, **Golden hour** or **Night** using the sun, sunset and moon buttons. Under **?**, enable **Fast rendering** for a lower-resolution view without the ambient-occlusion pass. |
+| Save the current view | Click **Save image** (download icon on small screens) beside **Photo** to download a PNG in one click. The image keeps your framing, measures 1920 pixels on its long edge and contains no controls. |
+| Preview or refine a photo | Choose **Photo** to open the studio. Select **Save PNG** for the clean snapshot, or choose **Gallery** or **Fine**, click **Refine lighting**, let the samples accumulate, then save. |
+
+### Night tour
+
+Choose **Night** to turn on warm room lighting, path lanterns, olive-tree uplights, recessed terrace lights, porch lighting and cool pool lights. Try **Facing the garden** from indoors, **Real site · rear gate** for the pool or **Real site · garden panorama** to look back at the house. The selected lighting carries across layouts (`?light=night` or `?light=late`) and into photos. This is a lighting study: the real-site backdrop uses darkened daytime images, not night photographs. The original gallery images are unchanged.
 
 ### Rendering a still
 
@@ -70,8 +131,11 @@ npm run test:photo
 - [`levels.ts`](./viewer/src/levels.ts): level-local footprints, partitions, opening schedules, views, dimensions and furniture placement.
 - [`navigation.ts`](./viewer/src/navigation.ts): shared slab cuts, walking surfaces, stair elevations and collisions.
 - [`stairRails.ts`](./viewer/src/stairRails.ts): rail paths, landing guards, posts, brackets and open cable geometry.
-- [`architecture.ts`](./viewer/src/architecture.ts), [`interiors.ts`](./viewer/src/interiors.ts), [`garden.ts`](./viewer/src/garden.ts): building, furniture and landscape rendering.
+- [`architecture.ts`](./viewer/src/architecture.ts), [`interiors.ts`](./viewer/src/interiors.ts), [`bedroom.ts`](./viewer/src/bedroom.ts), [`garden.ts`](./viewer/src/garden.ts): building, furniture, primary suite and landscape rendering.
+- [`doors.ts`](./viewer/src/doors.ts): frames, hinged leaves, steel glazing and door motion.
 - [`entry.ts`](./viewer/src/entry.ts) and [`kitchen.ts`](./viewer/src/kitchen.ts): recessed seating, fitted storage and the kitchen/appliance assemblies.
+- [`seating.ts`](./viewer/src/seating.ts): shaped oak counter stools and the switchable entrance armchairs.
+- [`media.ts`](./viewer/src/media.ts): fixed screen and electric fire, original joinery and interchangeable cladding.
 - [`model.test.ts`](./viewer/tests/model.test.ts) checks independent source controls and continuous walking; [`browser.mjs`](./viewer/tests/browser.mjs) exercises a **standalone copy offline**, including touch and the plan-only fallback.
 
 ## GitHub hosting
@@ -95,5 +159,7 @@ included in the website artifact. Deployments are manual: rerun the workflow
 after pushing changes that should appear on the website.
 
 ## Asset credits
+
+The wall finishes use Poly Haven's CC0 [Stone Wall](https://polyhaven.com/a/stone_wall) and [Wood Textured Concrete](https://polyhaven.com/a/wood_textured_concrete). The stone uses colour-graded diffuse, occlusion, normal and depth data. The concrete uses the scan turned horizontally, with board seams and form-tie impressions added. The maps are embedded locally.
 
 The furniture is modeled for this walkthrough. Surface scans and the panorama are public domain under [Poly Haven's CC0 asset license](https://polyhaven.com/license): [Kloppenheim 06](https://polyhaven.com/a/kloppenheim_06), [Wood Floor](https://polyhaven.com/a/wood_floor), [Wood Table 001](https://polyhaven.com/a/wood_table_001), [Marble 01](https://polyhaven.com/a/marble_01), [Marble Rock 01](https://polyhaven.com/a/marble_rock_01), [Rough Linen](https://polyhaven.com/a/rough_linen), [Aerial Grass Rock](https://polyhaven.com/a/aerial_grass_rock), and [Wool Boucle](https://polyhaven.com/a/wool_boucle). Textures are resized or colour-graded for the interior palette. No source-plan imagery is uploaded to an asset service. Runtime software license notices are included in the standalone file.

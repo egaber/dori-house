@@ -1,7 +1,8 @@
-import { H,V,win,door,entrance,rect as R,item as i,fitted,stop,dim,site,externalWell,rearWell } from './plan';
+import { H,V,win,door,entrance,rect as R,item as i,fitted,stop,dim,site,externalWell,rearWell,placedPoint,wardrobeDepth,wardrobeFront } from './plan';
 import type { Id, Level } from './plan';
-import { basementAccess,gardenDivider,gardenReturnWall,welcomeWall } from './stairAccess';
+import { basementAccess,gardenDivider,gardenReturnWall,welcomeWall,stairSide } from './stairAccess';
 import { activePlan,arrange } from './options';
+import { isGardenIsland,islandLayout } from './gardenDesign';
 
 const B: Level = {
   id:'B', name:'Basement', subtitle:'Lightwell rooms & lower apartment', ffl:-2.95, clear:2.72, offset:[0,0],
@@ -11,12 +12,12 @@ const B: Level = {
   walls:[
     H(16.06,0,11.90,.20,[win('B01',1.0,1.5,2.1),win('B02',4.60,1.5,2.1),win('B03',9.10,1.5,2.1)]),
     V(.1,.20,15.96,.2), H(.1,0,6.18,.2), V(6.08,.20,3.0,.2),H(3.10,6.18,11.90,.2),
-    V(11.80,3.20,15.96,.2,[win('B04',8.00,1.5,1.2,.9),{...door(10.75,.90),leaf:'entrance'}]),
-    H(6.99,6.32,11.7,.25),V(6.42,7.115,9.34,.20),H(9.32,.20,7.18,.2),
+    V(11.80,3.20,15.96,.2,[win('B04',8.00,1.5,1.2,.9),entrance(undefined,10.75,.90,2.12)]),
+    H(6.99,6.32,11.7,.25),V(6.42,7.115,9.34,.20),stairSide(H(9.32,.20,7.18,.2),1,.20,6.10),
     V(3.70,11.91,15.96,.10),H(11.96,3.65,7.16,.10,[door(4.44,.83)]),
     V(7.16,9.42,15.96,.1),V(8.55,12.02,15.96,.10,[door(14.41,.84)]),
     H(12.08,8.50,11.70,.10,[door(8.68,.82)]),H(12.85,7.21,8.50,.1),
-    V(6.15,9.42,11.91,.1,[door(10.64,.77)]),
+    V(6.15,9.42,11.91,.1,[door(10.64,.77,-1)]),
     V(.10,16.16,17.62,.2),H(17.52,.20,11.90,.2), V(11.80,16.16,17.62,.2),
     V(13.31,7.15,17.62,.20),H(7.05,11.90,13.41,.2),H(17.52,11.90,13.41,.2),
   ],
@@ -48,12 +49,12 @@ const G: Level = {
     V(9.33,3.22,7.14,.22,[entrance('G08',4.87),win('G09',6.10,.80,1.60,1.20)]),
     H(7.045,9.44,11.97,.25),V(11.86,7.17,15.94,.22,[win('G10',8.72,1,1,1),entrance('G11',11.29),win('G12',12.55,.60,2.80),win('G13',15.25,.60,2.80)]),
     gardenDivider,gardenReturnWall,welcomeWall,
-    H(7.045,6.42,9.44,.25),V(6.54,7.17,9.22,.20), H(9.25,6.64,8.59,.10,[door(7.80,.77)]),
+    H(7.045,6.42,9.44,.25),V(6.54,7.17,9.22,.20), H(9.25,6.64,8.59,.10,[door(7.80,.77,-1)]),
     V(8.70,7.17,9.42,.10),H(5.99,6.82,9.22,.10,[door(7.51,.78)]),V(6.86,6.04,6.92,.1),
   ],
   items:[
-    i('rug',9.55,14.01,3.55,3.14),i('sofa',7.78,13.83,2.64,.94,90),i('lounge',8.93,15.40,.89,.86,0,1),i('lounge',10.34,15.43,.89,.86,0,1),
-    i('coffee',9.62,13.66,1.10,.84),i('media',11.61,14.20,1.98,.28,-90,1),i('lamp',7.92,15.59,.36,.36),
+    i('rug',9.55,14.01,3.55,3.14),i('sofa',7.78,13.83,2.64,.94,90),i('entryArmchair',8.93,15.40,.89,.86),i('entryArmchair',10.34,15.43,.89,.86),
+    i('coffee',9.62,13.66,1.10,.84),i('media',11.61,14.20,1.98,.28,-90,1),i('lamp',7.92,15.73,.40,.18,45,1),
     fitted({k:'kitchen',fit:'appliance-wall'},.525,13.10,5.62,.60,90),fitted({k:'fridge',fit:'tower'},.525,9.886,.80,.60,90),
     fitted({k:'island',fit:'oak'},2.53,13.26,3.03,1.20,90),basementAccess.welcome,basementAccess.endCabinet,i('rug',10.57,11.80,1.06,1.06,0,2),i('plant',11.31,15.53,.61,.61,0,2),
     i('entryCloset',6.65,5.66,1.30,.54,0,1),
@@ -68,8 +69,16 @@ const G: Level = {
   dims:[dim('11.97 m garden facade',[0,16.16],[11.97,16.16]),dim('16.16 m projected depth',[0,0],[0,16.16]),dim('3.00 m room cut',[8.75,7.66],[11.75,7.66]),dim('3.15 m room cut',[10.6,7.17],[10.6,10.32]),basementAccess.projection],
   notes:'Owner clarification: the basement stair is open. Its lip projects 0.60 m beyond the living-room wall, flush with the 0.60 m-deep welcome closet beside it. The closet screens the downward flight from the entrance; it does not enclose the landing. The five-step return is modeled with two treads in the turn and three straight treads. The longer stair above is separate. The 0.60 m control is owner-supplied, not a printed stair dimension.',
 };
+const suiteEntry=door(12.58,1.40,-1,'country'), suiteCenter=suiteEntry.at+suiteEntry.w/2;
+const bedCenter=suiteCenter+.65;
+const bathEntry=door(1.40,.81,-1,'concealed'),bathCenter=bathEntry.at+bathEntry.w/2;
+const bathWall=H(11.08,.22,4.17,.1,[bathEntry]);
+const suiteCloset=(lo:number,hi:number)=>i('closet',(lo+hi)/2,wardrobeFront(bathWall)-wardrobeDepth/2,hi-lo,wardrobeDepth,180,1);
+const familyWall=V(9.75,9.92,12.79,.16),familyCenter=11.35;
+const officeEntry=door(4.96,2.47,1,'belgian'), officeCenter=officeEntry.at+officeEntry.w/2;
+export const officeFront=H(14.10,4.27,8.06,.1,[officeEntry]);
 const F: Level = {
-  id:'F',name:'First floor',subtitle:'Bedroom suites & study landing',ffl:3.41,clear:2.96,offset:[0,0],
+  id:'F',name:'First floor',subtitle:'Bedroom suites & glazed office',ffl:3.41,clear:2.96,offset:[0,0],
   floor:[R(0,0,6.94,16.16),R(6.94,2.64,12.39,16.16)],deck:[],
   wet:[R(.22,5.0,3.42,6.31),R(4.84,3.37,6.27,5.67),R(.22,9.43,4.17,11.03),R(9.83,9.97,12.17,12.79),R(6.54,7.07,8.06,9.87)],
   raw:[R(.22,6.53,2.45,9.22)],
@@ -79,17 +88,17 @@ const F: Level = {
     H(.11,0,6.94,.22,[win('F04',.72,2,2.40),win('F05',3.82,1,1.70,.70)]),
     V(6.83,.22,2.86,.22),H(2.75,6.94,12.39,.22,[win('F06',7.77,1,1.70,.70),win('F07',9.97,1,1.70,.70)]),
     V(12.28,2.86,15.94,.22,[win('F08',5.27,1,1.7,.7),win('F09',8.78,1,1.7,.7),win('F10',10.48,.80,1.20,1.20),win('F11',11.96,.80,1.20,1.20),win('F12',13.46,1,1.70,.70)]),
-    V(4.22,9.42,15.94,.10,[door(13.14,.91)]),H(11.08,.22,4.17,.1,[door(1.40,.81)]),
-    V(8.11,12.84,15.94,.1),H(14.10,4.27,8.06,.1,[door(4.96,2.47)]),
+    stairSide(V(4.22,9.42,15.94,.10,[suiteEntry]),1),bathWall,
+    V(8.11,12.84,15.94,.1),officeFront,
     H(12.84,8.06,12.17,.10,[door(8.88,.84),door(10.40,.92)]),
-    V(9.75,9.92,12.79,.16),H(11.39,9.83,12.17,.1), H(9.92,7.12,12.17,.10,[door(7.25,.75),door(8.82,.85),door(10.48,.78)]),
+    familyWall,H(11.39,9.83,12.17,.1), H(9.92,7.12,12.17,.10,[door(7.25,.75,-1),door(8.82,.85,-1),door(10.48,.78,-1)]),
     V(8.11,7.07,9.87,.1),V(6.43,6.97,9.32,.20),H(6.97,6.33,12.17,.20),
-    H(9.32,.22,7.12,.20),V(7.12,9.42,9.97,.10),
-    H(6.42,.22,2.65,.22),V(2.56,6.53,9.22,.22,[door(7.08,.85)]),
-    V(3.47,.22,6.31,.1,[door(3.37,.84)]),H(4.93,.22,3.42,.1,[door(1.28,.83)]),
+    stairSide(H(9.32,.22,7.12,.20),1,4.27,7.07),stairSide(V(7.12,9.42,9.97,.10),-1),
+    H(6.42,.22,2.65,.22),V(2.56,6.53,9.22,.22,[door(7.08,.85,-1)]),
+    V(3.47,.22,6.31,.1,[door(3.37,.84,-1)]),H(4.93,.22,3.42,.1,[door(1.28,.83)]),
     H(6.36,2.65,3.52,.10),H(3.32,3.52,6.72,.1,[door(3.65,.82)]),
-    V(4.79,3.37,5.72,.1,[door(4.27,.79)]),H(5.77,4.74,6.32,.20),V(6.32,2.86,5.77,.1),
-    H(5.82,6.37,9.32,.1,[door(6.52,.82)]),V(9.32,2.86,6.87,.10,[door(5.84,.85)]),
+    V(4.79,3.37,5.72,.1,[door(4.27,.79,-1)]),H(5.77,4.74,6.32,.20),V(6.32,2.86,5.77,.1),
+    H(5.82,6.37,9.32,.1,[door(6.52,.82,-1)]),V(9.32,2.86,6.87,.10,[door(5.95,.85)]),
   ],
   items:[
     i('bed',1.49,2.00,1.78,2.04,90),i('closet',2.98,1.69,2.80,.54,-90),i('closet',.71,4.53,.88,.58),i('closet',2.88,4.53,.90,.58),
@@ -100,16 +109,22 @@ const F: Level = {
     i('bed',11.52,4.04,1.16,2.0,-90),i('closet',9.70,4.45,2.90,.53,90),i('desk',11.76,6.48,.80,.50),
     i('bed',11.52,7.80,1.2,2,-90),i('closet',8.49,8.48,2.65,.58,90),i('desk',11.76,9.47,.84,.53),
     i('vanity',6.79,8.70,1.58,.45,90),i('shower',7.53,7.56,.92,.89),
-    i('rug',2.0,14.56,2.47,1.98),i('bed',1.90,14.24,1.84,2.03,180),i('closet',.78,11.46,.92,.61,180),i('closet',3.31,11.46,1.39,.61,180),
-    i('lounge',3.61,15.36,.63,.66,-25),i('art',.23,13.62,1.18,.03,90,2),
+    i('rug',1.97,bedCenter,2.70,2.27,90),i('bed',1.34,bedCenter,1.86,2.20,90,2),
+    i('nightstand',.49,bedCenter-1.21,.44,.40,90),i('nightstand',.49,bedCenter+1.21,.44,.40,90,1),
+    suiteCloset(bathWall.lo,bathEntry.at),suiteCloset(bathEntry.at+bathEntry.w,bathWall.hi),
+    i('armchair',3.59,15.36,.74,.76,-28,2),i('lounge',3.76,14.46,.63,.66,-92),
+    i('art',4.14,14.97,1.18,.03,-90,2),
     i('shower',3.50,10.21,1.23,1.50),i('vanity',1.64,9.66,2.62,.42,180),i('toilet',.65,10.46,.44,.68,90),
     i('desk',4.61,15.05,1.65,.55,90),i('desk',7.71,15.06,1.65,.55,-90),
     i('bed',11.32,15.03,1.22,2,-90,1),i('closet',8.52,14.51,2.68,.57,90),i('desk',11.80,13.67,1.26,.53,-90),
     i('vanity',10.50,11.68,1.25,.42,180),i('shower',11.72,12.13,.82,1.23),i('toilet',10.30,12.42,.41,.61),
     i('vanity',10.52,11.12,1.29,.40),i('shower',11.72,10.66,.82,1.23),i('toilet',10.33,10.37,.42,.65,180),
-    i('rug',8.19,11.22,1.64,1.64,0,1),i('plant',9.29,12.42,.49,.49),
+    i('rug',8.19,familyCenter,1.64,1.64,0,1),
+    i('armchair',7.59,familyCenter-.345,.63,.66,93),i('armchair',7.59,familyCenter+.345,.63,.66,87,1),
+    i('hamper',7.365,12.20,.30,.30,180),i('coffee',8.50,familyCenter,.42,.42,0,2),
+    i('wallTv',familyWall.line-familyWall.t/2-.024,familyCenter,1.11,.048,-90),
   ],
-  stops:[stop('Study landing',[7.53,12.90],[5.68,15.81]),stop('Garden suite',[3.69,12.78],[1.54,14.72]),stop('Front bedroom hall',[4.11,5.94],[4.12,3.62]),stop('Front suite',[2.25,3.94],[1.54,1.46]),stop('East bedroom',[10.01,8.81],[11.56,7.72])],
+  stops:[stop('Study landing',[7.80,12.52],[5.16,14.49],-.10,90,67),stop('Garden suite',[3.91,suiteCenter],[1.34,bedCenter],-.365,75,61),stop('Front bedroom hall',[4.11,5.94],[4.12,3.62]),stop('Front suite',[2.25,3.94],[1.54,1.46]),stop('East bedroom',[10.01,8.81],[11.56,7.72])],
   dims:[dim('12.39 m bottom chain',[0,2.64],[12.39,2.64]),dim('2.64 m setback',[6.94,0],[6.94,2.64]),dim('2.90 m bedroom bay',[6.37,4.83],[9.27,4.83])],
   notes:'The projecting wing is 6.94 m wide. The recessed front is 2.64 m behind it. The model closes to the 12.39 m bottom chain; the top chain reads 12.40 m. The left service balcony has a low outer edge, not a continuous full-height wall.',
 };
@@ -123,8 +138,9 @@ const A: Level = {
     V(.10,.20,11.17,.20),V(10.84,.20,11.17,.20),
     V(4.35,.20,3.80,.10,[door(2.87,.85)]),H(3.80,.20,5.25,.10,[door(4.44,.71)]),
     V(2.56,3.85,6.59,.22),V(5.28,3.85,5.47,.10),H(5.55,2.67,5.35,.16),
-    H(6.69,.2,7.12,.20),V(4.22,6.79,11.17,.10,[door(10.29,.83)]),V(7.12,6.11,11.17,.10,[door(10.29,.83)]),
-    H(6.06,6.47,10.74,.10,[door(8.92,.83)]),H(4.31,6.40,10.74,.20),V(6.45,4.41,6.11,.20),
+    stairSide(H(6.69,.2,7.12,.20),1,4.27,7.07),stairSide(V(4.22,6.79,11.17,.10,[door(10.29,.83,-1)]),1),
+    stairSide(V(7.12,6.11,11.17,.10,[door(10.29,.83)]),-1,6.79),
+    H(6.06,6.47,10.74,.10,[door(8.92,.83,-1)]),H(4.31,6.40,10.74,.20),V(6.45,4.41,6.11,.20),
     H(-2.31,0,6.94,.16,[],1.02),V(.08,-2.23,0,.16,[],1.02),V(6.86,-2.23,0,.16,[],1.02),
     V(.08,11.37,13.52,.16,[],1.02),H(13.44,.16,12.39,.16,[],1.02),V(12.31,0,13.36,.16,[],1.02),H(.08,10.94,12.23,.16,[],1.02),
   ],
@@ -145,16 +161,51 @@ const A: Level = {
 };
 arrange(G,activePlan.id);
 const media=G.items.find(i=>i.k==='media')!;
+const island=G.items.find(isGardenIsland)!;
+const {hand}=islandLayout(island);
 const mainDoor=G.walls.flatMap(w=>w.gaps).find(g=>g.leaf==='entrance'&&g.id!=='G08')!;
 const atDoor=mainDoor.at+mainDoor.w/2;
 G.stops.push(
+  stop('Real site · rear gate',[8.9,21.5],[7.5,28.1],.07),
+  stop('Real site · timber neighbour',[12.8,17.9],[16,13.2],.14),
+  stop('Real site · garden panorama',[10.1,26.4],[7.2,17.2],.09),
+  stop('Real site · street',[11.7,-3.6],[7.5,-8.6],.10),
+  stop('South frontage · front house',[10.5,-4.3],[5.5,1.8],.07),
   stop('TV & fireplace',media.a===90?[3.39,12.32]:[8.56,media.y+.24],[media.x,media.y],-.085),
-  stop('Concealed room door',activePlan.id==='placement'?[8.78,13.76]:activePlan.id==='east'?[7.68,12.8]:[7.86,13.52],[8.105,11.17],-.025),
+  stop('Concealed room door',activePlan.id==='placement'?[8.78,13.76]:activePlan.id==='east'?[7.68,12.8]:
+    activePlan.id==='kitchen'?[7.76,13.52]:[7.86,13.52],[8.105,11.17],-.025),
   mainDoor.id==='G02'?stop('Entrance door',[atDoor,17.93],[atDoor,14.91]):stop('Entrance door',[14.64,atDoor],[11.86,atDoor]),
   stop('Oak staircase',[1.12,11.56],[4.77,9.95],-.20),
   stop('Stair profile',[4.40,13.62],[5.32,10.28],-.065),
   stop('Stairwell to roof',[5.66,11.68],[5.66,10.84],1.46),
+  activePlan.id==='placement'?stop('Living armchairs',[11.09,13.41],[9.81,15.38],-.323,57):
+    activePlan.id==='living'?stop('Living armchairs',[5.46,15.35],[7.14,14.21],-.315,61):
+    stop('Living armchairs',[3.28,12.47],[2.39,10.68],-.43,55),
+  stop('Oak bar stools',placedPoint(island,-hand*(island.w/2+.56),island.a?-2.05:-1.94),
+    placedPoint(island,-hand*.60,0),-.42,71),
+  stop('Island & wine',placedPoint(island,hand*(island.w/2+(island.a?.64:.42)),activePlan.id==='north'?-2.02:island.a?-2.32:-1.96),
+    placedPoint(island,hand*.23,0),-.345,72),
+  stop('Garden glazing',[5.98,22.68],[5.98,16.05],.015,96),
+  stop('Facing the garden',[5.66,11.68],[5.98,16.05],-.025,104),
 );
-F.stops.push(stop('Upper staircase',[6.52,15.36],[5.22,10.94],-.116));
+const sinkWall=G.items.find(i=>i.k==='kitchen'&&i.fit==='appliance-wall');
+if(sinkWall){
+  // Stand to the left of the dining pendant where the table is beside the sink.
+  const pos=activePlan.id==='living'?placedPoint(sinkWall,.10,-3.52):placedPoint(sinkWall,sinkWall.w/2-.36,-3.30);
+  G.stops.push(stop('Sink wall & AC',pos,placedPoint(sinkWall,sinkWall.w/2-1.79,0),.136,64));
+}
+const lamp=G.items.find(i=>i.k==='lamp'&&i.style===1);
+if(lamp)G.stops.push(stop('Opal floor lamp',placedPoint(lamp,0,-1.70),[lamp.x,lamp.y],-.367,49));
+F.stops.push(
+  stop('Upper staircase',[6.89,13.82],[5.18,10.90],-.31),
+  stop('Primary suite doors',[7.06,suiteCenter],[4.22,suiteCenter],-.06,46,63),
+  stop('Office glazing',[officeCenter,12.69],[officeCenter,officeFront.line],-.08,88,94),
+  stop('Inside office',[5.56,15.60],[officeCenter,officeFront.line],-.12,86,78),
+  stop('Family corner',[7.55,13.00],[8.46,11.40],-.65,79,80),
+  stop('Family armchairs',[9.28,10.36],[7.59,familyCenter],-.55,65,64),
+  stop('Pink armchair',[2.68,12.65],[3.33,15.31],-.375,68,61),
+  stop('Ensuite wardrobe',[2.64,15.44],[2.10,wardrobeFront(bathWall)],-.095,70,59),
+  stop('Ensuite entrance',[bathCenter,wardrobeFront(bathWall)+.31],[bathCenter,10.18],-.19,70,66),
+);
 export const levels: Level[] = [B,G,F,A];
 export const byId: Record<Id,Level> = {B,G,F,A};

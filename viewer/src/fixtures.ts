@@ -6,7 +6,23 @@ import { benchLayout } from './entry';
 
 interface Spot {at:Pt; aim:Pt; height:number; intensity:number}
 interface Slot {at:Pt; length:number; angle:number}
-interface Wash extends Slot {height:number; source:'hearth'|'niche'|'slot'}
+interface Wash extends Slot {height:number; source:'hearth'|'niche'|'slot'|'globe'}
+
+const globeBase=1.23;
+export function opalFloorLamp(b:Batch,w:number,d:number,p:Pick<Palette,'black'|'travertine'|'bronze'|'opal'>){
+  const foot=d*.49,bottom=1.50-w,rim=.009,r=w/2-rim;
+  b.cyl(0,0,0,foot-.010,foot-.010,.012,p.black,36);
+  b.turned(0,0,0,[[0,.012],[foot-.005,.012],[foot,.018],[foot,.222],[foot-.004,.228],[0,.228]],p.travertine,48);
+  b.cyl(0,0,.228,.022,.025,.012,p.bronze,32);
+  b.cyl(0,0,.24,.009,.012,bottom-.24,p.black,20);
+  b.cyl(0,0,bottom-.025,.013,.013,.033,p.bronze,24);
+  b.tube(Array.from({length:40},(_,j)=>{
+    const a=j*Math.PI/20;
+    return [r*Math.cos(a),0,bottom+w/2+r*Math.sin(a)];
+  }),rim,p.black,true,80);
+  b.turned(0,0,globeBase,[[.027,.201],[.027,.211],[.014,.218],[.014,.261],[0,.261]],p.bronze,28);
+  b.ball(0,0,globeBase,.208,.208,.208,p.opal,48);
+}
 
 // Coordinates are fixture centre lines, not offsets from the camera.
 const ceiling:Record<Id,Pt[]>={
@@ -34,6 +50,8 @@ export function fixtures(l:Level){
     }else if(i.k==='media'&&i.style===1){
       washes.push({source:'hearth',at:placedPoint(i,0,-i.d/2-.014),angle:i.a,length:i.w*.68,height:.39});
       for(const x of [-.64,.64])spots.push({at:placedPoint(i,x,-.92),aim:placedPoint(i,x,-.13),height:1.44,intensity:3.45});
+    }else if(i.k==='lamp'&&i.style===1){
+      washes.push({source:'globe',at:[i.x,i.y],height:globeBase-.004,length:.14,angle:i.a});
     }else if(i.k==='kitchen'&&i.fit!=='low-galley'){
       slots.push({at:placedPoint(i,0,-.86),length:i.w-.54,angle:i.a});
       if(i.fit==='appliance-wall')washes.push({source:'niche',at:placedPoint(i,-i.w/2+1.27,-.12),height:1.94,length:1.12,angle:i.a});

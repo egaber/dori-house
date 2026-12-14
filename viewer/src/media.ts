@@ -1,14 +1,21 @@
-import type { Batch } from './batch';
+import { Group } from 'three';
+import { Batch } from './batch';
 import type { Palette } from './materials';
 import { random } from './materials';
+import type { Item } from './plan';
+import { screenHeight } from './plan';
+import type { TvWall } from './options';
+
+const fireBottom=.245,fireTop=.638;
+type SurroundPalette=Pick<Palette,'charredOak'|'walnut'|'brushedOak'|'travertine'|'glow'|'fieldstone'|'stoneDepth'|'exposedConcrete'>;
 
 export function mediaSize(width:number){
   const tv=width*.738;
-  return {stone:width*.82,tv,height:tv*9/16,fire:width*.735};
+  return {stone:width*.82,tv,height:screenHeight(tv),fire:width*.735};
 }
 
 function firebox(b:Batch,w:number,front:number,p:Palette){
-  const low=.245,high=.638,depth=.148;
+  const low=fireBottom,high=fireTop,depth=.148;
   b.box(0,front+depth,low,w,.012,high-low,p.black);
   b.picture(0,front+depth-.009,low+.019,w-.018,high-low-.031,p.flame);
   for(const s of [-1,1]){
@@ -29,8 +36,7 @@ function firebox(b:Batch,w:number,front:number,p:Palette){
   b.picture(0,front+.006,low+.02,w-.04,high-low-.04,p.smokedGlass);
 }
 
-// All faces share the item's centreline and stay inside its solid wall bay.
-export function mediaWall(b:Batch,w:number,d:number,h:number,hearth:boolean,p:Palette){
+function originalSurround(b:Batch,w:number,d:number,h:number,hearth:boolean,p:SurroundPalette){
   const size=mediaSize(w),face=-d/2+.056,top=h-.025,base=.14;
   const rim=(w-size.stone)/2;
   b.box(0,d/2-.012,.01,w,.024,top-.01,p.charredOak);
@@ -44,10 +50,9 @@ export function mediaWall(b:Batch,w:number,d:number,h:number,hearth:boolean,p:Pa
     b.box(x,(face+d/2)/2,z,width,d/2-face,Z-z,p.travertine,.004);
   };
   if(hearth){
-    stone(0,size.stone,base,.245);
-    for(const s of [-1,1])stone(s*(size.stone+size.fire)/4,(size.stone-size.fire)/2,.245,.638);
-    stone(0,size.stone,.638,top);
-    firebox(b,size.fire,face,p);
+    stone(0,size.stone,base,fireBottom);
+    for(const s of [-1,1])stone(s*(size.stone+size.fire)/4,(size.stone-size.fire)/2,fireBottom,fireTop);
+    stone(0,size.stone,fireTop,top);
     b.box(0,.02,.036,size.stone-.046,d-.07,base-.036,p.charredOak);
     b.box(0,0,.114,size.stone,d,.055,p.travertine,.006);
     b.box(0,face+.002,.104,size.stone-.062,.016,.01,p.glow);
@@ -56,9 +61,60 @@ export function mediaWall(b:Batch,w:number,d:number,h:number,hearth:boolean,p:Pa
     b.box(0,0,.175,size.stone,d,.312,p.brushedOak,.009);
     for(let j=-1;j<=1;j++)b.box(j*size.stone/3,face-.05,.184,size.stone/3-.005,.012,.292,p.walnut,.002);
   }
-  const bottom=hearth?.956:.83;
-  b.box(0,face-.006,bottom+.04,size.tv-.10,.012,size.height-.08,p.coal);
-  b.box(0,face-.026,bottom,size.tv,.032,size.height,p.black,.006);
-  b.box(0,face-.044,bottom+.012,size.tv-.018,.005,size.height-.021,p.television,.002);
+}
+
+function cladding(b:Batch,w:number,d:number,h:number,stone:boolean,p:SurroundPalette){
+  const half=w/2,opening=mediaSize(w).fire/2,face=-d/2+.056,depth=d/2-face;
+  const mat=stone?p.fieldstone:p.exposedConcrete;
+  // Unroll both returns and the front as one surface. Use the same UVs and
+  // grid edges above and below the real opening, not three restarted tiles.
+  const xs=[-half-depth,-half,-opening,opening,half,half+depth],zs=[0,fireBottom,fireTop,h];
+  const divisions=(length:number)=>stone?Math.ceil(length/.026):1;
+  for(let j=0;j<zs.length-1;j++)for(let i=0;i<xs.length-1;i++){
+    if(i===2&&j===1)continue;
+    const width=xs[i+1]-xs[i],height=zs[j+1]-zs[j];
+    b.surface(divisions(width),divisions(height),(u,v)=>{
+      const s=xs[i]+width*u,z=zs[j]+height*v,x=Math.max(-half,Math.min(half,s));
+      const turn=Math.abs(s-x);
+      const lip=Math.max(Math.abs(x)-opening,fireBottom-z,z-fireTop,0);
+      const recess=stone?Math.min(lip,z,h-z,p.stoneDepth(x,z))*(1-turn/depth):0;
+      return [x,face+turn+recess,z];
+    },mat,width,height,false,[xs[i],zs[j]]);
+  }
+  b.surface(1,1,(u,v)=>[w*(u-.5),face+depth*v,h],mat,w,depth);
+}
+
+export function buildTvWall(i:Item,h:number,p:SurroundPalette){
+  const group=new Group(),b=new Batch();
+  group.name='Fireplace surrounds';
+  group.position.set(i.x,0,-i.y);group.rotation.y=i.a*Math.PI/180;
+  originalSurround(b,i.w,i.d,h,true,p);
+  const original=b.finish('Honed stone and oak');
+  cladding(b,i.w,i.d,h,true,p);
+  const stone=b.finish('Natural stone');
+  cladding(b,i.w,i.d,h,false,p);
+  const concrete=b.finish('Exposed concrete');
+  group.add(original,stone,concrete);
+  function select(finish:TvWall){
+    original.visible=finish==='original';stone.visible=finish==='stone';concrete.visible=finish==='concrete';
+  }
+  select('original');
+  return {group,select};
+}
+
+export function wallScreen(b:Batch,width:number,face:number,bottom:number,p:Palette){
+  const height=screenHeight(width);
+  b.box(0,face-.006,bottom+.04,width-.10,.012,height-.08,p.coal);
+  b.box(0,face-.026,bottom,width,.032,height,p.black,.006);
+  b.box(0,face-.044,bottom+.012,width-.018,.005,height-.021,p.television,.002);
   b.box(0,face-.044,bottom-.001,.06,.006,.007,p.gunmetal);
+}
+
+// Only the surround changes. The screen, glass and fire stay in the fixed
+// furniture batch; the basement and attic keep their original cabinetry.
+export function mediaFixtures(b:Batch,w:number,d:number,h:number,hearth:boolean,p:Palette){
+  const size=mediaSize(w),face=-d/2+.056,bottom=hearth?.956:.83;
+  if(hearth)firebox(b,size.fire,face,p);
+  else originalSurround(b,w,d,h,false,p);
+  wallScreen(b,size.tv,face,bottom,p);
 }

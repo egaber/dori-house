@@ -1,11 +1,14 @@
-import { H,V,door,item,stop,dim } from './plan';
+import { H,V,door,item,stop,dim,wardrobeDepth as depth,wardrobeFront } from './plan';
+import type { Wall } from './plan';
 
-export const gardenDivider=H(9.32,.22,7.26,.20);
-export const gardenReturnWall=V(7.26,9.40,10.58,.20);
+// The finish stops at the landing doorway; the room behind stays plaster.
+export const stairSide=(w:Wall,side:1|-1,lo=w.lo,hi=w.gaps[0]?.at??w.hi):Wall=>({...w,stairFace:{side,lo,hi}});
+export const gardenDivider=stairSide(H(9.32,.22,7.26,.20),1);
+export const gardenReturnWall=stairSide(V(7.26,9.40,10.58,.20),-1);
 const width=.90,east=gardenReturnWall.line-gardenReturnWall.t/2,west=east-width;
-const roomDoor={...door(7.64,.93),leaf:'concealed' as const};
+const roomDoor=door(7.64,.93,-1,'concealed');
 export const welcomeWall=H(10.445,east,11.75,.25,[roomDoor]);
-const wallFace=welcomeWall.line+welcomeWall.t/2,depth=.60,lip=wallFace+depth,cy=wallFace+depth/2;
+const wallFace=welcomeWall.line+welcomeWall.t/2,lip=wardrobeFront(welcomeWall),cy=wallFace+depth/2;
 const endWidth=roomDoor.at-east, start=roomDoor.at+roomDoor.w;
 
 // Both depths are measured from the finished living-room face, not from the

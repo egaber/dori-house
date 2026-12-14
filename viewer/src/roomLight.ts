@@ -2,9 +2,11 @@ import * as T from 'three';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
 import { inside,sillOf,wallParts,footprint,placedRect } from './plan';
 import { benchLayout } from './entry';
-import { basementAccess } from './stairAccess';
+import { visibleWalls } from './gardenDesign';
+import type { GardenDesign } from './gardenDesign';
 import type { Level,Rect } from './plan';
 import type { Palette } from './materials';
+import type { Light } from './options';
 
 function crosses(x:number,y:number,X:number,Y:number,r:Rect){
   let a=.015,b=.985;
@@ -25,29 +27,30 @@ export class RoomLight {
   private key='';
   constructor(private r:T.WebGLRenderer,private scene:T.Scene,p:Palette){
     RectAreaLightUniformsLib.init();
-    this.reflective=[p.lacquer,p.inset,p.sage,p.pine,p.brass,p.television,p.travertine,p.smokedQuartz,p.paleQuartz,p.gunmetal,p.smokedGlass,p.chrome,p.bronze,p.steel,p.screen,p.glass,p.mirror,p.oakFloor,p.water,p.porcelain];
+    this.reflective=[p.lacquer,p.inset,p.sage,p.pine,p.brass,p.gold,p.television,p.travertine,p.smokedQuartz,p.paleQuartz,p.marble,p.gunmetal,p.smokedGlass,p.chrome,p.bronze,p.steel,p.screen,p.glass,p.mirror,p.oakFloor,p.water,p.porcelain];
     this.eye.layers.enable(1);this.pmrem=new T.PMREMGenerator(r);
     for(let k=0;k<3;k++){
       const a=new T.RectAreaLight(0xe9f1ff,0,1,1);a.userData.daylightProxy=true;this.portals.push(a);scene.add(a);
     }
   }
   invalidate(){this.key='';}
-  update(l:Level,x:number,y:number,late:boolean,interior:boolean,fast:boolean){
+  update(l:Level,x:number,y:number,light:Light,interior:boolean,fast:boolean,glazing:GardenDesign['glazing']){
+    const late=light==='late';
     const indoor=interior&&l.floor.some(r=>inside(r,x,y));
-    const blockers=indoor?l.walls.flatMap(w=>wallParts(w,l.clear)).filter(s=>s.type==='wall'&&s.bottom<1.6&&s.top>1.6).map(s=>s.bounds):[];
+    const walls=visibleWalls(l,glazing);
+    const blockers=indoor?walls.flatMap(w=>wallParts(w,l.clear)).filter(s=>s.type==='wall'&&s.bottom<1.6&&s.top>1.6).map(s=>s.bounds):[];
     if(indoor){
       for(const i of l.items)if(i.k==='entryCloset'){
         for(const part of benchLayout(i.w,i.d,l.clear,i.style===1).parts)if(part.low<1.6&&part.high>1.6)blockers.push(placedRect(i,part.r));
-      }
-      if(l.id==='G')blockers.push(footprint(basementAccess.endCabinet));
+      }else if(i.k==='closet'&&i.style===1)blockers.push(footprint(i));
     }
-    const apertures=indoor?l.walls.flatMap(w=>w.gaps.filter(g=>g.id&&!g.leaf).map(g=>{
+    const apertures=indoor&&light!=='night'?walls.flatMap(w=>w.gaps.filter(g=>g.id&&!g.leaf).map(g=>{
       const cx=w.axis==='x'?g.at+g.w/2:w.line,cy=w.axis==='y'?g.at+g.w/2:w.line;
       const into=l.floor.some(r=>inside(r,cx+(w.axis==='y'?.30:0),cy+(w.axis==='x'?.30:0)))?1:-1;
       const dx=w.axis==='y'?into:0,dy=w.axis==='x'?into:0,px=cx+dx*.16,py=cy+dy*.16;
       return {id:g.id!,px,py,dx,dy,z:sillOf(g)+g.h/2,w:g.w,h:g.h,score:g.w*g.h/(1+(px-x)**2+(py-y)**2)};
     })).filter(v=>!blockers.some(r=>crosses(x,y,v.px,v.py,r))).sort((a,b)=>b.score-a.score).slice(0,3):[];
-    const next=[l.id,late,indoor,fast,Math.floor(x/4),Math.floor(y/5),...apertures.map(g=>g.id).sort()].join('/');
+    const next=[l.id,light,indoor,fast,Math.floor(x/4),Math.floor(y/5),...apertures.map(g=>g.id).sort()].join('/');
     if(next===this.key)return;this.key=next;
     this.portals.forEach((a,i)=>{
       const g=apertures[i];a.intensity=g?(late?1.55:2.55):0;

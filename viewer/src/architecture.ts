@@ -1,13 +1,20 @@
-import { Group } from 'three';
+import { Group,Mesh,MathUtils } from 'three';
 import { Batch } from './batch';
 import { furnish } from './interiors';
+import { buildArmchairs } from './seating';
+import { buildGardenKitchen } from './gardenIsland';
+import { gardenFront,isGardenWall,isGardenIsland,isGardenRun } from './gardenDesign';
+import type { GardenDesign } from './gardenDesign';
+import { buildTvWall } from './media';
+import type { TvWall,StairWall } from './options';
+import type { ArmchairStyle } from './seating';
 import { floors, floorTiles, stairs,enclosureParts,basementFlight,landingGuards,soffit } from './navigation';
-import { buildDoors } from './doors';
+import { buildDoors,interiorFrame } from './doors';
 import { downlights } from './fixtures';
 import type { Stair,Step } from './navigation';
 import { flightLine,landingLine,meshGuard } from './stairRails';
 import { byId } from './levels';
-import type { Level, Wall, Gap, Pt } from './plan';
+import type { Level, Wall, Gap, Pt, Rect } from './plan';
 import { wallRect,sillOf } from './plan';
 import type { Palette } from './materials';
 
@@ -26,11 +33,25 @@ function porch(b:Batch,w:Wall,g:Gap,p:Palette){
   });
 }
 
-function walls(l:Level,b:Batch,p:Palette,cap:number){
-  for(const w of l.walls){
+// Split only the stair-facing side of this solid. No second skin, changed
+// stair clearances, or concrete on the reverse side of a shared partition.
+export function stairPartition(b:Batch,w:Wall,r:Rect,bottom:number,top:number,p:Pick<Palette,'plaster'|'exposedConcrete'>){
+  const face=w.stairFace,lo=r[w.axis],hi=w.axis==='x'?r.X:r.Y;
+  if(!face||face.hi<=lo||face.lo>=hi){b.block(r,bottom,top-bottom,p.plaster);return;}
+  const cuts=[lo,...[face.lo,face.hi].filter(v=>v>lo&&v<hi),hi];
+  const strips=cuts.slice(1).map((end,j)=>({r:wallRect(w,cuts[j],end),mat:p.plaster}));
+  b.plates(strips,bottom,top,p.plaster,(x,y)=>{
+    const along=w.axis==='x'?x:y,across=w.axis==='x'?y:x;
+    const facing=(across-w.line)*face.side>w.t/4;
+    return facing&&along>=face.lo&&along<=face.hi?p.exposedConcrete:p.plaster;
+  });
+}
+function walls(l:Level,b:Batch,p:Palette,cap:number,sections:Wall[]){
+  for(const w of sections){
     for(const s of enclosureParts(l,w)){
       const top=Math.min(cap,s.top);if(top<=s.bottom)continue;
-      b.block(s.bounds,s.bottom,top-s.bottom,s.type==='wall'?p.plaster:p.glass);
+      if(s.type==='wall')stairPartition(b,w,s.bounds,s.bottom,top,p);
+      else b.block(s.bounds,s.bottom,top-s.bottom,p.glass);
       if(s.type==='wall' && s.bottom===0){
         const r=s.bounds,edge=.011;
         b.block({x:r.x-edge,y:r.y-edge,X:r.X+edge,Y:r.Y+edge},0,Math.min(top,.077),p.trim);
@@ -40,25 +61,60 @@ function walls(l:Level,b:Batch,p:Palette,cap:number){
       if(bottom<cap)b.block(wallRect(w,lo,hi,t),bottom,Math.min(h,cap-bottom),m);
     };
     for(const g of w.gaps){
-      const lo=g.at,hi=g.at+g.w,s=sillOf(g),top=s+g.h, jamb=g.leaf==='entrance'?.04:g.id?.035:.028,mat=g.leaf==='entrance'?p.black:g.id?p.coal:p.oak;
+      if(g.leaf&&g.leaf!=='entrance'){
+        interiorFrame(b,w,g,l.clear,cap,p);
+        continue;
+      }
+      const lo=g.at,hi=g.at+g.w,s=sillOf(g),top=s+g.h, jamb=g.leaf==='entrance'?.04:.035,mat=g.leaf==='entrance'?p.black:p.coal;
       bar(lo,lo+jamb,g.id?.078:w.t+.017,s,g.h,mat);bar(hi-jamb,hi,g.id?.078:w.t+.017,s,g.h,mat);
       bar(lo,hi,g.id?.078:w.t+.017,top-jamb,jamb,mat);
       if(g.leaf==='entrance'){
         bar(lo,hi,w.t+.006,s,.014,p.bronze);
         if(l.id==='G'&&cap>top)porch(b,w,g,p);
+      }else if(g.slider){
+        bar(lo,hi,.102,s,.012,mat);
+        bar(lo,hi,.102,top-.040,.040,mat);
       }else if(g.id){
         bar(lo,hi,.083,s,g.pass?.012:.032,mat);
         if(g.w>=1.40){
           const n=g.pass?1:Math.max(1,Math.floor(g.w/1.26)),step=g.w/(n+1);
           for(let j=1;j<=n;j++){const pos=g.pass?lo+g.w*.46:lo+step*j;bar(pos-.011,pos+.011,.048,s,g.h,mat);}
         }
-      }else if(!g.leaf&&g.w<1.6){
-        // A retracted leaf at the jamb, rather than a closed slab across the passage.
-        bar(lo+.029,lo+.050,.074,0,Math.min(2.07,g.h),p.oak);
-        bar(lo+.045,lo+.065,.087,.94,.11,p.bronze);
       }
     }
   }
+}
+export function buildGardenFront(l:Level,p:Palette){
+  const planned=gardenFront(l,'plan'),panorama=gardenFront(l,'panorama');
+  if(!planned.length)return;
+  function pair(cap:number){
+    const make=(name:string,sections:Wall[])=>{
+      const batch=new Batch();walls(l,batch,p,cap,sections);return batch.finish(name);
+    };
+    return {plan:make('PDF garden openings',planned),panorama:make('Continuous garden glazing',panorama)};
+  }
+  const full=pair(l.clear),cut=pair(.99),wall=panorama[0],{lo,hi}=wall.gaps[0].slider!;
+  const center=(lo+hi)/2,width=hi-lo,leaf=new Batch();
+  leaf.box(center,wall.line-.028,.012,width,.012,l.clear-.052,p.glass);
+  for(const edge of [lo,hi])leaf.box(edge,wall.line-.028,.012,.017,.027,l.clear-.052,p.gunmetal);
+  for(const side of [-1,1]){
+    const at=wall.line-.028;
+    for(const h of [.90,1.27])leaf.rod(hi-.04,at,h,hi-.04,at+side*.044,h,.007,p.gunmetal);
+    leaf.rod(hi-.04,at+side*.044,.86,hi-.04,at+side*.044,1.31,.009,p.gunmetal);
+  }
+  const slider=leaf.finish('Sliding garden panel');full.panorama.add(slider);
+  function select(mode:GardenDesign['glazing']){
+    for(const parts of [full,cut]){
+      parts.plan.visible=mode==='plan';parts.panorama.visible=mode==='panorama';
+    }
+  }
+  function position(walking:boolean,x:number,y:number){
+    const distance=Math.hypot(y-wall.line,Math.max(0,Math.abs(x-center)-width/2));
+    const dx=walking?-width*(1-MathUtils.smoothstep(distance,.34,1.28)):0;
+    if(slider.position.x===dx)return false;
+    slider.position.x=dx;return true;
+  }
+  return {full,cut,select,position};
 }
 type StairPalette=Pick<Palette,'pavers'|'concrete'|'stairOak'|'oakFloor'|'stairRail'|'coal'|'plaster'>;
 function foldedStep(b:Batch,s:Stair,t:Step,rise:number,p:StairPalette){
@@ -127,7 +183,7 @@ function guards(l:Level,b:Batch,p:Palette){
     }
   });
 }
-export function buildLevel(l:Level,p:Palette){
+export function buildLevel(l:Level,p:Palette,style:ArmchairStyle='upholstered'){
   const floor=new Batch(),shell=new Batch(),short=new Batch(),decor=new Batch(),roof=new Batch();
   const surfaces=floors.get(l.id)!;
   for(const t of surfaces){
@@ -142,17 +198,36 @@ export function buildLevel(l:Level,p:Palette){
     return openings.some(r=>x>=r.x-.00001&&x<=r.X+.00001&&y>=r.y-.00001&&y<=r.Y+.00001)?p.plaster:p.concrete;
   };
   floor.plates(surfaces.flatMap(t=>t.finish==='grate'?[]:[{r:t.r,mat:p[t.finish]}]),-.195,0,p.concrete,rim);
-  walls(l,shell,p,10);walls(l,short,p,.99);
-  for(const i of l.items)furnish(decor,i,p,l.clear);
+  const permanent=l.walls.filter(w=>!isGardenWall(l,w));
+  walls(l,shell,p,10,permanent);walls(l,short,p,.99,permanent);
+  const seats=l.items.filter(i=>i.k==='entryArmchair');
+  for(const i of l.items)if(i.k!=='entryArmchair'&&!isGardenIsland(i)&&!isGardenRun(l,i))furnish(decor,i,p,l.clear);
   guards(l,shell,p);guards(l,short,p);downlights(l,roof,p);
   const next=({B:'G',G:'F',F:'A',A:undefined} as const)[l.id];
   const ceilingTop=next?byId[next].ffl-l.ffl-.195:l.clear+.195;
   roof.plates(floorTiles(l,true).map(t=>({r:t.r,mat:p.roof})),l.clear,ceilingTop,p.roof);
   const group=new Group(), full=shell.finish('Full-height walls'),cut=short.finish('Section at 0.99 m'),ceiling=roof.finish('Ceiling and roof'), furniture=decor.finish('Interiors');
+  const armchairs=seats.length?buildArmchairs(seats,p,style):undefined;
+  if(armchairs)furniture.add(armchairs.group);
+  const kitchen=buildGardenKitchen(l,p),gardenWall=buildGardenFront(l,p);
+  if(kitchen)furniture.add(kitchen.group);
+  if(gardenWall){
+    full.add(gardenWall.full.plan,gardenWall.full.panorama);
+    cut.add(gardenWall.cut.plan,gardenWall.cut.panorama);
+  }
+  const hearth=l.items.find(i=>i.k==='media'&&i.style===1);
+  const tv=hearth&&buildTvWall(hearth,l.clear,p);
+  if(tv)furniture.add(tv.group);
+  const stairFaces=[...full.children,...cut.children].filter((o):o is Mesh=>o instanceof Mesh&&o.material===p.exposedConcrete);
+  function selectWalls(tvWall:TvWall,stairWall:StairWall){
+    tv?.select(tvWall);
+    for(const face of stairFaces)face.material=stairWall==='concrete'?p.exposedConcrete:p.plaster;
+  }
+  selectWalls('original','plaster');
   group.add(floor.finish('Finish floors'),full,cut,ceiling,furniture);group.position.set(l.offset[0],l.ffl,-l.offset[1]);
   cut.visible=false;group.name=l.name;
   const doors=buildDoors(l,p);
   for(const door of doors)for(const pivot of door.pivots)full.add(pivot.mesh);
-  return {group,full,cut,ceiling,furniture,doors};
+  return {group,full,cut,ceiling,furniture,doors,armchairs,kitchen,gardenWall,selectWalls};
 }
 export const buildStairs=(p:Palette)=>stairs.map(s=>({s,mesh:stairsMesh(s,p),section:stairsMesh(s,p,byId[s.lower].ffl+.99)}));

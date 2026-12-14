@@ -13,6 +13,13 @@ import linenN from './assets/linen-n.jpg';
 import boardR from './assets/boards-r.jpg';
 import honed from './assets/honed.jpg';
 import honedR from './assets/honed-r.jpg';
+import fieldstone from './assets/fieldstone.webp';
+import fieldstoneN from './assets/fieldstone-normal.webp';
+import fieldstoneDepth from './assets/fieldstone-depth.webp';
+import concrete from './assets/board-concrete.webp';
+import concreteN from './assets/board-concrete-normal.webp';
+import siteSkyUrl from './assets/site/sky.webp';
+const boundaryUrls=import.meta.glob<string>('./assets/site/boundary-*.webp',{eager:true,import:'default'});
 
 async function scan(url:string,metres:number,normal=false) {
   const t=await new T.TextureLoader().loadAsync(url);
@@ -21,11 +28,21 @@ async function scan(url:string,metres:number,normal=false) {
   return t;
 }
 export async function loadAssets(){
-  const [sky,wood,woodN,joinery,tile,lawn,cloth,flax,flaxN,woodR,honedStone,stoneR]=await Promise.all([
+  const sitePhotos:Record<number,T.Texture>={};
+  await Promise.all(Object.entries(boundaryUrls).map(async([path,url])=>{
+    const key=Number(/boundary-(\d+)\.webp$/.exec(path)![1]);
+    const t=await new T.TextureLoader().loadAsync(url);
+    t.colorSpace=T.SRGBColorSpace;t.anisotropy=8;sitePhotos[key]=t;
+  }));
+  const [sky,wood,woodN,joinery,tile,lawn,cloth,flax,flaxN,woodR,honedStone,stoneR,siteSky,rock,rockN,depth,cast,castN]=await Promise.all([
     new HDRLoader().loadAsync(skyUrl),scan(boards,2.4),scan(boardsNormal,2.4,true),scan(stock,1.35),scan(stone,2.8),scan(ground,3.8),scan(boucle,.38),
     scan(linen,.34),scan(linenN,.34,true),scan(boardR,2.4,true),scan(honed,1.34),scan(honedR,1.34,true),
+    new T.TextureLoader().loadAsync(siteSkyUrl),
+    scan(fieldstone,2.4),scan(fieldstoneN,2.4,true),new T.ImageLoader().loadAsync(fieldstoneDepth),
+    scan(concrete,2.4),scan(concreteN,2.4,true),
   ]);
   sky.mapping=T.EquirectangularReflectionMapping;
-  return {sky,wood,woodN,joinery,tile,lawn,cloth,flax,flaxN,woodR,honedStone,stoneR};
+  siteSky.mapping=T.EquirectangularReflectionMapping;siteSky.colorSpace=T.SRGBColorSpace;
+  return {sky,wood,woodN,joinery,tile,lawn,cloth,flax,flaxN,woodR,honedStone,stoneR,sitePhotos,siteSky,rock,rockN,depth,cast,castN};
 }
 export type Assets=Awaited<ReturnType<typeof loadAssets>>;

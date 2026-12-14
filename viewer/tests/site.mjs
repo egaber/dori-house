@@ -1,0 +1,124 @@
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright-core';
+import { existsSync } from 'node:fs';
+import { copyFile,mkdtemp,mkdir,rm,rmdir } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const dir=await mkdtemp(join(tmpdir(),'dori-site-')),file=join(dir,'Tour.html');
+await copyFile(new URL('../../Dori House.html',import.meta.url),file);
+const exe=process.env.CHROME_PATH||chromium.executablePath(),output=process.env.DORI_SCREENSHOTS;
+if(output)await mkdir(output,{recursive:true});
+const browser=await chromium.launch({...(existsSync(exe)?{executablePath:exe}:{channel:'chrome'}),headless:true,args:['--enable-webgl','--enable-unsafe-swiftshader']});
+try{
+  const errors=[],external=[],context=await browser.newContext({offline:true,viewport:{width:1440,height:960}});
+  const page=await context.newPage();page.setDefaultTimeout(90000);
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+  page.on('request',r=>{if(/^(https?:|file:)/.test(r.url())&&r.url().split('?')[0]!==pathToFileURL(file).href)external.push(r.url());});
+  await page.goto(pathToFileURL(file).href);await page.locator('[data-ready="yes"]').waitFor();
+  assert.equal(await page.locator('main').getAttribute('data-site'),'real');
+  const street=page.getByRole('link',{name:'Google Maps · South'});
+  const maps=new URL(await street.getAttribute('href'));
+  assert.equal(maps.origin,'https://www.google.com');
+  assert.equal(maps.pathname,'/maps/search/');
+  assert.equal(maps.searchParams.get('api'),'1');
+  assert.equal(maps.searchParams.get('query'),'יעקב דורי 50, רעננה, ישראל');
+  assert.equal(await street.getAttribute('target'),'_blank');
+  assert.ok((await street.getAttribute('rel')).includes('noopener'));
+  await page.locator('#viewpoint').selectOption('South frontage · front house');
+  assert.equal(await page.locator('main').getAttribute('data-floor'),'G');
+  const pose=()=>page.getByTestId('pose').textContent();
+  const capture=async name=>{
+    await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+    const image=await page.locator('.scene').screenshot();
+    if(output)await page.screenshot({path:join(output,name+'.png')});
+    return image;
+  };
+  await page.locator('#viewpoint').selectOption('Real site · rear gate');
+  const before=await pose(),real=await capture('real-rear');
+  await page.getByRole('button',{name:'Study',exact:true}).click();
+  assert.equal(await pose(),before);assert.equal(new URL(page.url()).searchParams.get('site'),'study');
+  const study=await capture('study-rear');assert.ok(!real.equals(study));
+  const difference=await page.evaluate(async images=>{
+    const samples=[];
+    for(const image of images){
+      const bitmap=await createImageBitmap(new Blob([Uint8Array.from(atob(image),c=>c.charCodeAt(0))],{type:'image/png'}));
+      const canvas=document.createElement('canvas');canvas.width=96;canvas.height=64;
+      const g=canvas.getContext('2d');g.drawImage(bitmap,0,0,96,64);bitmap.close();
+      samples.push(g.getImageData(0,0,96,64).data);
+    }
+    let changed=0;
+    for(let i=0;i<samples[0].length;i+=4)if(Math.abs(samples[0][i]-samples[1][i])+Math.abs(samples[0][i+1]-samples[1][i+1])+Math.abs(samples[0][i+2]-samples[1][i+2])>45)changed++;
+    return changed/(96*64);
+  },[real.toString('base64'),study.toString('base64')]);
+  assert.ok(difference>.20,`Photographed surroundings must substantially change the view, not just controls: ${difference}`);
+  await page.getByRole('button',{name:'Real site',exact:true}).click();assert.equal(await pose(),before);
+  for(const [name,label] of [['Real site · timber neighbour','real-neighbour'],['Real site · garden panorama','real-house'],['Real site · street','real-street'],['Garden living','real-interior'],['Terrace','real-terrace']]){
+    await page.locator('#viewpoint').selectOption(name);await capture(label);
+  }
+  await page.getByRole('button',{name:'Site photos · 14'}).click();
+  const dialog=page.getByRole('dialog',{name:'Real plot photographs'});
+  await dialog.getByRole('complementary',{name:'Southern street frontage'}).waitFor();
+  assert.equal(await dialog.getByRole('link',{name:'Google Maps · South'}).getAttribute('href'),maps.href);
+  assert.equal(await dialog.locator('.siteThumbnails button').count(),14);
+  for(let i=0;i<14;i++){
+    await dialog.locator('.siteThumbnails button').nth(i).click();
+    const size=await dialog.locator('figure>img').evaluate(async im=>{await im.decode();return [im.naturalWidth,im.naturalHeight];});
+    assert.deepEqual(size,[1280,960]);
+  }
+  await dialog.getByRole('button',{name:'Next site photograph'}).click();
+  assert.equal(await dialog.locator('.siteThumbnails button').first().getAttribute('aria-pressed'),'true');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button',{name:'Go to Ground floor'}).click();
+  await page.locator('#viewpoint').selectOption('Real site · rear gate');
+  await page.getByRole('button',{name:'Take a photo'}).click();
+  await page.getByRole('link',{name:'Save PNG'}).waitFor();
+  const photo=await page.locator('.photoFrame img').evaluate(async im=>{await im.decode();return [im.naturalWidth,im.naturalHeight];});
+  assert.equal(Math.max(...photo),1920);
+  if(process.env.DORI_SITE_TRACE==='1'){
+    const snapshot=await page.locator('.photoFrame img').evaluate(im=>{
+      const c=document.createElement('canvas');c.width=im.naturalWidth;c.height=im.naturalHeight;
+      c.getContext('2d').drawImage(im,0,0);return c.toDataURL('image/png');
+    });
+    await page.getByLabel('Photo quality').selectOption('proof');
+    await page.getByRole('button',{name:'Refine lighting'}).click();
+    await page.waitForFunction(()=>document.querySelector('.photoCaption')?.textContent?.includes('16 ray-traced samples')||document.querySelector('.photoStatus')?.textContent?.includes('unchanged'),null,{timeout:300000});
+    assert.ok((await page.locator('.photoCaption').innerText()).includes('16 ray-traced samples'),await page.locator('.photoStatus').innerText());
+    const detail=await page.locator('.photoFrame img').evaluate(async(im,source)=>{
+      const urls=[source,im.src],values=[];
+      for(const src of urls){
+        const image=new Image();image.src=src;await image.decode();
+        const c=document.createElement('canvas');c.width=256;c.height=160;const g=c.getContext('2d');g.drawImage(image,0,0,256,160);
+        const p=g.getImageData(0,0,256,160).data;let variation=0;
+        for(let y=24;y<90;y++)for(let x=45;x<185;x++)variation+=Math.abs(p[(y*256+x)*4+1]-p[(y*256+x+1)*4+1]);
+        values.push(variation);
+      }
+      return values[1]/values[0];
+    },snapshot);
+    assert.ok(detail>.55,`Refinement must preserve photographic detail, not denoise the source photos: ${detail}`);
+    if(output)await page.screenshot({path:join(output,'real-site-refined.png')});
+  }
+  await page.keyboard.press('Escape');
+  await page.getByRole('button',{name:'Study',exact:true}).click();
+  await page.getByLabel('Plan option').selectOption('kitchen');
+  await page.locator('[data-ready="yes"]').waitFor();
+  assert.equal(await page.locator('main').getAttribute('data-site'),'study');
+  await page.getByRole('button',{name:'Real site',exact:true}).click();
+  await page.getByRole('button',{name:'Exterior',exact:true}).click();await capture('real-exterior');
+  await page.getByRole('button',{name:'Cutaway',exact:true}).click();await capture('real-cutaway');
+  await context.close();
+  const mobile=await browser.newContext({offline:true,viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  const phone=await mobile.newPage();await phone.goto(pathToFileURL(file).href);await phone.locator('[data-ready="yes"]').waitFor({timeout:90000});
+  await phone.getByRole('button',{name:'Study',exact:true}).tap();
+  assert.equal(await phone.locator('main').getAttribute('data-site'),'study');
+  await phone.getByRole('button',{name:'Site photos · 14'}).tap();await phone.getByRole('dialog',{name:'Real plot photographs'}).waitFor();
+  if(output)await phone.screenshot({path:join(output,'mobile-site-photos.png')});
+  await mobile.close();
+  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
+  console.log('Passed: offline independent file, 4 real boundaries, 14 photos, same-pose switch, viewpoints, upper floor, 1920px photo, plan persistence, exterior/cutaway and mobile controls.');
+}finally{
+  await browser.close();
+  await rm(file);await rmdir(dir);
+}
