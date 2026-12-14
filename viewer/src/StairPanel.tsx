@@ -1,0 +1,53 @@
+import { ArrowUpRight,X } from 'lucide-react';
+import type { Finishes } from './engine';
+import { FinishSwitch } from './KitchenPanel';
+import { belowBridge,bridgeView,officeView } from './levels';
+import { railColor } from './materials';
+import { readRailFinish } from './options';
+
+type StairChoices={design:Finishes;select:(choice:Partial<Finishes>)=>void};
+const finishLabels={mesh:'Stair mesh',bars:'Stair bars',glass:'Fittings',iron:'Iron railing'};
+
+export function MetalFinish({design,select,view}:StairChoices&{view?:()=>void}){
+  const color=railColor(design.rail),custom=design.rail.startsWith('#');
+  return <FinishSwitch label={view?'Metal finish':finishLabels[design.railing]} view={view} value={design.rail}
+    select={rail=>select({rail})} options={[['black','Black'],['white','White']]}>
+    <label className="railColor" data-custom={custom} title={`Custom railing color · ${color}`}>
+      <input type="color" aria-label="Custom railing color" value={color} onChange={e=>select({rail:readRailFinish(e.currentTarget.value)})}/>
+      {view&&<span>{custom?color.toUpperCase():'Custom'}</span>}
+    </label>
+  </FinishSwitch>;
+}
+
+export function OfficeSwitch({design,select,visit}:StairChoices&{visit:(name:string)=>void}){
+  return <FinishSwitch label="Bedroom floor" view={()=>visit(design.office==='bridge'?bridgeView.name:officeView.name)}
+    value={design.office} select={office=>select({office})} options={[['office','Office'],['bridge','Bridge']]}/>;
+}
+
+export function StairPanel({design,select,visit,close}:StairChoices&{visit:(name:string)=>void;close:()=>void}){
+  return <aside className="kitchenPanel stairPanel" aria-label="Stair options" id="stair-options">
+    <div className="kitchenTitle">
+      <div><h2>Stairs &amp; railings</h2><span>Indoor flights and landings</span></div>
+      <button aria-label="Close stair options" className="iconButton" onClick={close}><X/></button>
+    </div>
+    <div className="kitchenFinishes">
+      <FinishSwitch label="Stair type" view={()=>visit('Oak staircase')} value={design.stairs} select={stairs=>select({stairs})}
+        options={[['original','Original'],['steel','Steel & oak']]}/>
+      <FinishSwitch label="Railing" view={()=>visit('Stair profile')} value={design.railing} select={railing=>select({railing})}
+        options={[['mesh','Mesh'],['bars','Vertical bars','Bars'],['glass','Glass'],['iron','Iron']]}/>
+      <MetalFinish design={design} select={select} view={()=>visit('Upper staircase')}/>
+      <OfficeSwitch design={design} select={select} visit={visit}/>
+    </div>
+    <div className="stairViews">
+      <button onClick={()=>visit('Oak staircase')}>Front<ArrowUpRight/></button>
+      <button onClick={()=>visit('Stair profile')}>Side<ArrowUpRight/></button>
+      <button onClick={()=>visit('Upper staircase')}>Landing<ArrowUpRight/></button>
+    </div>
+    {design.office==='bridge'&&<div className="stairViews bridgeViews">
+      <button onClick={()=>visit('Bridge overlook')}>Look down<ArrowUpRight/></button>
+      <button onClick={()=>visit(belowBridge.name)}>From below<ArrowUpRight/></button>
+    </div>}
+    <p className="stairNote">On 01, <b>Bridge</b> opens the office floor to the room below. Its guard uses the selected railing.</p>
+    <p className="stairNote">{design.stairs==='steel'?'Solid oak treads on open black steel supports.':'Oak treads and risers with a stepped plaster underside.'} {design.railing==='glass'?'Clear panels with an oak handrail. The finish changes the fittings.':design.railing==='iron'?'Slim iron bars alternate with tall, rounded loops. The color applies to the entire railing.':'The finish changes the railing, not the stairs.'}</p>
+  </aside>;
+}

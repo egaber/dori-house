@@ -11,6 +11,8 @@ import { primaryBed,oakNightstand } from './bedroom';
 import { kitchen } from './kitchen';
 import { mediaFixtures,wallScreen } from './media';
 import { opalFloorLamp } from './fixtures';
+import { diningChairs,diningLocations,tableDiameter } from './south';
+import type { SouthDining } from './south';
 
 function legs(b:Batch,w:number,d:number,h:number,m:M,r=.028){
   for(const x of [-1,1])for(const y of [-1,1])b.rod(x*w*.49,y*d*.49,.025,x*w*.43,y*d*.43,h,r*.70,m,r);
@@ -85,6 +87,44 @@ function teaTable(b:Batch,w:number,p:Palette){
 }
 function chair(b:Batch,p:Palette){
   caneChair(b,.46,.45,p,false,false);
+}
+export function buildSouthDining(p:Palette,ceil:number){
+  const b=new Batch(),tau=2*Math.PI,r=tableDiameter/2;
+  b.disc(0,0,.018,1.46,1.46,p.shadow);
+  b.cyl(0,0,.004,.208,.212,.022,p.bronze,64);
+  b.surface(240,8,(u,v)=>{
+    const a=u*tau,radius=.186-.049*Math.sin(v*Math.PI)+.006*Math.cos(48*a);
+    return [radius*Math.cos(a),radius*Math.sin(a),.026+.68*v];
+  },p.brushedOak,1.10,.68);
+  b.cyl(0,0,.706,r-.04,.20,.012,p.bronze,64);
+  b.turned(0,0,.718,[[0,0],[r-.021,0],[r,.016],[r,.035],[r-.006,.042],[0,.042]],p.travertine,80);
+  vase(b,0,0,.76,.58,p,true);
+  for(const seat of diningChairs)b.at(seat.x,seat.y,0,seat.a,()=>{
+    b.disc(0,0,.012,.52,.54,p.shadow);
+    for(const side of [-1,1])for(const end of [-1,1]){
+      b.rod(side*.169,end*.17,0,side*.147,end*.132,.415,.012,p.brushedOak,.019,12);
+      if(end>0)b.rod(side*.147,.132,.412,side*.161,.123,.654,.015,p.brushedOak,.012,12);
+    }
+    b.box(0,0,.392,.378,.371,.045,p.brushedOak,.022);
+    cushion(b,0,0,.423,.398,.392,.058,p.sand);
+    // One rolled upholstered back, wrapping around the oak uprights.
+    b.surface(28,16,(u,v)=>{
+      const a=(u-.5)*2.62,t=v*tau,rad=.197+.016*Math.cos(t);
+      return [rad*Math.sin(a),rad*Math.cos(a),.677+.09*Math.sin(t)+.035*Math.cos(a)];
+    },p.sand,.54,.45,true);
+  });
+  b.cyl(0,0,ceil-.026,.204,.204,.026,p.black,48);
+  for(const [x,y,z,d] of [[-.12,.04,1.86,.16],[.07,.10,2.03,.14],[.063,-.115,1.77,.18]]){
+    b.rod(x,y,ceil-.026,x,y,z+d,.003,p.coal);
+    b.cyl(x,y,z+d-.008,.013,.022,.046,p.brass,24);
+    b.ball(x,y,z,d,d,d,p.opal,32);
+  }
+  const group=b.finish('South dining · round travertine and oak');
+  function select(choice:SouthDining){
+    const [x,y]=diningLocations[choice];group.position.set(x,0,-y);
+  }
+  select('west');
+  return {group,select};
 }
 function faucet(b:Batch,x:number,y:number,z:number,p:Palette){
   b.cyl(x,y,z,.021,.027,.265,p.bronze,12);
@@ -189,7 +229,7 @@ export function furnish(b:Batch,i:Item,p:Palette,ceil:number){
       }
       case 'closet':if(style===1)paneledCloset(b,w,d,ceil,p);else closedCloset(b,w,d,ceil,p);break;
       case 'entryCloset':welcomeBench(b,w,d,ceil,p,style===1);break;
-      case 'kitchen':case 'island':case 'fridge':kitchen(b,i,ceil,p);break;
+      case 'kitchen':case 'fridge':kitchen(b,i,ceil,p);break;
       case 'dining':{
         if(style)b.cyl(0,0,.03,.13,.26,.70,p.walnut,24);
         else for(const s of [-1,1])b.box(s*w*.29,0,.02,.17,d*.67,.70,p.walnut,.045);

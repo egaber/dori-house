@@ -1,6 +1,7 @@
 import { entrance, fitted, H, item, stop, V, win } from './plan';
 import type { Level } from './plan';
 import { readDesign } from './gardenDesign';
+import type { RailFinish } from './materials';
 
 export const options = [
   {id:'placement', sheet:2, label:'Alternate placement', date:'13 Dec'},
@@ -16,19 +17,33 @@ const light=selection.get('light');
 export const initialLight:Light=light==='late'||light==='night'?light:'day';
 export const initialDesign=readDesign(selection);
 export const activePlan=options.find(o=>o.id===selection.get('plan'))??options[0];
-export const initialRail=selection.get('mesh')==='white'?'white':'black';
+export const startSouth=selection.get('wing')==='south';
+export type OfficeLayout='office'|'bridge';
+export const initialOffice:OfficeLayout=selection.get('office')==='bridge'?'bridge':'office';
+export function readRailFinish(value:string|null):RailFinish{
+  const rgb=value?.match(/^#?([0-9a-f]{6})$/i);
+  return rgb?`#${rgb[1].toLowerCase()}`:value==='white'?'white':'black';
+}
+export const initialRail=readRailFinish(selection.get('railColor')??selection.get('mesh'));
+export type StairStyle='original'|'steel';
+export type Railing='mesh'|'bars'|'glass'|'iron';
+export const initialStairs:StairStyle=selection.get('stairs')==='steel'?'steel':'original';
+const railing=selection.get('railing');
+export const initialRailing:Railing=railing==='glass'||railing==='bars'||railing==='iron'?railing:'mesh';
 export const initialChairs=selection.get('chairs')==='sling'?'sling':'upholstered';
 export type TvWall='original'|'stone'|'concrete';
 export type StairWall='plaster'|'concrete';
 const tvWall=selection.get('tvWall');
 export const initialTvWall:TvWall=tvWall==='stone'||tvWall==='concrete'?tvWall:'original';
+const southTv=selection.get('southTv');
+export const initialSouthTv:TvWall=southTv==='stone'||southTv==='original'?southTv:'concrete';
 export const initialStairWall:StairWall=selection.get('stairWall')==='concrete'?'concrete':'plaster';
 
 // Ground-floor fit-outs in the common placement model's coordinate system.
 export function arrange(g:Level,id:typeof options[number]['id']){
   if(id==='placement')return;
   const east=id==='east',north=id==='north',living=id==='living';
-  g.items=g.items.filter(i=>i.y<11.2 && !(i.k==='fridge'&&i.x<1) && !(east&&i.k==='dining'));
+  g.items=g.items.filter(i=>i.y<11.2 && i.k!=='fridge');
   const facade=g.walls.find(w=>w.line===16.05)!;
   const side=g.walls.find(w=>w.line===11.86)!;
   const garden=win('G01',.94,3,2.8,undefined,true);
@@ -58,7 +73,7 @@ export function arrange(g:Level,id:typeof options[number]['id']){
     if(east){
       facade.gaps.push(win('G03',7.98,2.44,1.46,1.04));
       g.items.push(fitted({k:'kitchen',fit:'window-run'},9.15,15.63,4.98,.60,0),
-        fitted({k:'island',fit:'oak'},9.35,13.62,2.91,1,0),item('dining',7.72,4.25,1.32,.82,0,1));
+        fitted({k:'island',fit:'oak'},9.35,13.62,2.91,1,0));
     }else{
       side.gaps.push(win('G12',12.49,1.45,1.38,1.04));
       side.gaps.sort((a,b)=>a.at-b.at);

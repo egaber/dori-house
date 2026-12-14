@@ -36,9 +36,9 @@ void main(){
 }`;
 // readPixels returns the bottom row first; write that row at the top of the PNG.
 const finish=`
-varying vec2 v;uniform sampler2D image,albedo;uniform vec3 balance;
+varying vec2 v;uniform sampler2D image,albedo;uniform vec3 balance,siteLight;
 void main(){vec2 uv=vec2(v.x,1.-v.y);vec4 base=texture2D(albedo,uv);
- gl_FragColor=vec4(base.a<.5?base.rgb:texture2D(image,uv).rgb*max(vec3(.12),base.rgb*.84+.08)*balance,1.);
+ gl_FragColor=vec4(base.a<.5?base.rgb*siteLight:texture2D(image,uv).rgb*max(vec3(.12),base.rgb*.84+.08)*balance,1.);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
 }`;
@@ -50,12 +50,12 @@ export class PhotoFilm{
   private quad=new FullScreenQuad();
   private pass:T.ShaderMaterial;
   private output:T.ShaderMaterial;
-  constructor(private r:T.WebGLRenderer,scene:T.Scene,camera:T.PerspectiveCamera,w:number,h:number){
+  constructor(private r:T.WebGLRenderer,scene:T.Scene,camera:T.PerspectiveCamera,w:number,h:number,night:boolean){
     const make=()=>new T.WebGLRenderTarget(w,h,{type:T.HalfFloatType,depthBuffer:false});
     this.a=make();this.b=make();this.colors=new T.WebGLRenderTarget(w,h);
     this.normal=new T.WebGLRenderTarget(w,h,{depthTexture:new T.DepthTexture(w,h,T.UnsignedIntType)});
     const materials=new Map<T.Material,T.MeshBasicMaterial>(),restore:{o:T.Mesh;m:T.Material;visible:boolean}[]=[];
-    const nmat=new T.MeshNormalMaterial({side:T.DoubleSide}),bg=scene.background;
+    const nmat=new T.MeshNormalMaterial({side:T.DoubleSide}),bg=scene.background,siteLight=new T.Color(0xffffff);
     try{
       scene.traverse(o=>{if(o instanceof T.Mesh&&!Array.isArray(o.material)){
         const m=o.material;restore.push({o,m,visible:o.visible});
@@ -66,6 +66,8 @@ export class PhotoFilm{
           if(m.name==='Site photograph'){
             // Photographs contain resolved lighting; do not denoise their painted detail.
             flat.color.set(0xffffff);
+            // Apply the night tint after the 8-bit albedo pass to preserve shadow detail.
+            if(night)siteLight.copy(m.emissive).multiplyScalar(m.emissiveIntensity);
             flat.onBeforeCompile=shader=>{
               shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>','#include <opaque_fragment>\ngl_FragColor.a=0.;');
             };
@@ -80,7 +82,7 @@ export class PhotoFilm{
     }finally{scene.overrideMaterial=null;scene.background=bg;for(const {o,m,visible} of restore){o.material=m;o.visible=visible;}
       for(const m of materials.values())m.dispose();nmat.dispose();r.setRenderTarget(null);}
     this.pass=new T.ShaderMaterial({depthTest:false,depthWrite:false,vertexShader:vertex,fragmentShader:filter,uniforms:{image:{value:null},albedo:{value:this.colors.texture},normals:{value:this.normal.texture},depth:{value:this.normal.depthTexture},pixel:{value:new T.Vector2(1/w,1/h)},nearZ:{value:camera.near},farZ:{value:camera.far},stride:{value:1},first:{value:1},noise:{value:1}}});
-    this.output=new T.ShaderMaterial({depthTest:false,depthWrite:false,vertexShader:vertex,fragmentShader:finish,uniforms:{image:{value:null},albedo:{value:this.colors.texture},balance:{value:new T.Vector3(.97,1.005,1.065)}}});
+    this.output=new T.ShaderMaterial({depthTest:false,depthWrite:false,vertexShader:vertex,fragmentShader:finish,uniforms:{image:{value:null},albedo:{value:this.colors.texture},siteLight:{value:siteLight},balance:{value:new T.Vector3(.97,1.005,1.065)}}});
   }
   draw(texture:T.Texture,samples:number){
     this.quad.material=this.pass;const u=this.pass.uniforms;let src=texture;

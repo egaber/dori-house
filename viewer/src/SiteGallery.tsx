@@ -31,12 +31,12 @@ export function SiteGallery(){
   return <section className="siteGallery" aria-label="Real plot photographs">
     <aside className="streetAccess" dir="rtl" aria-label="Southern street frontage">
       <h3>החזית הדרומית · הבית הקדמי</h3>
-      <p>לפי הבהרתך, צילומי הרחוב מציגים את הצד הדרומי של הבית הקדמי. הכתובת זוהתה כיעקב דורי 50, רעננה; המיקום המדויק של הפנורמה טרם כויל.</p>
+      <p>כדי לראות את רחוב יעקב דורי ואת הבניין ממול מתוך הסלון, בחרו <b dir="ltr">Real site</b> ובתפריט נקודות המבט <b dir="ltr">Yaakov Dori · south view</b>. למבט מלמעלה בחרו <b dir="ltr">Yaakov Dori · terrace</b>.</p>
+      <p>המדרכות, הכביש, העצים והבניין ממול נבנו בתלת־ממד לפי התמונות. המרחקים והגבהים משוערים. למבט מהחצר חזרה אל הבית בחרו <b dir="ltr">South frontage · front house</b>.</p>
       <StreetLink/>
-      <p>הקישור פותח את הכתובת ב־Google Maps בלשונית נפרדת. בחר שם Street View כדי לסייר ברחוב. במודל בחר <b>South frontage · front house</b> למבט מדרום או <b>Entrance door</b> כדי להתקרב לכניסה.</p>
-      <p>אלה שני סיורים נפרדים, לא שכבת בית מיושרת על Google. שילוב כזה דורש קישור לפנורמה, הגדרת Maps JavaScript API וכיול המצלמות. צילומי Google אינם מוטמעים בקובץ ואינם משמשים כטקסטורות.</p>
+      <p>הקישור פותח את יעקב דורי 50, רעננה בלשונית נפרדת. אפשר לבחור שם Street View להשוואה. הסיור המקומי אינו מסונכרן עם Google Maps ולא מוטמעים בו צילומי Google.</p>
     </aside>
-    <p dir="rtl">תמונות המגרש האמיתי · 7 בדצמבר 2026. המודל משולב בשכבות צילום סביב גבולות המגרש; ההתאמה משוערת ואינה מדידה או סריקת תלת־ממד.</p>
+    <p dir="rtl">תמונות המגרש · 7 בדצמבר 2026. הצילומים משולבים בצדי המגרש ומאחור. ההתאמה משוערת ואינה מדידה או סריקת תלת־ממד.</p>
     <figure>
       <img src={photos[`./assets/site/reference-${String(index).padStart(2,'0')}.webp`]} alt={captions[index]}/>
       <figcaption><button className="iconButton" aria-label="Previous site photograph" onClick={()=>step(-1)}><ArrowLeft/></button>

@@ -49,7 +49,7 @@ export function wallParts(w: Wall, clear: number): Part[] {
   return p;
 }
 type LooseKind = 'sofa'|'lounge'|'entryArmchair'|'armchair'|'coffee'|'hamper'|'bed'|'nightstand'|'desk'|'closet'|'entryCloset'|'dining'|'rug'|'media'|'wallTv'|'vanity'|'shower'|'toilet'|'plant'|'art'|'shelf'|'lamp';
-export type KitchenSpec = {k:'kitchen';fit:'appliance-wall'|'low-galley'|'window-run'} | {k:'island';fit:'oak'|'pine'} | {k:'fridge';fit:'tower'};
+export type KitchenSpec = {k:'kitchen';fit:'appliance-wall'|'sink-niche'|'window-run'} | {k:'island';fit:'oak'|'pine'} | {k:'fridge';fit:'tower'|'recess'};
 export type Kind = LooseKind | KitchenSpec['k'];
 export const wardrobeHeight=(ceiling:number)=>ceiling-.015;
 export const wardrobeDepth=.60;
@@ -80,9 +80,16 @@ export const dim = (text: string, from: Pt, to: Pt): Control => ({text,from,to})
 export interface Level {
   id: Id; name: string; subtitle: string; ffl: number; clear: number; offset: Pt;
   floor: Rect[]; deck: Rect[]; wet: Rect[]; raw: Rect[]; walls: Wall[]; items: Item[];
+  openAbove?: Rect; openBelow?: Rect;
   stops: Stop[]; dims: Control[]; notes: string;
 }
-export const site = { plotWidth: 15, yardFeature: rect(1.0,23.65,8.0,27.15), yardEnd: 28.1, front: -5.8 };
+export const site = {
+  plotWidth:15, yardEnd:28.1, front:-5.8, yardFeature:rect(1.0,23.65,8.0,27.15),
+  // The narrow street-side basin is illustrative, not the dimensioned rear pool.
+  southPool:rect(.45,-5.08,6.95,-3.28),
+};
+export const pools=[site.yardFeature,site.southPool];
+export const southLawns=[rect(0,-2.95,7.48,-.72),rect(9.55,site.front,site.plotWidth,3.05),rect(12,3.05,site.plotWidth,6.92)];
 export const externalWell = rect(11.9,7.15,13.21,17.62);
 export const rearWell = rect(.2,16.16,11.70,17.42);
-export const trees = [[2.08,21.05,3.68,42],[12.35,24.88,4.3,353],[13.88,19.73,2.92,79],[13.63,2.08,3.49,47],[2.31,-4.24,2.85,92]] as const;
+export const trees = [[2.08,21.05,3.68,42],[12.35,24.88,4.3,353],[13.88,19.73,2.92,79],[13.63,2.08,3.49,47],[.95,-1.85,2.85,92]] as const;

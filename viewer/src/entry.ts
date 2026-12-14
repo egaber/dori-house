@@ -4,13 +4,17 @@ import { cushion } from './atelier';
 import type { Palette } from './materials';
 import { rect,wardrobeHeight,interiorHeight } from './plan';
 import type { Rect } from './plan';
+import type { HomeDesign } from './homeDesign';
 
 type BenchPalette=Pick<Palette,'lacquer'|'inset'|'brushedOak'|'black'|'whiteLinen'|'throwFlax'|'glow'|'leaf'|'leafLight'|'chalk'|'bark'>;
 type FrontPalette=Pick<BenchPalette,'lacquer'|'inset'|'black'>;
 interface Part {r:Rect;low:number;high:number;finish:'lacquer'|'brushedOak'|'inset'}
-export function benchLayout(w:number,d:number,ceil:number,reverse=false){
+export function benchLayout(w:number,d:number,ceil:number,reverse=false,storage:HomeDesign['entryStorage']='all'){
   const h=wardrobeHeight(ceil),side=.022,seatTop=.45,soffit=Math.min(2.16,h-.47);
-  const opening=Math.min(1.24,Math.max(.63,w*.445)),left=-w/2,right=w/2;
+  const opening=Math.min(1.24,Math.max(.63,w*.445));
+  const keep=storage==='bench'?0:.60;
+  const left=storage==='all'||!reverse?-w/2:w/2-opening-2*side-keep;
+  const right=storage==='all'||reverse?w/2:-w/2+opening+2*side+keep;
   const a=reverse?right-opening-side:left+side,z=a+opening,end=reverse?z:a,split=reverse?a-side:z+side;
   const tower=reverse?rect(left,-d/2,split,d/2):rect(split,-d/2,right,d/2);
   const seat=rect(a,-d/2+.002,z,d/2-.022);
@@ -63,10 +67,10 @@ export function paneledCloset(b:Batch,w:number,d:number,ceil:number,p:FrontPalet
   b.box(0,.024,0,w-.016,d-.048,.066,p.inset);
   for(const {center,span,hand} of wardrobePanels(w))wardrobeFace(b,center,-d/2,span,h,hand,p);
 }
-export function welcomeBench(b:Batch,w:number,d:number,ceil:number,p:BenchPalette,reverse=false){
-  const v=benchLayout(w,d,ceil,reverse),front=-d/2+.013;
+export function welcomeBench(b:Batch,w:number,d:number,ceil:number,p:BenchPalette,reverse=false,storage:HomeDesign['entryStorage']='all'){
+  const v=benchLayout(w,d,ceil,reverse,storage),front=-d/2+.013;
   for(const s of v.parts)b.block(s.r,s.low,s.high-s.low,p[s.finish]);
-  const doors=w>2?4:2,dw=(v.tower.X-v.tower.x-.018)/doors;
+  const doors=storage==='bench'?0:storage==='bench-plus'?1:w>2?4:2,dw=doors?(v.tower.X-v.tower.x-.018)/doors:0;
   for(let j=0;j<doors;j++){
     const x=v.tower.x+.009+(j+.5)*dw;
     wardrobeFace(b,x,-d/2,dw,v.h,j%2?-1:1,p);

@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { ArrowUpRight,RotateCcw,X } from 'lucide-react';
 import { byId } from './levels';
-import { islandSeats,isGardenIsland,islandLayout,maxPull,tucked } from './gardenDesign';
-import type { GardenDesign } from './gardenDesign';
+import { gardenGapCm,islandSeats,isGardenIsland,islandLayout,maxPull,pierWidths,tucked } from './gardenDesign';
+import type { GardenDesign,Glazing } from './gardenDesign';
 
-export function FinishSwitch<T extends string>({label,options,value,select,view}:{
-  label:string; options:[T,string,string?][]; value:T; select:(choice:T)=>void; view?:()=>void;
+export function FinishSwitch<T extends string>({label,options,value,select,view,children}:{
+  label:string; options:[T,string,string?][]; value:T; select:(choice:T)=>void; view?:()=>void; children?:React.ReactNode;
 }){
   const choices=<div className="seg" role="group" aria-label={label}>
     {!view&&<span className="eyebrow">{label}</span>}
@@ -14,6 +14,7 @@ export function FinishSwitch<T extends string>({label,options,value,select,view}
         // Chromium can suppress the first click after a two-finger walk.
         if(e.pointerType==='touch'&&e.isPrimary&&document.elementFromPoint(e.clientX,e.clientY)===e.currentTarget)select(key);
       }}>{short?<><span className="longName">{text}</span><span className="shortName">{short}</span></>:text}</button>)}
+    {children}
   </div>;
   return view?<div className="wallChoice">
     <button className="wallJump eyebrow" aria-label={`View ${label}`} title={`View ${label}`} onClick={view}>{label}<ArrowUpRight/></button>
@@ -21,14 +22,26 @@ export function FinishSwitch<T extends string>({label,options,value,select,view}
   </div>:choices;
 }
 
+export function SouthDiningSwitch({design,select,visit}:{
+  design:GardenDesign;select:(d:Partial<GardenDesign>)=>void;visit:(name:string)=>void;
+}){
+  return <FinishSwitch label="South dining" view={()=>visit('South dining')} value={design.southDining}
+    select={southDining=>select({southDining})} options={[['west','West window','West'],['island','By island']]}/>;
+}
+
 const island=byId.G.items.find(isGardenIsland)!;
+const front=byId.G.items.find(i=>i.k==='island'&&i.fit==='pine')!;
+const planGap=gardenGapCm(byId.G);
+const facadeChoices:[Glazing,string,string?][]=[['plan','Plan openings','Plan']];
+if(planGap!==undefined)facadeChoices.push(['gap30','30 cm'],['gap10','10 cm']);
+facadeChoices.push(['panorama','Panorama']);
 const {hob}=islandLayout(island);
 const scale=62;
 const sx=(x:number)=>136+x*scale;
 const sy=(y:number)=>70-y*scale;
 
-export function KitchenPanel({design,select,visit,close}:{
-  design:GardenDesign;select:(d:Partial<GardenDesign>)=>void;visit:(name:string)=>void;close:()=>void;
+export function KitchenPanel({design,select,visit,close,south=false}:{
+  design:GardenDesign;select:(d:Partial<GardenDesign>)=>void;visit:(name:string)=>void;close:()=>void;south?:boolean;
 }){
   const [one,setOne]=useState<number|null>(null),[moving,setMoving]=useState(false);
   const {stools}=design,positions=islandSeats(island,stools);
@@ -36,25 +49,33 @@ export function KitchenPanel({design,select,visit,close}:{
   const pull=one===null?Math.round(stools.reduce((a,b)=>a+b,0)/stools.length):stools[one];
   const move=(cm:number)=>select({stools:stools.map((n,j)=>one===null||one===j?cm:n)});
   const go=(name:string)=>()=>visit(name);
-  return <aside className="kitchenPanel" aria-label="Garden kitchen options" id="kitchen-panel" data-moving={moving}>
+  const glazing=design.glazing==='panorama'||planGap!==undefined?design.glazing:'plan';
+  const gap=glazing==='panorama'?0:glazing==='plan'?planGap:pierWidths[glazing];
+  const title=south?'South kitchen':'Garden kitchen',shown=south?front:island;
+  const islandView=go(south?'Front kitchen':'Island & wine');
+  return <aside className="kitchenPanel" aria-label={`${title} options`} id="kitchen-panel" data-moving={moving&&!south} data-south={south}>
     <div className="kitchenTitle">
-      <div><h2>Garden kitchen</h2><span>{island.w.toFixed(2)} × {island.d.toFixed(2)} m · 6 seats</span></div>
-      <div className="seg compactTabs">
+      <div><h2>{title}</h2><span>{shown.w.toFixed(2)} × {shown.d.toFixed(2)} m · 6 seats</span></div>
+      {!south&&<div className="seg compactTabs">
         <button aria-pressed={!moving} onClick={()=>setMoving(false)}>Finishes</button>
         <button aria-pressed={moving} onClick={()=>setMoving(true)}>Move stools</button>
-      </div>
+      </div>}
       <button aria-label="Close kitchen options" className="iconButton" onClick={close}><X/></button>
     </div>
     <div className="kitchenFinishes">
-      <FinishSwitch label="Island end" view={go('Island & wine')} value={design.islandEnd} select={islandEnd=>select({islandEnd})}
+      <FinishSwitch label="Island end" view={islandView} value={design.islandEnd} select={islandEnd=>select({islandEnd})}
         options={[['waterfall','Waterfall'],['oak','Plain oak'],['fluted','Fluted oak']]}/>
-      <FinishSwitch label="Worktop" view={go('Garden kitchen')} value={design.worktop} select={worktop=>select({worktop})}
+      <FinishSwitch label="Worktop" view={go(south?'South sink & fridge':'Garden kitchen')} value={design.worktop} select={worktop=>select({worktop})}
         options={[['quartz','Milk quartz'],['marble','Veined marble']]}/>
-      <FinishSwitch label="Island front" view={go('Island & wine')} value={design.islandFront} select={islandFront=>select({islandFront})}
+      <FinishSwitch label="Island front" view={islandView} value={design.islandFront} select={islandFront=>select({islandFront})}
         options={[['oak','Oak'],['glass','Glass display']]}/>
-      <FinishSwitch label="Garden facade" view={go('Facing the garden')} value={design.glazing} select={glazing=>select({glazing})}
-        options={[['plan','Plan openings'],['panorama','Panorama']]}/>
+      {south?<SouthDiningSwitch design={design} select={select} visit={visit}/>:<div className="facadeChoice">
+        <FinishSwitch label="Garden facade" view={go('Facing the garden')} value={glazing} select={glazing=>select({glazing})}
+          options={facadeChoices}/>
+        <span aria-live="polite">{gap===undefined?'Recessed entry':gap===0?'Continuous glass':`Gap: ${gap} cm`} · {byId.G.clear.toFixed(2)} m high</span>
+      </div>}
     </div>
+    {south?<p className="kitchenTip">Both kitchens share the island finishes. Choose South dining to compare the two table positions from the same spot.</p>:<>
     <div className="stoolControls">
       <div className="stoolTitle">
         <button className="wallJump eyebrow" title="View bar stools" onClick={go('Oak bar stools')}>Bar stools<ArrowUpRight/></button>
@@ -79,5 +100,6 @@ export function KitchenPanel({design,select,visit,close}:{
       <div className="pullActions"><button onClick={()=>move(0)}>Tuck in</button><button onClick={()=>move(maxPull)}>Pull out</button></div>
     </div>
     <p className="kitchenTip">Select a number to move one stool. Use the arrow beside a finish to face it.</p>
+    </>}
   </aside>;
 }

@@ -5,10 +5,9 @@ import type { Pt } from './plan';
 export type SiteMode='real'|'study';
 export const initialSite:SiteMode=new URLSearchParams(typeof location==='undefined'?'':location.search).get('site')==='study'?'study':'real';
 export const siteBoundaries=[
-  {key:1,name:'Hedged neighbour',from:[-.24,-8.6],to:[-.24,28.34],height:6.0},
-  {key:8,name:'Timber-gabled neighbour and palms',from:[15.24,28.34],to:[15.24,-8.6],height:7.0},
+  {key:1,name:'Hedged neighbour',from:[-.24,site.front+2.72],to:[-.24,28.34],height:6.0},
+  {key:8,name:'Timber-gabled neighbour and palms',from:[15.24,28.34],to:[15.24,site.front+1.84],height:7.0},
   {key:5,name:'Rear green gate and planting',from:[-.26,28.34],to:[15.26,28.34],height:6.25},
-  {key:10,name:'Street frontage',from:[15.26,-8.6],to:[-.26,-8.6],height:7.8},
 ] satisfies {key:number;name:string;from:Pt;to:Pt;height:number}[];
 
 export function setSiteNight(group:T.Group,night:boolean){

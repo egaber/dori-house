@@ -16,7 +16,9 @@ export class ArchitecturalLight {
   private ao:SolidAO;
   private out=new OutputPass();
   constructor(renderer:T.WebGLRenderer,scene:T.Scene,camera:T.PerspectiveCamera){
-    scene.traverse(o=>{if(o instanceof T.Mesh&&!Array.isArray(o.material)&&o.material.transparent)o.layers.set(1);});
+    // The normal override ignores alpha maps. Don't turn the gaps between
+    // branches and rooftops into solid rectangles in the occlusion pass.
+    scene.traverse(o=>{if(o instanceof T.Mesh&&!Array.isArray(o.material)&&(o.material.transparent||o.material.alphaTest>0))o.layers.set(1);});
     camera.layers.enable(1);
     const rt=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,samples:Math.min(2,renderer.capabilities.maxSamples)});
     this.composer=new EffectComposer(renderer,rt);

@@ -1,21 +1,23 @@
 import { Group,Mesh,MathUtils } from 'three';
 import { Batch } from './batch';
-import { furnish } from './interiors';
+import { furnish,buildSouthDining } from './interiors';
+import { southHearth } from './south';
 import { buildArmchairs } from './seating';
 import { buildGardenKitchen } from './gardenIsland';
-import { gardenFront,isGardenWall,isGardenIsland,isGardenRun } from './gardenDesign';
-import type { GardenDesign } from './gardenDesign';
+import { gardenFront,permanentWalls } from './gardenDesign';
+import type { Glazing } from './gardenDesign';
 import { buildTvWall } from './media';
-import type { TvWall,StairWall } from './options';
+import type { TvWall,StairWall,StairStyle,Railing,OfficeLayout } from './options';
 import type { ArmchairStyle } from './seating';
 import { floors, floorTiles, stairs,enclosureParts,basementFlight,landingGuards,soffit } from './navigation';
 import { buildDoors,interiorFrame } from './doors';
 import { downlights } from './fixtures';
 import type { Stair,Step } from './navigation';
-import { flightLine,landingLine,meshGuard } from './stairRails';
-import { byId } from './levels';
+import { flightLine,landingLine,flightGuard,metalGuard,buildGuards } from './stairRails';
+import { steelStairs } from './steelStairs';
+import { byId,layouts,bridgeDeck,bridgeGuard,officeFront,officeDesks } from './levels';
 import type { Level, Wall, Gap, Pt, Rect } from './plan';
-import { wallRect,sillOf } from './plan';
+import { inside,wallRect,sillOf } from './plan';
 import type { Palette } from './materials';
 
 function porch(b:Batch,w:Wall,g:Gap,p:Palette){
@@ -51,7 +53,7 @@ function walls(l:Level,b:Batch,p:Palette,cap:number,sections:Wall[]){
     for(const s of enclosureParts(l,w)){
       const top=Math.min(cap,s.top);if(top<=s.bottom)continue;
       if(s.type==='wall')stairPartition(b,w,s.bounds,s.bottom,top,p);
-      else b.block(s.bounds,s.bottom,top-s.bottom,p.glass);
+      else b.block(s.bounds,s.bottom,top-s.bottom,p.windowGlass);
       if(s.type==='wall' && s.bottom===0){
         const r=s.bounds,edge=.011;
         b.block({x:r.x-edge,y:r.y-edge,X:r.X+edge,Y:r.Y+edge},0,Math.min(top,.077),p.trim);
@@ -74,6 +76,13 @@ function walls(l:Level,b:Batch,p:Palette,cap:number,sections:Wall[]){
       }else if(g.slider){
         bar(lo,hi,.102,s,.012,mat);
         bar(lo,hi,.102,top-.040,.040,mat);
+        if(g.id!=='Panorama'){
+          const fixed=g.slider.lo-lo,panes=Math.ceil(fixed/1.6);
+          for(let j=1;j<=panes;j++){
+            const x=lo+j*fixed/panes;
+            bar(x-.011,x+.011,.046,s+.012,g.h-.052,mat);
+          }
+        }
       }else if(g.id){
         bar(lo,hi,.083,s,g.pass?.012:.032,mat);
         if(g.w>=1.40){
@@ -84,37 +93,45 @@ function walls(l:Level,b:Batch,p:Palette,cap:number,sections:Wall[]){
     }
   }
 }
-export function buildGardenFront(l:Level,p:Palette){
-  const planned=gardenFront(l,'plan'),panorama=gardenFront(l,'panorama');
-  if(!planned.length)return;
-  function pair(cap:number){
-    const make=(name:string,sections:Wall[])=>{
-      const batch=new Batch();walls(l,batch,p,cap,sections);return batch.finish(name);
-    };
-    return {plan:make('PDF garden openings',planned),panorama:make('Continuous garden glazing',panorama)};
-  }
-  const full=pair(l.clear),cut=pair(.99),wall=panorama[0],{lo,hi}=wall.gaps[0].slider!;
+function slidingPanel(wall:Wall,gap:Gap,p:Palette,name:string){
+  const {lo,hi}=gap.slider!;
   const center=(lo+hi)/2,width=hi-lo,leaf=new Batch();
-  leaf.box(center,wall.line-.028,.012,width,.012,l.clear-.052,p.glass);
-  for(const edge of [lo,hi])leaf.box(edge,wall.line-.028,.012,.017,.027,l.clear-.052,p.gunmetal);
+  leaf.box(center,wall.line-.028,.012,width,.012,gap.h-.052,p.windowGlass);
+  for(const edge of [lo,hi])leaf.box(edge,wall.line-.028,.012,.017,.027,gap.h-.052,p.gunmetal);
   for(const side of [-1,1]){
     const at=wall.line-.028;
     for(const h of [.90,1.27])leaf.rod(hi-.04,at,h,hi-.04,at+side*.044,h,.007,p.gunmetal);
     leaf.rod(hi-.04,at+side*.044,.86,hi-.04,at+side*.044,1.31,.009,p.gunmetal);
   }
-  const slider=leaf.finish('Sliding garden panel');full.panorama.add(slider);
-  function select(mode:GardenDesign['glazing']){
-    for(const parts of [full,cut]){
-      parts.plan.visible=mode==='plan';parts.panorama.visible=mode==='panorama';
-    }
-  }
+  const slider=leaf.finish(name);
   function position(walking:boolean,x:number,y:number){
     const distance=Math.hypot(y-wall.line,Math.max(0,Math.abs(x-center)-width/2));
     const dx=walking?-width*(1-MathUtils.smoothstep(distance,.34,1.28)):0;
     if(slider.position.x===dx)return false;
     slider.position.x=dx;return true;
   }
+  return {slider,position};
+}
+export function buildGardenFront(l:Level,p:Palette){
+  const panorama=gardenFront(l,'panorama');
+  if(!panorama.length)return;
+  function variants(cap:number){
+    const make=(mode:Glazing)=>{
+      const batch=new Batch();walls(l,batch,p,cap,gardenFront(l,mode));return batch.finish(`Garden glazing: ${mode}`);
+    };
+    return {plan:make('plan'),gap30:make('gap30'),gap10:make('gap10'),panorama:make('panorama')};
+  }
+  const full=variants(l.clear),cut=variants(.99),wall=panorama[0];
+  const {slider,position}=slidingPanel(wall,wall.gaps[0],p,'Sliding garden panel');
+  full.panorama.add(slider);
+  function select(mode:Glazing){
+    for(const parts of [full,cut])for(const group of Object.values(parts))group.visible=group===parts[mode];
+  }
+  select('plan');
   return {full,cut,select,position};
+}
+export function buildSouthPanels(walls:Wall[],p:Palette){
+  return walls.flatMap(w=>w.gaps.filter(g=>g.slider).map(g=>slidingPanel(w,g,p,`South slider ${g.id}`)));
 }
 type StairPalette=Pick<Palette,'pavers'|'concrete'|'stairOak'|'oakFloor'|'stairRail'|'coal'|'plaster'>;
 function foldedStep(b:Batch,s:Stair,t:Step,rise:number,p:StairPalette){
@@ -142,11 +159,11 @@ function foldedStep(b:Batch,s:Stair,t:Step,rise:number,p:StairPalette){
     b.box(u,v-.011,t.h-cap,w+.005,d+.022,cap,finish,.0025);
   });
 }
-export function stairsMesh(s:Stair,p:StairPalette,max=Infinity){
+export function stairsMesh(s:Stair,p:StairPalette,max=Infinity,includeMesh=true){
   const b=new Batch(),low=byId[s.lower].ffl, gap=s.steps[0].h-low;
   if(!s.exterior){
     for(const t of s.steps)if(t.h<=max)foldedStep(b,s,t,gap,p);
-    meshGuard(b,flightLine(s,max),p.stairRail,s.steps.some(t=>t.triangle)?0:s.railSide);
+    if(includeMesh)metalGuard(b,flightGuard(s,max),p.stairRail,'mesh');
     return b.finish(`${s.lower}-${s.upper} stair`);
   }
   // The separate outside stair keeps its concrete flight and round rail.
@@ -173,19 +190,19 @@ export function stairsMesh(s:Stair,p:StairPalette,max=Infinity){
   }
   return b.finish(`${s.lower}-${s.upper} stair`);
 }
-function guards(l:Level,b:Batch,p:Palette){
+export function landingRails(l:Level,p:Palette){
+  if(!landingGuards[l.id].length)return;
   const posts=stairs.flatMap(s=>flightLine(s)).filter(q=>Math.abs(q[2]-l.ffl)<.001);
   const joined=([x,y]:number[])=>posts.some(q=>Math.hypot(x-q[0],y-q[1])<.001);
-  b.at(-l.offset[0],-l.offset[1],0,0,()=>{
-    for(const r of landingGuards[l.id]){
-      const line=landingLine(r);
-      meshGuard(b,line,p.stairRail,0,joined(line[0]),joined(line[1]));
-    }
-  });
+  const rails=buildGuards(landingGuards[l.id].map(r=>{
+    const line=landingLine(r);
+    return {line,side:0,joinedStart:joined(line[0]),joinedEnd:joined(line[1])};
+  }),p);
+  for(const g of Object.values(rails.groups))g.position.set(-l.offset[0],0,l.offset[1]);
+  return rails;
 }
-export function buildLevel(l:Level,p:Palette,style:ArmchairStyle='upholstered'){
-  const floor=new Batch(),shell=new Batch(),short=new Batch(),decor=new Batch(),roof=new Batch();
-  const surfaces=floors.get(l.id)!;
+function buildFloor(l:Level,p:Palette){
+  const floor=new Batch(),surfaces=l.openBelow?floorTiles(l):floors.get(l.id)!;
   for(const t of surfaces){
     if(t.finish==='grate'){
       const r=t.r;floor.box(r.x+.019,(r.y+r.Y)/2,-.067,.035,r.Y-r.y,.064,p.steel);
@@ -194,40 +211,111 @@ export function buildLevel(l:Level,p:Palette,style:ArmchairStyle='upholstered'){
   }
   const openings=stairs.filter(s=>s.upper===l.id&&!s.exterior).flatMap(s=>s.holes);
   const rim=(u:number,v:number)=>{
+    if(l.openBelow&&inside(l.openBelow,u,v))return v===bridgeDeck.Y?p.black:p.plaster;
     const x=u+l.offset[0],y=v+l.offset[1];
     return openings.some(r=>x>=r.x-.00001&&x<=r.X+.00001&&y>=r.y-.00001&&y<=r.Y+.00001)?p.plaster:p.concrete;
   };
   floor.plates(surfaces.flatMap(t=>t.finish==='grate'?[]:[{r:t.r,mat:p[t.finish]}]),-.195,0,p.concrete,rim);
-  const permanent=l.walls.filter(w=>!isGardenWall(l,w));
-  walls(l,shell,p,10,permanent);walls(l,short,p,.99,permanent);
-  const seats=l.items.filter(i=>i.k==='entryArmchair');
-  for(const i of l.items)if(i.k!=='entryArmchair'&&!isGardenIsland(i)&&!isGardenRun(l,i))furnish(decor,i,p,l.clear);
-  guards(l,shell,p);guards(l,short,p);downlights(l,roof,p);
+  if(l.openBelow){
+    const {x,X,Y}=bridgeDeck;
+    floor.box((x+X)/2,Y+.006,-.038,X-x,.012,.038,p.stairOak,.002);
+  }
+  return floor.finish(l.openBelow?'Oak bedroom bridge and floors':'Finish floors');
+}
+function buildCeiling(l:Level,p:Palette){
+  const roof=new Batch();
+  downlights(l,roof,p);
   const next=({B:'G',G:'F',F:'A',A:undefined} as const)[l.id];
   const ceilingTop=next?byId[next].ffl-l.ffl-.195:l.clear+.195;
   roof.plates(floorTiles(l,true).map(t=>({r:t.r,mat:p.roof})),l.clear,ceilingTop,p.roof);
-  const group=new Group(), full=shell.finish('Full-height walls'),cut=short.finish('Section at 0.99 m'),ceiling=roof.finish('Ceiling and roof'), furniture=decor.finish('Interiors');
+  if(l.openAbove){
+    // The recessed north entrance is outdoors. Keep its canopy below the high window.
+    const porch=l.walls.find(w=>w.gaps.some(g=>g.id==='G02'&&g.leaf==='entrance'));
+    if(porch)roof.block({x:porch.lo-porch.t,X:porch.hi+porch.t,y:porch.line-porch.t/2,Y:l.openAbove.Y},
+      l.clear,byId.F.ffl-l.ffl-l.clear,p.roof);
+  }
+  return roof.finish(l.openAbove?'Double-height ceiling':'Ceiling and roof');
+}
+export function buildLevel(l:Level,p:Palette,style:ArmchairStyle='upholstered'){
+  const shell=new Batch(),short=new Batch(),decor=new Batch();
+  const shared=layouts.bridge[l.id],permanent=permanentWalls(shared);
+  walls(l,shell,p,10,permanent);walls(l,short,p,.99,permanent);
+  const seats=l.items.filter(i=>i.k==='entryArmchair');
+  for(const i of shared.items){
+    if(i.k==='entryArmchair'||(l.id==='G'&&(i.k==='island'||i.k==='kitchen'||(i.k==='fridge'&&i.fit==='tower'))))continue;
+    furnish(decor,i,p,l.clear);
+  }
+  const group=new Group(), full=shell.finish('Full-height walls'),cut=short.finish('Section at 0.99 m'),ceiling=new Group(), furniture=decor.finish('Interiors');
+  const floor=buildFloor(l,p),roof=buildCeiling(l,p);
+  ceiling.add(roof);
+  const landing=landingRails(l,p);
+  if(landing)group.add(...Object.values(landing.groups));
   const armchairs=seats.length?buildArmchairs(seats,p,style):undefined;
   if(armchairs)furniture.add(armchairs.group);
   const kitchen=buildGardenKitchen(l,p),gardenWall=buildGardenFront(l,p);
   if(kitchen)furniture.add(kitchen.group);
   if(gardenWall){
-    full.add(gardenWall.full.plan,gardenWall.full.panorama);
-    cut.add(gardenWall.cut.plan,gardenWall.cut.panorama);
+    full.add(...Object.values(gardenWall.full));
+    cut.add(...Object.values(gardenWall.cut));
   }
-  const hearth=l.items.find(i=>i.k==='media'&&i.style===1);
-  const tv=hearth&&buildTvWall(hearth,l.clear,p);
-  if(tv)furniture.add(tv.group);
+  const southPanels=buildSouthPanels(permanent,p);
+  for(const panel of southPanels)full.add(panel.slider);
+  const dining=l.id==='G'?buildSouthDining(p,l.clear):undefined;
+  if(dining)furniture.add(dining.group);
+  const surrounds=l.items.filter(i=>i.k==='media'&&i.style===1).map(i=>{
+    const tv=buildTvWall(i,l.clear,p,i===southHearth?1.20:0);
+    furniture.add(tv.group);
+    return {tv,south:i===southHearth};
+  });
   const stairFaces=[...full.children,...cut.children].filter((o):o is Mesh=>o instanceof Mesh&&o.material===p.exposedConcrete);
-  function selectWalls(tvWall:TvWall,stairWall:StairWall){
-    tv?.select(tvWall);
+  function selectWalls(tvWall:TvWall,stairWall:StairWall,southTv:TvWall='concrete'){
+    for(const {tv,south} of surrounds)tv.select(south?southTv:tvWall);
     for(const face of stairFaces)face.material=stairWall==='concrete'?p.exposedConcrete:p.plaster;
   }
   selectWalls('original','plaster');
-  group.add(floor.finish('Finish floors'),full,cut,ceiling,furniture);group.position.set(l.offset[0],l.ffl,-l.offset[1]);
+  group.add(floor,full,cut,ceiling,furniture);group.position.set(l.offset[0],l.ffl,-l.offset[1]);
   cut.visible=false;group.name=l.name;
   const doors=buildDoors(l,p);
-  for(const door of doors)for(const pivot of door.pivots)full.add(pivot.mesh);
-  return {group,full,cut,ceiling,furniture,doors,armchairs,kitchen,gardenWall,selectWalls};
+  const officeOnly:Group[]=[],bridgeOnly:Group[]=[];
+  for(const door of doors)for(const pivot of door.pivots){
+    full.add(pivot.mesh);
+    if(door.kind==='belgian')officeOnly.push(pivot.mesh);
+  }
+  const guard=l.id==='F'?buildGuards([{line:landingLine(bridgeGuard),side:0}],p):undefined;
+  if(guard){
+    const front=new Batch(),section=new Batch(),desks=new Batch();
+    walls(l,front,p,10,[officeFront]);walls(l,section,p,.99,[officeFront]);
+    for(const i of officeDesks)furnish(desks,i,p,l.clear);
+    const screen=front.finish('Office glazing'),low=section.finish('Office section'),work=desks.finish('Office desks');
+    full.add(screen);cut.add(low);furniture.add(work);
+    const span=buildFloor(shared,p);
+    span.add(...Object.values(guard.groups));group.add(span);
+    officeOnly.push(floor,screen,low,work);bridgeOnly.push(span);
+  }else if(l.id==='G'){
+    const openRoof=buildCeiling(shared,p);
+    ceiling.add(openRoof);officeOnly.push(roof);bridgeOnly.push(openRoof);
+  }
+  function selectOffice(layout:OfficeLayout,railing:Railing){
+    for(const part of officeOnly)part.visible=layout==='office';
+    for(const part of bridgeOnly)part.visible=layout==='bridge';
+    guard?.select(railing);
+  }
+  selectOffice('office','mesh');
+  return {group,full,cut,ceiling,furniture,doors,armchairs,kitchen,dining,gardenWall,southPanels,landing,selectWalls,selectOffice};
 }
-export const buildStairs=(p:Palette)=>stairs.map(s=>({s,mesh:stairsMesh(s,p),section:stairsMesh(s,p,byId[s.lower].ffl+.99)}));
+export function buildFlight(s:Stair,p:Palette,max=Infinity){
+  const original=stairsMesh(s,p,max,false);
+  if(s.exterior)return {group:original};
+  const group=new Group(),steel=steelStairs(s,p,max),rails=buildGuards([flightGuard(s,max)],p);
+  group.name=`${s.lower}-${s.upper} stair options`;
+  group.add(original,steel,...Object.values(rails.groups));
+  function select(style:StairStyle,railing:Railing){
+    original.visible=style==='original';steel.visible=style==='steel';
+    rails.select(railing);
+  }
+  select('original','mesh');
+  return {group,select};
+}
+export function buildStairs(p:Palette){
+  return stairs.map(s=>({s,full:buildFlight(s,p),cut:buildFlight(s,p,byId[s.lower].ffl+.99)}));
+}

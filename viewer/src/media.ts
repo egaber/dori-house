@@ -84,10 +84,22 @@ function cladding(b:Batch,w:number,d:number,h:number,stone:boolean,p:SurroundPal
   b.surface(1,1,(u,v)=>[w*(u-.5),face+depth*v,h],mat,w,depth);
 }
 
-export function buildTvWall(i:Item,h:number,p:SurroundPalette){
+export function buildTvWall(i:Item,h:number,p:SurroundPalette,oakWing=0){
   const group=new Group(),b=new Batch();
   group.name='Fireplace surrounds';
   group.position.set(i.x,0,-i.y);group.rotation.y=i.a*Math.PI/180;
+  if(oakWing){
+    const grooves=Math.round(oakWing/.045),step=oakWing/grooves;
+    for(const side of [-1,1]){
+      const edge=i.w/2;
+      b.box(side*(edge+oakWing/2),i.d/2-.009,0,oakWing,.018,h,p.walnut);
+      for(let j=0;j<grooves;j++){
+        b.box(side*(edge+(j+.5)*step),i.d/2-.026,.016,step-.006,.018,h-.024,p.brushedOak,.002);
+      }
+      b.box(side*(edge+.012),i.d/2-.036,.04,.009,.004,h-.08,p.glow);
+    }
+    group.add(b.finish('Fluted oak and recessed light'));
+  }
   originalSurround(b,i.w,i.d,h,true,p);
   const original=b.finish('Honed stone and oak');
   cladding(b,i.w,i.d,h,true,p);

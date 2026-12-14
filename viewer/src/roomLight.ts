@@ -27,7 +27,7 @@ export class RoomLight {
   private key='';
   constructor(private r:T.WebGLRenderer,private scene:T.Scene,p:Palette){
     RectAreaLightUniformsLib.init();
-    this.reflective=[p.lacquer,p.inset,p.sage,p.pine,p.brass,p.gold,p.television,p.travertine,p.smokedQuartz,p.paleQuartz,p.marble,p.gunmetal,p.smokedGlass,p.chrome,p.bronze,p.steel,p.screen,p.glass,p.mirror,p.oakFloor,p.water,p.porcelain];
+    this.reflective=[p.lacquer,p.inset,p.sage,p.pine,p.brass,p.gold,p.television,p.travertine,p.smokedQuartz,p.paleQuartz,p.marble,p.gunmetal,p.smokedGlass,p.chrome,p.bronze,p.steel,p.screen,p.glass,p.windowGlass,p.mirror,p.oakFloor,p.water,p.porcelain];
     this.eye.layers.enable(1);this.pmrem=new T.PMREMGenerator(r);
     for(let k=0;k<3;k++){
       const a=new T.RectAreaLight(0xe9f1ff,0,1,1);a.userData.daylightProxy=true;this.portals.push(a);scene.add(a);

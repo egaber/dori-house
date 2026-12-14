@@ -2,7 +2,7 @@ import * as T from 'three';
 import { Batch } from './batch';
 import { random } from './materials';
 import type { Palette } from './materials';
-import { inside,site,trees } from './plan';
+import { inside,pools,site,trees } from './plan';
 import type { Id,Level,Pt } from './plan';
 import type { Pose } from './navigation';
 import type { Mode } from './engine';
@@ -26,17 +26,17 @@ function nightSky(width:number){
   return sky;
 }
 
-const pool=site.yardFeature;
 export const pathLights:Pt[]=[
   // Garden walk, planting beds, side path and front approach.
   [8.52,20.74],[8.52,23.56],[8.52,26.38],[11.53,22.15],[11.53,25.8],
   [.46,18.58],[.46,22.9],[.46,25.44],
   ...[1.6,4.48,7.36,10.24,13.12].map((x):Pt=>[x,27.65]),
   ...[7.84,11.06,14.28,17.5,20.72,23.94,26.52].map((y):Pt=>[14.76,y]),
-  [14.62,4.66],[14.62,-.66],[14.62,-3.83],[11.08,-5.24],[7.67,-5.24],[4.26,-5.24],[.53,-2.15],
+  [14.62,4.66],[14.62,-.66],[14.62,-3.83],[11.08,-5.24],[7.67,-5.24],[4.26,-5.55],[.34,-2.61],
 ];
 const terrace:Pt[]=[.9,3.44,5.98,8.52,11.06].map(x=>[x,17.9]);
-const poolLights:Pt[]=[pool.y,pool.Y].flatMap(y=>[pool.x+.76,(pool.x+pool.X)/2,pool.X-.76].map((x):Pt=>[x,y]));
+const poolLights=pools.flatMap(pool=>[pool.y,pool.Y].flatMap(y=>
+  [pool.x+.76,(pool.x+pool.X)/2,pool.X-.76].map((x):Pt=>[x,y])));
 const amber=0xffbc76,ice=0x64e0ff;
 const uplights=trees.map(([x,y,h])=>({x,y,h,u:x+(x<site.plotWidth/2?.35:-.35),v:y-.15}));
 
@@ -51,7 +51,7 @@ export function gardenIrradiance(){
       const d=((i+.5-cx)**2+(j+.5-cy)**2)/(r*r);
       if(d>=1)continue;
       // The coping separates the submerged lenses from the dry planting bed.
-      if(inside(pool,(i+.5)/resolution-3,(j+.5)/resolution-9)!==(tint===ice))continue;
+      if(pools.some(pool=>inside(pool,(i+.5)/resolution-3,(j+.5)/resolution-9))!==(tint===ice))continue;
       const gain=255*power*(1-d)**3/(1+6*d),k=4*(j*width+i);
       data[k]=Math.min(255,data[k]+gain*c.r);
       data[k+1]=Math.min(255,data[k+1]+gain*c.g);

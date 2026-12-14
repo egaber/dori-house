@@ -13,6 +13,20 @@ function surface(size:number) {
 function texture(c:HTMLCanvasElement,metres:number) {
   const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.setScalar(1/metres);t.anisotropy=4;return t;
 }
+function herringbone(source:T.Texture){
+  const {c,g}=surface(1024),r=random(417),unit=64,length=4,image=source.image as HTMLImageElement;
+  const board=(x:number,y:number,vertical:boolean)=>{
+    g.save();g.translate(x*unit,y*unit);if(vertical){g.translate(unit,0);g.rotate(Math.PI/2);}
+    g.drawImage(image,r()*image.width*.55,r()*image.height*.55,image.width*.40,image.height*.12,0,0,length*unit,unit);
+    g.fillStyle=`rgba(60,40,20,${.03+r()*.13})`;g.fillRect(0,0,length*unit,unit);
+    g.strokeStyle='rgba(72,49,28,.46)';g.lineWidth=1.5;g.strokeRect(0,0,length*unit,unit);g.restore();
+  };
+  for(let row=-16;row<32;row++)for(let k=-5;k<9;k++){
+    board(8*k-row,row,false);
+    board(row,8*k-row+length,true);
+  }
+  const t=texture(c,1.92);t.rotation=Math.PI/4;return t;
+}
 function aggregate(style:'stone'|'plaster'|'linen'|'grass'|'water'|'pavers') {
   const n=512,{c,g}=surface(n),image=g.createImageData(n,n),p=image.data,r=random(318+style.length);
   const base={stone:[197,183,160],plaster:[237,230,215],linen:[231,224,210],grass:[106,124,75],water:[62,130,133],pavers:[196,183,160]}[style];
@@ -161,8 +175,9 @@ function halo(){
   g.fillStyle=grad;g.fillRect(0,0,128,128);
   return new T.MeshBasicMaterial({map:texture(c,1),transparent:true,blending:T.AdditiveBlending,depthWrite:false,side:T.DoubleSide});
 }
-export const railFinishes={black:0x202225,white:0xfaf9f6};
-export type RailFinish=keyof typeof railFinishes;
+export const railFinishes={black:'#202225',white:'#faf9f6'} as const;
+export type RailFinish=keyof typeof railFinishes|`#${string}`;
+export const railColor=(rail:RailFinish)=>rail==='black'||rail==='white'?railFinishes[rail]:rail;
 
 // Sample the same metre-space UVs as the normal map. Deep joints recede
 // into the wall, never out through the screen or the firebox trim.
@@ -205,14 +220,15 @@ export function palette(assets:Assets,rail:RailFinish='black'){
   const grain=calibratedScan(oak,[188,137,82],.73,1.56);
   grain.rotation=Math.PI/2;grain.anisotropy=8;
   const stairOak=mat(0xfffaf3,.47,0,grain,.0018);stairOak.name='Oiled oak treads and risers';
-  const stairRail=mat(railFinishes[rail],.42,.16);stairRail.name='Powder-coated stair mesh and frame';
+  const stairRail=mat(railColor(rail),.42,.16);stairRail.name='Powder-coated stair metalwork';
+  const glassEdge=new T.MeshPhysicalMaterial({name:'Polished laminated glass edge',color:0x658b83,roughness:.17,clearcoat:.9,transparent:true,opacity:.65,depthWrite:false});
   const sage=new T.MeshPhysicalMaterial({name:'Oyster satin',color:0xe4dfd6,roughness:.42,clearcoat:.18,clearcoatRoughness:.38});
   const pine=new T.MeshPhysicalMaterial({name:'Putty lacquer',color:0xd8d1c7,roughness:.43,clearcoat:.18,clearcoatRoughness:.40});
   const gunmetal=mat(0x424746,.30,.55);gunmetal.name='Brushed graphite appliance steel';
   const inset=lacquer.clone();inset.color.set(0xefeee8);inset.roughness=.45;inset.name='Soft white recessed panel';
   const smokedGlass=new T.MeshPhysicalMaterial({name:'Tinted appliance glass',color:0x4e5752,roughness:.12,metalness:.15,clearcoat:.90,clearcoatRoughness:.10,transparent:true,opacity:.30,depthWrite:false,side:T.DoubleSide});
   return {
-    stairOak,stairRail,stoolOak,blondeOak,sand,sling,opal,marble,gold,litOak,quilt,plaid,pearlGrey,rose,
+    stairOak,stairRail,glassEdge,stoolOak,blondeOak,sand,sling,opal,marble,gold,litOak,quilt,plaid,pearlGrey,rose,
     fieldstone,stoneDepth:stoneRecess(assets.depth,assets.rock),exposedConcrete,
     charredOak:mat(0xffffff,.42,.05,calibratedScan(oak,[49,46,42],.21,1.55),.0014),
     flame:fireRibbon(),ember:new T.MeshStandardMaterial({color:0x782a13,emissive:0xff5016,emissiveIntensity:1.7}),
@@ -221,6 +237,7 @@ export function palette(assets:Assets,rail:RailFinish='black'){
     brass:mat(0xe2bc78,.32,.74),
     smokedQuartz,paleQuartz,brushedOak,sage,pine,gunmetal,inset,smokedGlass,braid:mat(0xfff7e9,.95,0,braidedRush(),.008),
     whiteLinen,lacquer,travertine,throwFlax:new T.MeshStandardMaterial({color:0xc2b39e,map:assets.flax,normalMap:assets.flaxN,normalScale:new T.Vector2(.48,.48),roughness:.90,side:T.DoubleSide}),cane:caneWeb(),rush:mat(0xc3a77f,.76),edge:mat(0xc3c0b9,.65),ash:mat(0xdac29b,.55),jute:mat(0xffffff,.93,0,rugMap,.005),
+    herringbone:new T.MeshPhysicalMaterial({name:'Oak herringbone parquet',map:herringbone(boards),roughness:.80,clearcoat:.15,clearcoatRoughness:.48}),
     oakFloor:new T.MeshPhysicalMaterial({map:boards,normalMap:assets.woodN,normalScale:new T.Vector2(.48,.48),roughnessMap:assets.woodR,roughness:.85,clearcoat:.15,clearcoatRoughness:.48}),oak:mat(0xf8e8d1,.54,0,oak,.004),walnut:mat(0xa28671,.51,0,oak,.004),
     plaster:mat(0xfffcf4,.86,0,plaster,.012),trim:mat(0xe4ddca,.63),roof:mat(0xede9df,.93),
     concrete:mat(0xb7b7ad,.89,0,plaster,.012),stone:mat(0xfffaf0,.46,0,stone,.01),
@@ -234,6 +251,9 @@ export function palette(assets:Assets,rail:RailFinish='black'){
     ceramic:mat(0xc4a186,.66),chalk:mat(0xe8ddc8,.68),terracotta:mat(0xad6d50,.79),
     leaf:mat(0x596843,.95),leafLight:mat(0x85916c,.97),leafDark:mat(0x3c5338,.93), bark:mat(0x827665,.95,0,oak),
     grass:mat(0xffffff,.99,0,assets.lawn,.026),water:mat(0xc9f0e9,.12,.43,water,.042),
+    // Window panes are closed solids. Blend only the first interface so two
+    // sunlit diffuse faces do not put a white veil across the view.
+    windowGlass:new T.MeshPhysicalMaterial({name:'Clear architectural glazing',color:0xa2b8bf,metalness:.66,roughness:.06,ior:1.52,clearcoat:1,clearcoatRoughness:.035,transparent:true,opacity:.063,depthWrite:false}),
     glass:new T.MeshPhysicalMaterial({name:'Clear architectural glazing',color:0xe9f3f0,roughness:.065,ior:1.52,clearcoat:1,clearcoatRoughness:.035,transparent:true,opacity:.095,depthWrite:false,side:T.DoubleSide}),
     mirror:mat(0xf4f2ee,.045,.995),glow,
     art1:mat(0xffffff,.95,0,printTexture(0)),art2:mat(0xffffff,.95,0,printTexture(1)),

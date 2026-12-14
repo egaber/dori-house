@@ -14,7 +14,10 @@ try{
   page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,400));});
   page.on('request',r=>{if(/^https?:/.test(r.url()))requests.push(r.url());});
   await page.goto(pathToFileURL(fileURLToPath(new URL('../../Dori House.html',import.meta.url))).href);
-  await page.locator('[data-ready="yes"]').waitFor();
+  // Cold WebGL shader compilation on software renderers can outlast a normal interaction.
+  const viewer=page.locator('main[data-ready]:not([data-ready="loading"])');
+  await viewer.waitFor({timeout:180000});
+  assert.equal(await viewer.getAttribute('data-ready'),'yes',errors.join('\n')||'The 3D viewer could not start');
   for(const [name,file] of [['Welcome bench','garden-entry'],['Front entry closet','front-entry'],['Front suite','bedroom'],['Garden living','living'],['Garden kitchen','garden-kitchen']]){
     await page.getByLabel('VIEWPOINT',{exact:true}).selectOption(name);
     if(output)await page.screenshot({path:join(output,file+'.jpg'),quality:90});
@@ -42,13 +45,32 @@ try{
   assert.equal(page.url(),design);
   await page.getByRole('button',{name:'Take a photo'}).click();await page.getByRole('link',{name:'Save PNG'}).waitFor();
   const snapshot=await save(1920,'snapshot');
-  assert.ok(direct.equals(snapshot),'One-click save should match the clean studio snapshot');
+  if(!direct.equals(snapshot)){
+    // Re-rendered WebGL edges can round a few channels differently on software GPUs.
+    assert.equal(snapshot.readUInt32BE(20),expectedHeight);
+    const drift=await page.evaluate(async images=>{
+      const decoded=[];
+      for(const image of images){
+        const bitmap=await createImageBitmap(new Blob([Uint8Array.from(atob(image),c=>c.charCodeAt(0))],{type:'image/png'}));
+        const c=document.createElement('canvas');c.width=bitmap.width;c.height=bitmap.height;
+        const g=c.getContext('2d');g.drawImage(bitmap,0,0);bitmap.close();
+        decoded.push(g.getImageData(0,0,c.width,c.height).data);
+      }
+      const [a,b]=decoded;
+      if(a.length!==b.length)throw new Error('Inconsistent capture dimensions');
+      let peak=0,changed=0;
+      for(let i=0;i<a.length;i++)if(a[i]!==b[i]){changed++;peak=Math.max(peak,Math.abs(a[i]-b[i]));}
+      return {peak,changed};
+    },[direct.toString('base64'),snapshot.toString('base64')]);
+    assert.ok(drift.peak<=2&&drift.changed<=200,`One-click save differs from the clean studio snapshot: ${JSON.stringify(drift)}`);
+  }
   await page.getByLabel('Photo quality').selectOption(format);
   if(night){
     assert.match(await page.locator('.photoCaption').innerText(),/Night/);
     assert.match(await page.getByRole('link',{name:'Save PNG'}).getAttribute('download'),/-night\.png$/);
   }
-  await page.getByRole('button',{name:'Refine lighting'}).click();await page.waitForFunction(()=>document.querySelector('.photoCaption')?.textContent?.includes('ray-traced samples')||document.querySelector('.photoStatus')?.textContent?.includes('unchanged'),null,{polling:500,timeout:format==='proof'?300000:1200000});
+  await page.getByRole('button',{name:'Refine lighting'}).click();
+  await page.waitForFunction(()=>document.querySelector('.photoCaption')?.textContent?.includes('ray-traced samples')||document.querySelector('.photoStatus')?.textContent?.includes('unchanged'),null,{polling:500,timeout:format==='proof'?480000:1200000});
   assert.ok((await page.locator('.photoCaption').innerText()).includes(`${spec[1]} ray-traced samples`),await page.locator('.photoStatus').innerText());
   const traced=await save(spec[0],'traced-'+format);assert.ok(!snapshot.equals(traced));
   const stats=await page.locator('.photoFrame img').evaluate(async im=>{
@@ -80,7 +102,19 @@ try{
     const a=await finish(kitchen(first),first),b=await finish(kitchen(second),second);
     assert.ok(!a.equals(b),`Saved photos should change between ${first} and ${second}`);
   }
+  const narrow=await finish(kitchen('10 cm'),'garden-10');
+  assert.ok(!narrow.equals(await finish(kitchen('30 cm'),'garden-30')));
+  await kitchen('Plan openings').click();
   await kitchen('Close kitchen options').click();
+  const step=name=>page.locator('#stair-options').getByRole('button',{name,exact:true});
+  await page.getByRole('button',{name:'Stairs',exact:true}).click();await step('Side').click();
+  const stairs=[];
+  for(const name of ['Original','Steel & oak','Vertical bars','Glass']){
+    const picture=await finish(step(name),`stair-${name}`);
+    assert.ok(stairs.every(previous=>!previous.equals(picture)),`Missing change in ${name} render`);
+    stairs.push(picture);
+  }
+  await step('Original').click();await step('Mesh').click();await step('Close stair options').click();
   for(const [wall,choices] of [['TV wall',['Original','Natural stone','Exposed concrete']],['Stair wall',['Plaster','Exposed concrete']]]){
     await page.getByRole('button',{name:`View ${wall}`}).click();
     const pictures=[];

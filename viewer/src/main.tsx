@@ -1,33 +1,47 @@
 import { useState,useRef,useEffect,useCallback } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Footprints,Layers3,Box,Map as MapIcon,HelpCircle,Sun,Sunset,Moon,Minus,Plus,Focus,Compass,SlidersHorizontal,ArrowUpRight,ArrowUp,ArrowLeft,ArrowRight,ArrowDown,X,ChevronDown,MousePointer2,Ruler,Navigation,Info,Move,RotateCcw,Camera,Armchair,DoorOpen,DoorClosed } from 'lucide-react';
+import { Footprints,Layers3,Box,Map as MapIcon,HelpCircle,Sun,Sunset,Moon,Minus,Plus,Focus,Compass,SlidersHorizontal,ArrowUpRight,ArrowUp,ArrowLeft,ArrowRight,ArrowDown,X,ChevronDown,MousePointer2,Ruler,Proportions,Eraser,Navigation,Info,Move,RotateCcw,Camera,Armchair,DoorOpen,DoorClosed } from 'lucide-react';
 import { Tour,initial } from './engine';
 import { loadAssets } from './assets';
 import { PhotoStudio,SaveImageButton } from './PhotoStudio';
-import { FinishSwitch,KitchenPanel } from './KitchenPanel';
+import { FinishSwitch,KitchenPanel,SouthDiningSwitch } from './KitchenPanel';
+import { MetalFinish,OfficeSwitch,StairPanel } from './StairPanel';
 import { writeDesign } from './gardenDesign';
 import { SiteGallery,StreetLink } from './SiteGallery';
 import type { State,Mode,Finishes } from './engine';
-import { levels,byId } from './levels';
+import { layouts,belowOffice,belowBridge,bridgeView } from './levels';
 import { PlanView,FloorTabs,elevation,floorTag } from './PlanView';
 import { activePlan,options,lightLabels } from './options';
 import type { Light } from './options';
 const drawings=import.meta.glob<string>('./assets/plan-*.webp',{eager:true,import:'default'});
 const drawing=(id:Id)=>drawings[`./assets/plan-${activePlan.sheet}-${id}.webp`];
+const inSouth=(s:State)=>s.id==='G'&&(s.y<6.92||(s.x<6.44&&s.y<9.32));
 function viewUrl(finish:State){
   const {rail,chairs,site,tvWall,stairWall,light}=finish;
   const url=new URL(location.href);
   writeDesign(url.searchParams,finish);
+  if(finish.office==='bridge')url.searchParams.set('office','bridge');
+  else url.searchParams.delete('office');
   if(light!=='day')url.searchParams.set('light',light);
   else url.searchParams.delete('light');
   if(rail==='white')url.searchParams.set('mesh',rail);
   else url.searchParams.delete('mesh');
+  if(rail.startsWith('#'))url.searchParams.set('railColor',rail.slice(1));
+  else url.searchParams.delete('railColor');
+  if(finish.stairs==='steel')url.searchParams.set('stairs',finish.stairs);
+  else url.searchParams.delete('stairs');
+  if(finish.railing!=='mesh')url.searchParams.set('railing',finish.railing);
+  else url.searchParams.delete('railing');
   if(chairs==='sling')url.searchParams.set('chairs',chairs);
   else url.searchParams.delete('chairs');
   if(site==='study')url.searchParams.set('site',site);
   else url.searchParams.delete('site');
   if(tvWall!=='original')url.searchParams.set('tvWall',tvWall);
   else url.searchParams.delete('tvWall');
+  if(finish.southTv!=='concrete')url.searchParams.set('southTv',finish.southTv);
+  else url.searchParams.delete('southTv');
+  if(inSouth(finish))url.searchParams.set('wing','south');
+  else url.searchParams.delete('wing');
   if(stairWall==='concrete')url.searchParams.set('stairWall',stairWall);
   else url.searchParams.delete('stairWall');
   return url;
@@ -44,17 +58,19 @@ type Panel='plan'|'help'|'photo'|'site'|null;
 function Mark(){return <svg className="mark" viewBox="0 0 38 40" fill="none" aria-hidden="true"><g stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round"><path d="M3 32V13L21 5l14 7v19l-17 8zM3 13l15 7 17-8M18 20v19M3 20l15 7 17-8M3 26l15 7 17-8M9 10V7l12-5 9 4v4"/><path d="M9 16v5m4-3v5m11-6v5m5-7v5"/></g></svg>;}
 function App(){
   const canvas=useRef<HTMLCanvasElement>(null),tour=useRef<Tour|null>(null),dialog=useRef<HTMLDialogElement>(null);
+  const marks=useRef<HTMLDivElement>(null);
   const [s,setS]=useState<State>(initial),[ready,setReady]=useState(false),[error,setError]=useState(''),[msg,setMsg]=useState('');
+  const byId=layouts[s.office],levels=Object.values(byId);
   const [panel,setPanel]=useState<Panel>(null),[sheet,setSheet]=useState<Id>('G'),[tab,setTab]=useState<'drawing'|'evidence'>('drawing');
   const [tool,setTool]=useState<'place'|'measure'>('place'),[pts,setPts]=useState<Pt[]>([]),[control,setControl]=useState<number|undefined>(undefined),[sheetMsg,setSheetMsg]=useState('');
   const [fast,setFast]=useState(false),[source,setSource]=useState(false);
-  const [designOpen,setDesignOpen]=useState(false);
+  const [designOpen,setDesignOpen]=useState<'kitchen'|'stairs'|null>(null);
   const timer=useRef<ReturnType<typeof setTimeout>|null>(null);
   const message=useCallback((text:string)=>{setMsg(text);if(timer.current)clearTimeout(timer.current);timer.current=setTimeout(()=>setMsg(''),4600);},[]);
   useEffect(()=>{
     let active=true;
     async function prepare(){
-      try{const assets=await loadAssets();if(!active)return;tour.current=new Tour(canvas.current!,assets,setS,message);setReady(true);}
+      try{const assets=await loadAssets();if(!active)return;tour.current=new Tour(canvas.current!,assets,setS,message,marks.current??undefined);setReady(true);}
       catch(e){if(!active)return;const detail=e instanceof Error?e.message:String(e);console.error('Walkthrough initialization failed:',e);setError(detail);}
     }
     void prepare();
@@ -67,10 +83,19 @@ function App(){
   function resetSheet(id:Id){setSheet(id);setPts([]);setControl(undefined);setSheetMsg('');}
   function open(p:Panel){resetSheet(s.id);setSource(false);setTab('drawing');setTool('place');setPanel(p);}
   function visit(id:Id,j:number){if(!tour.current)return;tour.current.visit(id,j);setPanel(null);canvas.current?.focus({preventScroll:true});}
-  function viewWall(name:string){visit('G',byId.G.stops.findIndex(stop=>stop.name===name));}
-  function toggleDesign(){
-    if(!designOpen&&s.mode==='walk'&&!s.seated&&s.spot==='Garden living')viewWall('Island & wine');
-    setDesignOpen(!designOpen);
+  function viewWall(name:string){
+    for(const l of levels){
+      const j=l.stops.findIndex(stop=>stop.name===name);
+      if(j>=0){visit(l.id,j);return;}
+    }
+  }
+  function toggleDesign(which:'kitchen'|'stairs'){
+    if(designOpen===which){setDesignOpen(null);return;}
+    if(s.mode==='walk'&&!s.seated){
+      if(which==='stairs'&&(s.spot==='Garden living'||designOpen==='kitchen'))viewWall('Oak staircase');
+      if(which==='kitchen'&&(s.spot==='Garden living'||s.spot==='Front living'||designOpen==='stairs'))viewWall(south?'Front kitchen':'Island & wine');
+    }
+    setDesignOpen(which);
   }
   function saveView(state:State){
     try{history.replaceState(history.state,'',viewUrl(state));}
@@ -80,7 +105,13 @@ function App(){
     }
   }
   function chooseFinish(change:Partial<Finishes>){
-    if(tour.current?.finishes(change))saveView(tour.current.state);
+    const current=tour.current;
+    if(!current?.finishes(change))return;
+    if(change.office==='bridge'&&designOpen==='stairs'&&!panel&&s.mode==='walk'&&
+      ['Oak staircase','Stair profile','Upper staircase'].includes(s.spot)){
+      current.visit('F',layouts.bridge.F.stops.indexOf(bridgeView));
+    }
+    saveView(current.state);
   }
   function chooseLight(light:Light){
     if(!tour.current||light===tour.current.state.light)return;
@@ -92,22 +123,29 @@ function App(){
     if(tour.current.place(sheet,...p)){setPanel(null);canvas.current?.focus({preventScroll:true});}
     else setSheetMsg('That point is not open floor. Choose a clear space away from furniture, walls and stairs.');
   }
-  const here=byId[s.id],draw=byId[sheet],locked=s.locked;
+  const here=byId[s.id],draw=byId[sheet],locked=s.locked,south=inSouth(s);
   const modeName={walk:'Walk',cutaway:'Cutaway',house:'Exterior'}[s.mode];
   function joy(e:React.PointerEvent<HTMLDivElement>){
     const box=e.currentTarget.getBoundingClientRect(),rx=(e.clientX-box.left-box.width/2)/(box.width*.42),ry=-(e.clientY-box.top-box.height/2)/(box.height*.42),v=Math.max(1,Math.hypot(rx,ry));
     tour.current?.joystick(rx/v,ry/v);
   }
-  return <main className="app" data-ready={ready?'yes':error?'error':'loading'} data-mode={s.mode} data-light={s.light} data-floor={s.id} data-site={s.site} data-seated={s.seated?'yes':'no'} data-design={designOpen?'open':'closed'}>
+  return <main className="app" data-ready={ready?'yes':error?'error':'loading'} data-mode={s.mode} data-light={s.light} data-floor={s.id} data-site={s.site} data-seated={s.seated?'yes':'no'} data-measure={s.measuring?'on':'off'} data-dimensions={s.dimensions?'on':'off'} data-design={designOpen?'open':'closed'}>
     <header className="mast">
       <div className="identity"><Mark/><div><h1>Dori House</h1><span>ARCHITECTURAL WALKTHROUGH</span></div></div>
       <div className="modes" aria-label="3D view">{([['walk',Footprints,'Walk'],['cutaway',Layers3,'Cutaway'],['house',Box,'Exterior']] as const).map(([m,I,label])=><button key={m} disabled={!ready} aria-pressed={s.mode===m} onClick={()=>tour.current?.mode(m as Mode)}><I/>{label}</button>)}</div>
       <div className="topActions">
-        {ready&&<button className="planButton kitchenButton" aria-label="Kitchen" title="Garden kitchen and glazing" aria-controls="kitchen-panel" aria-expanded={designOpen} aria-pressed={designOpen} onClick={toggleDesign}><SlidersHorizontal/><span>Kitchen</span></button>}
+        {ready&&<>
+          <button className="planButton kitchenButton" aria-label="Kitchen" title={south?'South kitchen and dining':'Garden kitchen and glazing'} aria-controls="kitchen-panel" aria-expanded={designOpen==='kitchen'} aria-pressed={designOpen==='kitchen'} onClick={()=>toggleDesign('kitchen')}><SlidersHorizontal/><span>Kitchen</span></button>
+          <button className="planButton kitchenButton" aria-label="Stairs" title="Stairs, railings and bedroom bridge" aria-controls="stair-options" aria-expanded={designOpen==='stairs'} aria-pressed={designOpen==='stairs'} onClick={()=>toggleDesign('stairs')}>
+            <svg className="lucide" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round"><path d="M2 21h6v-5h6v-5h6V6h2M3 14 18 2M5 13v8M17 3v8"/></svg>
+            <span>Stairs</span>
+          </button>
+        </>}
         <button className="planButton" aria-label="Floor plan" onClick={()=>open('plan')}><MapIcon/><span>Floor plan</span></button><button className="iconButton" aria-label="Walkthrough help" title="Controls and model information" onClick={()=>open('help')}><HelpCircle/></button></div>
     </header>
     <section className="viewport" aria-label="Architectural viewer">
       <canvas ref={canvas} className="scene" tabIndex={0} aria-label="3D house. Use W A S D to move and arrow keys or drag to look. Scroll or pinch to zoom."/>
+      <div ref={marks} className="marks" aria-hidden="true"/>
       {(!ready&&!error)&&<div className="splash"><Mark/><h2>Opening the house</h2><p>Preparing surfaces, lighting and four furnished levels.</p></div>}
       {error&&<div className="splash"><Box/><h2>3D could not start</h2><p>Open this file in a current desktop browser with WebGL 2 and graphics acceleration enabled.</p><details><summary>Technical detail</summary>{error}</details><button className="primary" onClick={()=>open('plan')}>Explore the floor plans</button></div>}
       <div className="sceneChoices">
@@ -117,7 +155,7 @@ function App(){
           </select>
         </label>
         {ready&&<>
-          <FinishSwitch label="Stair mesh" options={[['black','Black'],['white','White']]} value={s.rail} select={rail=>chooseFinish({rail})}/>
+          <MetalFinish design={s} select={chooseFinish}/>
           <FinishSwitch label="Armchairs" options={[['upholstered','Upholstered'],['sling','Oak sling']]} value={s.chairs} select={chairs=>chooseFinish({chairs})}/>
         </>}
       </div>
@@ -144,6 +182,10 @@ function App(){
             </button>}
             {(s.canSit||s.seated)&&<button aria-label={s.seated?'Stand up':'Sit on bench'} title="Sit or stand (E)" aria-keyshortcuts="E" onClick={()=>{tour.current?.useBench();canvas.current?.focus({preventScroll:true});}}><Armchair/>{s.seated?'Stand up':'Sit on bench'}</button>}
           </div>}
+          <div className="sceneTools measureTools" role="group" aria-label="Measuring">
+            <button aria-pressed={s.dimensions} title="Room, ceiling and furniture dimensions" onClick={()=>{tour.current?.showDimensions(!s.dimensions);canvas.current?.focus({preventScroll:true});}}><Proportions/><span>Dimensions</span></button>
+            <button aria-pressed={s.measuring} aria-keyshortcuts="M" title="Tape measure: click two points (M)" onClick={()=>{tour.current?.measure(!s.measuring);canvas.current?.focus({preventScroll:true});}}><Ruler/><span>Measure</span></button>
+          </div>
           <div className="sceneTools zoomTools" role="group" aria-label="Zoom">
             <button aria-label="Zoom out" aria-keyshortcuts="-" title="Zoom out (−)" disabled={s.zoom<=s.minZoom+.001} onClick={()=>tour.current?.zoom(-1)}><Minus/></button>
             <button className="zoomValue" aria-label="Reset zoom" aria-keyshortcuts="0" title="Reset zoom to 100% (0)" onClick={()=>tour.current?.zoom(0)}>{Math.round(s.zoom)}%</button>
@@ -161,24 +203,39 @@ function App(){
         </div>
         {s.mode==='walk'&&<div className="joystick" role="group" aria-label="Touch movement pad" onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);joy(e);}} onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))joy(e);}} onPointerUp={()=>tour.current?.joystick(0,0)} onLostPointerCapture={()=>tour.current?.joystick(0,0)} onPointerCancel={()=>tour.current?.joystick(0,0)}><ArrowUp/><ArrowLeft/><Move/><ArrowRight/><ArrowDown/></div>}
       </>}
+      {ready&&(s.measuring||(s.dimensions&&s.mode==='walk'))&&<div className="measureDock">
+        {s.dimensions&&s.mode==='walk'&&<div className="roomRead" data-testid="room-size">{s.room?<><Proportions/><span>Room <b>{s.room.w.toFixed(2)} × {s.room.d.toFixed(2)} m</b>{s.room.h!==null&&<> · ceiling <b>{s.room.h.toFixed(2)} m</b></>}</span></>:<span>Step inside a room to see its size</span>}</div>}
+        {s.measuring&&<div className="tapeBar" role="group" aria-label="Tape measure">
+          <Ruler/>
+          <output className="tapeTotal" data-testid="tape-total" data-aligned={s.aligned?'yes':'no'}>{s.tape?`${s.tape.total.toFixed(2)} m`:'— m'}</output>
+          <span className="tapeParts">{s.tape&&!(s.anchored&&s.tape.total<.01)?<>Floor <b>{s.tape.run.toFixed(2)}</b> · height <b>{s.tape.rise.toFixed(2)}</b>{s.aligned&&' · square'}</>:s.anchored?'Click the end point':'Click a surface to start'}</span>
+          <button onClick={()=>{tour.current?.clearTape();canvas.current?.focus({preventScroll:true});}} disabled={!s.tapes&&!s.anchored} title="Clear measurements (Esc)" aria-label="Clear measurements"><Eraser/></button>
+          <button onClick={()=>{tour.current?.measure(false);canvas.current?.focus({preventScroll:true});}} title="Close the tape measure (M)" aria-label="Close tape measure"><X/></button>
+        </div>}
+      </div>}
       {!!msg&&<div className="toast" role="status">{msg}</div>}
     </section>
-    {designOpen&&<KitchenPanel design={s} select={chooseFinish} visit={viewWall} close={()=>setDesignOpen(false)}/>}
+    {designOpen==='kitchen'&&<KitchenPanel south={south} design={s} select={chooseFinish} visit={viewWall} close={()=>setDesignOpen(null)}/>}
+    {designOpen==='stairs'&&<StairPanel design={s} select={chooseFinish} visit={viewWall} close={()=>setDesignOpen(null)}/>}
     <footer className="dock">
       <div className="dest"><div className="destinationIcon"><Compass/></div><div><label htmlFor="viewpoint">VIEWPOINT</label>
         <div className="selectWrap"><select id="viewpoint" value={levels.flatMap(l=>l.stops.map(t=>t.name)).includes(s.spot)?s.spot:''} disabled={!ready} onChange={e=>{
           for(const l of levels){const j=l.stops.findIndex(v=>v.name===e.target.value);if(j>=0){visit(l.id,j);break;}}
         }}><option value="" disabled>{s.spot}</option>{levels.map(l=><optgroup key={l.id} label={l.name}>{l.stops.map(t=><option key={t.name} value={t.name}>{t.name}</option>)}</optgroup>)}</select><ChevronDown/></div></div></div>
       {ready&&<div className="wallChoices">
-        <FinishSwitch label="TV wall" view={()=>viewWall('TV & fireplace')} value={s.tvWall} select={tvWall=>chooseFinish({tvWall})}
-          options={[['original','Original'],['stone','Natural stone','Stone'],['concrete','Exposed concrete','Concrete']]}/>
-        <FinishSwitch label="Stair wall" view={()=>viewWall('Oak staircase')} value={s.stairWall} select={stairWall=>chooseFinish({stairWall})}
-          options={[['plaster','Plaster'],['concrete','Exposed concrete','Concrete']]}/>
+        {designOpen!=='stairs'&&(s.id==='F'||s.spot===belowOffice.name||s.spot===belowBridge.name)
+          ?<OfficeSwitch design={s} select={chooseFinish} visit={viewWall}/>
+          :<FinishSwitch label="TV wall" view={()=>viewWall(south?'South TV & fire':'TV & fireplace')} value={south?s.southTv:s.tvWall} select={tvWall=>chooseFinish(south?{southTv:tvWall}:{tvWall})}
+            options={[['original','Original'],['stone','Natural stone','Stone'],['concrete','Exposed concrete','Concrete']]}/>}
+        {south&&designOpen!=='stairs'
+          ?designOpen!=='kitchen'&&<SouthDiningSwitch design={s} select={chooseFinish} visit={viewWall}/>
+          :<FinishSwitch label="Stair wall" view={()=>viewWall('Oak staircase')} value={s.stairWall} select={stairWall=>chooseFinish({stairWall})}
+            options={[['plaster','Plaster'],['concrete','Exposed concrete','Concrete']]}/>}
       </div>}
       <div className="hint desktopHint">{s.mode==='walk'?<><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move</span><span>{locked?<><kbd>Esc</kbd> release mouse</>:<><MousePointer2/> drag to look</>}</span></>:<><span><MousePointer2/> drag to orbit</span><span>Scroll to zoom</span></>}</div>
       <div className="hint touchHint">{s.mode==='walk'?'Pad to walk · drag to look':'Drag to orbit · pinch to zoom'}</div>
       <div className="levelRead"><span>FLOOR DATUM</span><strong>{elevation(here)}</strong></div>
-      <button className="iconButton reset" disabled={!ready} title="Reset current level viewpoint" aria-label="Reset viewpoint" onClick={()=>{visit(s.id,0);tour.current?.zoom(0);}}><RotateCcw/></button>
+      <button className="iconButton reset" disabled={!ready} title="Reset current level viewpoint" aria-label="Reset viewpoint" onClick={()=>{if(south)viewWall('Front living');else visit(s.id,0);tour.current?.zoom(0);}}><RotateCcw/></button>
     </footer>
     <dialog ref={dialog} onCancel={()=>setPanel(null)} onClose={()=>setPanel(null)} onClick={e=>{if(e.target===dialog.current)setPanel(null);}} aria-label={panel==='site'?'Real plot photographs':panel==='plan'?'Floor plan and dimensions':panel==='photo'?'Photo studio':'Walkthrough guide'}>
       <div className="dialogBody"><div className="dialogTitle"><div><span className="eyebrow">{panel==='site'?'ON LOCATION':panel==='plan'?'DRAWING ROOM':panel==='photo'?'MODERN BOHO COLLECTION':'FIELD GUIDE'} &nbsp; / &nbsp; DORI HOUSE</span><h2>{panel==='site'?'The real plot':panel==='plan'?'Floor plan & dimensions':panel==='photo'?'Photo studio':'Inside the walkthrough'}</h2></div><button autoFocus className="iconButton" onClick={()=>setPanel(null)} aria-label="Close dialog"><X/></button></div>
@@ -194,11 +251,14 @@ function App(){
           {tab==='drawing'?<>
             <h3>{draw.subtitle}</h3><div className="toolRow"><button aria-pressed={tool==='place'} onClick={()=>{setTool('place');setPts([]);setSheetMsg('');}}><Navigation/>Place me</button><button aria-pressed={tool==='measure'} onClick={()=>{setTool('measure');setControl(undefined);setSheetMsg('');}}><Ruler/>Measure</button></div>
             <p className="toolHint" role="status">{sheetMsg || (tool==='place'?'Click clear floor to enter there, or choose a viewpoint below.':pts.length===2?`Model distance: ${Math.hypot(pts[0][0]-pts[1][0],pts[0][1]-pts[1][1]).toFixed(2)} m. Click to start another measurement.`:pts.length?'Choose the second point.':'Choose two points for a level-local model distance.')}</p>
+            {ready&&sheet==='G'&&<SouthDiningSwitch design={s} select={chooseFinish} visit={viewWall}/>}
+            {ready&&sheet==='F'&&<OfficeSwitch design={s} select={chooseFinish} visit={viewWall}/>}
             <span className="eyebrow">VIEWPOINTS</span><ol className="stops">{draw.stops.map((v,j)=><li key={v.name}><button disabled={!ready} onClick={()=>visit(sheet,j)}><b>{j+1}</b>{v.name}<ArrowUpRight/></button></li>)}</ol>
           </>:<>
             <h3>Dimension controls</h3><p className="toolHint">Select a dimension to locate it on the model plan.</p><div className="dimList">{draw.dims.map((d,j)=><button key={d.text} aria-pressed={control===j} onClick={()=>{setControl(j);setPts([]);}}><Ruler/>{d.text}</button>)}</div>
             <h4>Placement notes</h4><p>{draw.notes}</p>
-            {sheet==='G'&&s.glazing==='panorama'&&<p>Panorama changes the model only. The register below and the PDF show the original openings.</p>}
+            <p>Floor-level glazing reaches the ceiling in the model. The register and PDF retain the original opening heights and spacing.</p>
+            {sheet==='G'&&<p>The south windows are combined into wide glazed openings. The narrow pool follows the front garden sketch; its dimensions are approximate.</p>}
             <details><summary>Facade opening register</summary><table><thead><tr><th>ID</th><th>W × H (m)</th><th>Sill (m)</th></tr></thead><tbody>{draw.walls.flatMap(w=>w.gaps).filter(g=>g.id).sort((a,b)=>a.id!.localeCompare(b.id!)).map(g=><tr key={g.id}><td>{g.id}</td><td>{g.w.toFixed(2)} × {g.h.toFixed(2)}</td><td>{g.sill===undefined?'Unknown':g.sill.toFixed(2)}</td></tr>)}</tbody></table></details>
           </>}
         </div></div>
@@ -210,11 +270,14 @@ function App(){
           <p>Choose <b>Daylight</b>, <b>Golden hour</b> or <b>Night</b>. Try Night from <b>Facing the garden</b> for the path lights, then <b>Real site · garden panorama</b> to look back at the lit house.</p>
           <p>Walk toward a door to open it. On 01, choose <b>Primary suite doors</b> for the white country pair or <b>Office glazing</b> for the steel and glass front opposite the stairs.</p>
           <p>In the office or on its landing, use the office door button or press <b>E</b> to hold it open or closed. Step clear before closing. Leave the area or choose a viewpoint to restore automatic operation.</p>
-          <p>Choose <b>Living armchairs</b> to compare <b>Upholstered</b> and <b>Oak sling</b> in the entrance living room. Both the armchair choice and stair finish carry over to other plans and photos. <b>Oak bar stools</b> faces the garden island.</p>
-          <p>Open <b>Kitchen</b> to change the end panel and worktops. <b>Glass display</b> adds a lit cabinet under the island. <b>Panorama</b> replaces the garden wall with full-height glass; walk through the sliding centre panel. Select one numbered stool or all six and pull them out or tuck them in.</p>
+          <p>On <b>01</b> or in <b>Stairs</b>, switch <b>Bedroom floor</b> to <b>Bridge</b> for a double-height space. Try <b>Bridge overlook</b> upstairs or <b>Double height</b> from below. Choose <b>Office</b> to restore the desks, glazing and floor.</p>
+          <p>Choose <b>Front living</b> for the south house. Click <b>South dining</b> to face the west wall, then compare <b>West window</b> and <b>By island</b>. The TV wall finish is independent here. Try <b>South sink &amp; fridge</b> or walk through the glass doors to the pool.</p>
+          <p>Choose <b>Living armchairs</b> to compare <b>Upholstered</b> and <b>Oak sling</b> in both living rooms. Both the armchair choice and stair finish carry over to other plans and photos. <b>Oak bar stools</b> faces the garden island.</p>
+          <p>Open <b>Kitchen</b> to change both islands and worktops. <b>Glass display</b> adds a lit cabinet under the island. In the garden kitchen, select one numbered stool or all six and pull them out or tuck them in.</p>
+          <p>Click <b>Garden facade</b> in Kitchen to face the full-height glazing. Keep the plan spacing, narrow the wall between adjacent windows to <b>30 cm</b> or <b>10 cm</b>, or choose <b>Panorama</b> for continuous glass with an automatic sliding centre panel.</p>
           <p>Click <b>TV wall</b> or <b>Stair wall</b> in the bottom bar to face that wall. The finish buttons keep your camera still. Compare the original oak and stone, natural stone or exposed concrete around the same fireplace. The main stair wall switches independently between plaster and exposed concrete.</p>
-          <p>Choose <b>Oak staircase</b> or <b>Upper staircase</b> and switch <b>Stair mesh</b> between Black and White to compare the frames and nets from the same spot. Choose <b>Stairwell to roof</b> to look up through the landings.</p>
-          <dl><dt>Walk</dt><dd>W / A / S / D. Hold Shift to move faster. Up and Down also walk.</dd><dt>Look</dt><dd>Drag the scene, or turn with Left and Right. Free look follows your mouse until Esc.</dd><dt>Touch</dt><dd>Hold the movement pad and drag the scene with your other thumb.</dd><dt>Basement stair</dt><dd>Compare Front door view with Basement stair landing. From the landing, walk straight down and turn along the divider. The welcome closet is beside the stair, not across it.</dd><dt>Change level</dt><dd>Take the stairs or choose B1, G, 01 or 02. Use Viewpoint to enter either living wing.</dd><dt>Inspect</dt><dd>Cutaway opens the selected floor. Exterior shows the stacked house. Drag to orbit; scroll or pinch to zoom.</dd></dl></div>
+          <p>Open <b>Stairs</b> to compare the original staircase with open black steel and solid oak treads. Choose <b>Glass</b>, looped <b>Iron</b>, <b>Mesh</b> or <b>Vertical bars</b> with either stair type. Pick black (default), white or a custom color for the metalwork. Use <b>Front</b>, <b>Side</b> or <b>Landing</b> for another angle.</p>
+          <dl><dt>Walk</dt><dd>W / A / S / D. Hold Shift to move faster. Up and Down also walk.</dd><dt>Measure</dt><dd>Choose <b>Measure</b> or press <b>M</b>, then click two surfaces. The live tape follows the cursor and snaps to corners and square runs. Esc clears; Backspace removes the last tape. <b>Dimensions</b> shows the room, ceiling and furniture sizes around you.</dd><dt>Look</dt><dd>Drag the scene, or turn with Left and Right. Free look follows your mouse until Esc.</dd><dt>Touch</dt><dd>Hold the movement pad and drag the scene with your other thumb.</dd><dt>Basement stair</dt><dd>Compare Front door view with Basement stair landing. From the landing, walk straight down and turn along the divider. The welcome closet is beside the stair, not across it.</dd><dt>Change level</dt><dd>Take the stairs or choose B1, G, 01 or 02. Use Viewpoint to enter either living wing.</dd><dt>Inspect</dt><dd>Cutaway opens the selected floor. Exterior shows the stacked house. Drag to orbit; scroll or pinch to zoom.</dd></dl></div>
           <div><h3>What is to scale?</h3><p>One model unit equals one metre. The supplied 1:100 placement sheet and measurement extraction set the dimensioned runs, room cuts and 35 paired facade openings.</p>
           <p>Basement −2.95 m, ground +0.01 m and first +3.41 m use the printed spot levels. The attic’s +0.00 tags have an unresolved datum: <b>+6.61 m is assumed</b>.</p><p>Stacking follows the depicted stairs provisionally. Unscheduled partitions and doors, sill defaults, ceiling and roof heights, flights, joinery, furnishings, glazing and landscaping are interpretations. The open panels are for touring, not a door schedule.</p>
           <p className="note">A design visualization, not an as-built survey or construction drawing. See Plan evidence on each floor.</p></div></div>

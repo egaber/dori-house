@@ -1,30 +1,36 @@
-import { H,rect,win } from './plan';
-import type { FittedKitchen,Item,Level,Wall } from './plan';
+import { H,rect,sillOf,win } from './plan';
+import type { FittedKitchen,Gap,Item,Level,Wall } from './plan';
+import { southFront } from './south';
+import type { SouthDining } from './south';
 
 export type Island=Extract<FittedKitchen,{k:'island'}>;
 export type KitchenRun=Extract<FittedKitchen,{k:'kitchen'}>;
 export const maxPull=34;
 export const tucked:readonly number[]=[0,0,0,0,0,0];
+export const pierWidths={gap30:30,gap10:10} as const;
+export type Glazing='plan'|keyof typeof pierWidths|'panorama';
 export interface GardenDesign {
   islandEnd:'waterfall'|'oak'|'fluted';
   worktop:'quartz'|'marble';
   islandFront:'oak'|'glass';
-  glazing:'plan'|'panorama';
+  glazing:Glazing;
+  southDining:SouthDining;
   stools:readonly number[];
 }
 export function readDesign(params:URLSearchParams):GardenDesign{
-  const end=params.get('islandEnd'),stools=params.get('stools')?.split(',').map(Number);
+  const end=params.get('islandEnd'),glazing=params.get('glazing'),stools=params.get('stools')?.split(',').map(Number);
   return {
     islandEnd:end==='oak'||end==='fluted'?end:'waterfall',
     worktop:params.get('worktop')==='marble'?'marble':'quartz',
+    southDining:params.get('southDining')==='island'?'island':'west',
     islandFront:params.get('islandFront')==='glass'?'glass':'oak',
-    glazing:params.get('glazing')==='panorama'?'panorama':'plan',
+    glazing:glazing==='panorama'||glazing==='gap30'||glazing==='gap10'?glazing:'plan',
     stools:stools?.length===6&&stools.every(n=>Number.isInteger(n)&&n>=0&&n<=maxPull)?stools:tucked,
   };
 }
 export function writeDesign(params:URLSearchParams,d:GardenDesign){
   const defaults=readDesign(new URLSearchParams());
-  for(const key of ['islandEnd','worktop','islandFront','glazing'] as const){
+  for(const key of ['islandEnd','worktop','islandFront','glazing','southDining'] as const){
     if(d[key]===defaults[key])params.delete(key);else params.set(key,d[key]);
   }
   if(d.stools.some(Boolean))params.set('stools',d.stools.join(','));
@@ -32,7 +38,7 @@ export function writeDesign(params:URLSearchParams,d:GardenDesign){
 }
 
 export const isGardenIsland=(i:Item):i is Island&{fit:'oak'}=>i.k==='island'&&i.fit==='oak';
-export const isGardenRun=(l:Level,i:Item)=>l.id==='G'&&i.k==='kitchen'&&i.fit!=='low-galley';
+export const isGardenRun=(l:Level,i:Item)=>l.id==='G'&&i.k==='kitchen'&&i.fit!=='sink-niche';
 
 export function hobZones({x,y,w,d}:{x:number;y:number;w:number;d:number}){
   const cols=w>.45?2:1,rad=d>.45?.091:cols===1?.066:.079;
@@ -41,12 +47,14 @@ export function hobZones({x,y,w,d}:{x:number;y:number;w:number;d:number}){
   }));
 }
 
+export const tallBay=.60;
 export function wallFit(i:KitchenRun,garden:boolean){
   const {w,fit}=i,l=-w/2,r=w/2,tall=fit==='appliance-wall',small=fit==='window-run';
-  const workLeft=tall?l+.675+1.19:l,hand=i.a===-90?-1:1;
-  const sinkX=tall?workLeft+(r-workLeft)*.34:small?(garden?hand:1)*(l+w*.34):-w*.11;
+  const bank=fit==='sink-niche'?2*tallBay:0;
+  const workLeft=tall?l+.675+1.19:l+bank,workRight=r-bank,hand=i.a===-90?-1:1;
+  const sinkX=tall?workLeft+(r-workLeft)*.34:small?(garden?hand:1)*(l+w*.34):0;
   const hob=garden?{x:hand*(r-.80),y:0,w:.60,d:.50}:small?{x:r-.38,y:.012,w:.32,d:.43}:null;
-  return {l,r,workLeft,sinkX,sinkW:garden||!small?.575:.445,hob};
+  return {l,r,workLeft,workRight,sinkX,sinkW:garden||!small?.575:.445,hob};
 }
 
 // Work from the dining end toward the hob. The two east-wall kitchens are mirrored.
@@ -61,7 +69,9 @@ export function islandLayout(i:Island){
 }
 export function frontBody(i:Island){
   const back=i.d/2-.026,front=-i.d/2+Math.min(.30,i.d*.275);
-  return {front,back,cy:(front+back)/2,depth:back-front,w:i.w-.060};
+  const w=i.w-.060,wineW=.42,wineX=-w/2+wineW/2+.022;
+  const hob={x:-i.w*.235,y:i.d*.124,w:.60,d:.43};
+  return {front,back,cy:(front+back)/2,depth:back-front,w,wineW,wineX,left:wineX+wineW/2+.009,right:w/2-.016,hob};
 }
 export function islandSeats(i:Island,pulls:readonly number[]=tucked){
   const {w,d}=i;
@@ -79,14 +89,40 @@ export function islandSeats(i:Island,pulls:readonly number[]=tucked){
 }
 
 export const isGardenWall=(l:Level,w:Wall)=>l.id==='G'&&w.axis==='x'&&w.line===16.05;
-export function gardenFront(l:Level,glazing:GardenDesign['glazing']){
+const tallGlass=(g:Gap)=>!!g.id&&!g.leaf&&sillOf(g)===0;
+
+// Keep the PDF register intact. Only floor-level glazing meets the local ceiling.
+function modelWall(l:Level,w:Wall,pierCm?:number):Wall{
+  if(!w.gaps.some(tallGlass))return w;
+  const gaps=w.gaps.map(g=>tallGlass(g)?{...g,h:l.clear}:g);
+  if(pierCm!==undefined)for(let j=1;j<gaps.length;j++){
+    const a=gaps[j-1],b=gaps[j];
+    if(!tallGlass(a)||!tallGlass(b))continue;
+    // Widen both openings equally, keeping the pier centre and outer jambs fixed.
+    const extra=Math.max(0,b.at-(a.at+a.w)-pierCm/100)/2;
+    a.w+=extra;b.at-=extra;b.w+=extra;
+  }
+  return {...w,gaps};
+}
+export function permanentWalls(l:Level){
+  return l.walls.filter(w=>!isGardenWall(l,w)).map(w=>southFront(l,modelWall(l,w)));
+}
+export function gardenFront(l:Level,glazing:Glazing){
   const walls=l.walls.filter(w=>isGardenWall(l,w));
-  if(glazing==='plan'||!walls.length)return walls;
+  if(glazing!=='panorama')return walls.map(w=>modelWall(l,w,glazing==='plan'?undefined:pierWidths[glazing]));
+  if(!walls.length)return [];
   const {lo,line,t}=walls[0],hi=walls[walls.length-1].hi;
   const glass=win('Panorama',lo+t,hi-lo-2*t,l.clear,0,true);
   return [H(line,lo,hi,t,[{...glass,slider:{lo:4.62,hi:7.35}}])];
 }
-export function visibleWalls(l:Level,glazing:GardenDesign['glazing']){
-  return l.id==='G'&&glazing==='panorama'
-    ?[...l.walls.filter(w=>!isGardenWall(l,w)),...gardenFront(l,glazing)]:l.walls;
+export function gardenGapCm(l:Level){
+  for(const w of gardenFront(l,'plan')){
+    for(let j=1;j<w.gaps.length;j++){
+      const a=w.gaps[j-1],b=w.gaps[j];
+      if(tallGlass(a)&&tallGlass(b))return Math.round((b.at-a.at-a.w)*100);
+    }
+  }
+}
+export function visibleWalls(l:Level,glazing:Glazing){
+  return [...permanentWalls(l),...gardenFront(l,glazing)];
 }

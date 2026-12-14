@@ -1,13 +1,14 @@
 import { memo, useRef } from 'react';
 import type { MouseEvent } from 'react';
-import { levels,byId } from './levels';
+import { levels,byId,bridgeDeck,bridgeGuard } from './levels';
 import { stairs,basementFlight,windowTreads } from './navigation';
 import type { Step } from './navigation';
 import { basementAccess } from './stairAccess';
 import { benchLayout,wardrobePanels } from './entry';
-import { hobZones,islandSeats,islandLayout,isGardenRun,visibleWalls,wallFit } from './gardenDesign';
+import { frontBody,hobZones,islandSeats,islandLayout,isGardenRun,visibleWalls,wallFit,tallBay } from './gardenDesign';
 import type { GardenDesign } from './gardenDesign';
-import { wallParts,wallRect,doorSpan,footprint,placedRect,site,wardrobeFront } from './plan';
+import { wallParts,wallRect,doorSpan,footprint,placedRect,pools,southLawns,wardrobeFront } from './plan';
+import { diningChairs,diningLocations,tableDiameter } from './south';
 import type { Level,Pt,Rect,Wall,Gap } from './plan';
 
 const box=(r:Rect)=>({x:r.x,y:r.y,width:r.X-r.x,height:r.Y-r.y});
@@ -32,22 +33,50 @@ function Tread({t,style,counted}:{t:Step;style:string;counted?:boolean}){
   const props={className:style,'data-window-tread':counted?t.n:undefined};
   return t.triangle?<polygon {...props} points={t.triangle.map(p=>p.join(',')).join(' ')}/>:<rect {...props} {...box(t.r)}/>;
 }
-const Drawing=memo(function Drawing({l,mini,stools,glazing}:{l:Level;mini:boolean}&Pick<GardenDesign,'stools'|'glazing'>){
+function DoubleHeight({l,mini}:{l:Level;mini:boolean}){
+  if(l.openAbove)return <rect {...box(l.openAbove)} className="treadOver" data-double-height="above"><title>Double height above</title></rect>;
+  if(!l.openBelow)return null;
+  const {x,y,X,Y}=l.openBelow;
+  return <g data-double-height="below">
+    <rect {...box(bridgeDeck)} className="fiveTreads"><title>Bedroom bridge</title></rect>
+    <rect {...box(l.openBelow)} className="plot"><title>Open to ground floor</title></rect>
+    <path d={`M${x} ${y}L${X} ${Y}M${x} ${Y}L${X} ${y}`} className="treadOver"/>
+    <rect {...box(bridgeGuard)} className="window"><title>Bridge railing</title></rect>
+    {!mini&&<text className="descentLabel" transform={`translate(${(x+X)/2} ${(y+Y)/2+.31}) scale(1 -1)`} textAnchor="middle">OPEN</text>}
+  </g>;
+}
+const Drawing=memo(function Drawing({l,mini,stools,glazing,southDining}:{l:Level;mini:boolean}&Pick<GardenDesign,'stools'|'glazing'|'southDining'>){
   return <>
     {l.deck.map((r,j)=><rect key={`d${j}`} {...box(r)} className="plot"/>)}
-    {l.id==='G'&&<rect {...box(site.yardFeature)} className="yardFeature"/>}
+    {l.id==='G'&&<>
+      {southLawns.map((r,j)=><rect key={j} {...box(r)} className="lawn"><title>South lawn</title></rect>)}
+      {pools.map((r,j)=><rect key={j} {...box(r)} className="yardFeature"><title>{j?'South pool · illustrative':'Garden pool'}</title></rect>)}
+    </>}
     {l.floor.map((r,j)=><rect key={`s${j}`} {...box(r)} className="slab"/>)}
+    <DoubleHeight l={l} mini={mini}/>
+    {l.id==='G'&&<g data-south-dining={southDining} transform={`translate(${diningLocations[southDining].join(' ')})`}>
+      <title>South dining · Ø 96 cm</title>
+      {diningChairs.map(c=><rect key={c.a} transform={`translate(${c.x} ${c.y}) rotate(${c.a})`}
+        x={-c.w/2} y={-c.d/2} width={c.w} height={c.d} rx=".09" className="fixture"/>)}
+      <circle r={tableDiameter/2} className="fixture"/>
+    </g>}
     {[...l.wet,...l.raw].map((r,j)=><rect key={`r${j}`} {...box(r)} className="wet"/>)}
     {l.items.filter(i=>i.k!=='art'&&i.k!=='rug'&&i.k!=='lamp').map((i,j)=>{
       const r=footprint(i);
-      if(i.k==='island'||(i.k==='kitchen'&&isGardenRun(l,i))){
-        const sink=i.k==='kitchen'?wallFit(i,true):null;
-        const hob=i.k==='island'&&i.fit==='oak'?islandLayout(i).hob:sink?.hob;
+      if(i.k==='fridge'&&i.fit==='recess')return <g key={j} data-south-fridge="">
+        <rect {...box(r)} className="fixture"><title>Recessed refrigerator</title></rect>
+        <path d={`M${r.x+.05} ${r.y}V${r.Y}M${r.x} ${i.y}h.05`} stroke="var(--cp-text)" strokeWidth=".042"/>
+      </g>;
+      if(i.k==='island'||(i.k==='kitchen'&&l.id==='G')){
+        const sink=i.k==='kitchen'?wallFit(i,isGardenRun(l,i)):null;
+        const hob=i.k==='island'?(i.fit==='oak'?islandLayout(i).hob:frontBody(i).hob):sink?.hob;
         return <g key={j} data-island={i.k==='island'?i.fit:undefined} transform={`translate(${i.x} ${i.y}) rotate(${i.a})`}>
           <rect x={-i.w/2} y={-i.d/2} width={i.w} height={i.d} className="fixture"><title>{sink?'Sink wall':'Six-seat island'}</title></rect>
+          {sink&&i.fit==='sink-niche'&&[sink.l,sink.l+tallBay,sink.workRight,sink.workRight+tallBay].map(x=>
+            <rect key={x} data-south-tall="" x={x} y={-i.d/2} width={tallBay} height={i.d} className="stoolFoot"><title>60 cm tall cabinet</title></rect>)}
           {i.k==='island'&&islandSeats(i,stools).map((seat,n)=><rect key={n} {...box(seat.bounds)} rx=".13" className="fixture stoolFoot" data-stool={n+1}/>)}
           {sink&&<rect x={sink.sinkX-sink.sinkW/2} y="-.20" width={sink.sinkW} height=".38" rx=".05" className="sinkBowl"><title>Sink</title></rect>}
-          {hob&&<g data-hob={sink?'wall':'island'}>
+          {hob&&<g data-hob={sink?'wall':i.fit==='pine'?'south-island':'island'}>
             <rect x={hob.x-hob.w/2} y={hob.y-hob.d/2} width={hob.w} height={hob.d} rx=".025" className="lowWall"/>
             {hobZones(hob).map(({x,y,rad},k)=><circle key={k} cx={x} cy={y} r={rad} stroke="var(--cp-surface)" strokeWidth=".03" fill="none"/>)}
           </g>}
@@ -90,7 +119,7 @@ const Drawing=memo(function Drawing({l,mini,stools,glazing}:{l:Level;mini:boolea
     {visibleWalls(l,glazing).map((w,j)=><g key={j}>
       {wallParts(w,l.clear).filter(s=>s.type==='wall'&&(s.bottom===0&&s.top>.09)).map((s,k)=><rect key={k} {...box(s.bounds)} className={s.top<1.6?'lowWall':'wall'}/>)}
       {w.gaps.filter(g=>g.id&&!g.leaf).map(g=><rect key={g.id} {...box(wallRect(w,g.at,g.at+g.w,.048))} className="window"/>)}
-      {w.gaps.map(g=>g.slider&&<path key={g.id} data-garden-slider="" stroke="var(--cp-text)" strokeWidth=".048" d={`M${g.slider.lo} ${w.line-.10}H${g.slider.hi}`}><title>Automatic sliding panel</title></path>)}
+      {w.gaps.map(g=>g.slider&&<path key={g.id} data-garden-slider={g.id==='Panorama'?'':undefined} data-south-slider={g.id!=='Panorama'?g.id:undefined} stroke="var(--cp-text)" strokeWidth=".048" d={`M${g.slider.lo} ${w.line-.10}H${g.slider.hi}`}><title>Automatic sliding panel</title></path>)}
       {w.gaps.filter(g=>g.leaf).map(g=><g key={g.at} data-door={g.leaf}>
         {g.leaf==='concealed'?<><title>{l.id==='F'?'Concealed ensuite door':'Concealed room door'}</title><path className="treadOver" d={`M${g.at} ${wardrobeFront(w)}h${g.w}`}/></>:
           g.leaf==='entrance'?<rect {...box(wallRect(w,g.at,g.at+g.w,.086))} className="lowWall"><title>Entrance door</title></rect>:
@@ -114,7 +143,7 @@ export function PlanView({l,design,mini=false,position,yaw=0,points=[],control,o
   }
   return <svg className={`planDrawing ${mini?'miniDrawing':''}`} aria-label={`${l.name} model plan, sheet-up orientation`} role="img" viewBox={bounds.join(' ')} onClick={click}>
     <g ref={ref} transform="scale(1 -1)">
-      <Drawing l={l} mini={mini} stools={design.stools} glazing={design.glazing}/>
+      <Drawing l={l} mini={mini} stools={design.stools} glazing={design.glazing} southDining={design.southDining}/>
       {measure&&<g className="measureLine">
         <line x1={measure[0][0]} y1={measure[0][1]} x2={measure[1][0]} y2={measure[1][1]}/>
         {measure.map(([x,y],j)=><circle key={j} cx={x} cy={y} r=".12"/>)}
