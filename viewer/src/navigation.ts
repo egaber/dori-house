@@ -1,0 +1,261 @@
+import { byId, levels } from './levels';
+import { inside, rect, footprint,placedRect,placedPoint, wallParts, site, externalWell, rearWell, trees, wardrobeHeight } from './plan';
+import { benchLayout } from './entry';
+import { islandSeats } from './kitchen';
+import type { Id, Pt, Rect, Level, Wall, Part } from './plan';
+import { basementAccess as access } from './stairAccess';
+import { flightLine,railBottom,railTop } from './stairRails';
+
+export const EYE = 1.62, RADIUS = .17;
+export interface Step { r: Rect; h: number; n: number; v: Pt; triangle?:[Pt,Pt,Pt] }
+export interface Stair { lower: Id; upper: Id; path: Pt[]; w: number; steps: Step[]; holes: Rect[]; exterior: boolean; railSide:1|-1 }
+const span = (a: Pt,b: Pt,w: number): Rect =>
+  a[1]===b[1] ? rect(Math.min(a[0],b[0]),a[1]-w/2,Math.max(a[0],b[0]),a[1]+w/2) :
+    rect(a[0]-w/2,Math.min(a[1],b[1]),a[0]+w/2,Math.max(a[1],b[1]));
+function stair(lower: Id, upper: Id, path: Pt[], w: number, railSide:1|-1, exterior=false,topCount?:number): Stair {
+  const steps: Step[]=[], runs:{a:Pt;b:Pt;v:Pt;len:number;count:number}[]=[];
+  const low=byId[lower].ffl, rise=byId[upper].ffl-low, n=Math.round(rise/.173);
+  for(let k=1;k<path.length;k++){
+    const p=path[k-1],q=path[k], v:Pt=[Math.sign(q[0]-p[0]),Math.sign(q[1]-p[1])];
+    const a:Pt=[p[0]+v[0]*(k===1?0:w/2),p[1]+v[1]*(k===1?0:w/2)];
+    const b:Pt=[q[0]-v[0]*(k===path.length-1?0:w/2),q[1]-v[1]*(k===path.length-1?0:w/2)];
+    runs.push({a,b,v,len:Math.hypot(b[0]-a[0],b[1]-a[1]),count:0});
+  }
+  if(topCount!==undefined&&(runs.length!==2||!Number.isInteger(topCount)||topCount<3||topCount>=n))throw new Error('Invalid turning-flight tread count.');
+  const total=runs.reduce((a,r)=>a+r.len,0); let used=0,cum=0;
+  for(const [k,r] of runs.entries()){
+    cum+=r.len;r.count=topCount===undefined?Math.round(cum/total*n)-used:k===0?n-topCount:topCount-2;
+    for(let j=0;j<r.count;j++){
+      const p:Pt=[r.a[0]+r.v[0]*r.len*j/r.count,r.a[1]+r.v[1]*r.len*j/r.count];
+      const q:Pt=[r.a[0]+r.v[0]*r.len*(j+1)/r.count,r.a[1]+r.v[1]*r.len*(j+1)/r.count];
+      steps.push({r:span(p,q,w),h:low+rise*(++used)/n,n:used,v:r.v});
+    }
+    if(k<runs.length-1){
+      const [x,y]=path[k+1];
+      const square=rect(x-w/2,y-w/2,x+w/2,y+w/2);
+      if(topCount===undefined)steps.push({r:square,h:low+rise*used/n,n:used,v:[0,0]});
+      else{
+        // Two winder treads occupy the existing corner instead of compressing
+        // all five treads into the part of the opening beyond the room wall.
+        const out=runs[k+1].v,corner=(a:number,b:number):Pt=>[x+(a*r.v[0]+b*out[0])*w/2,y+(a*r.v[1]+b*out[1])*w/2];
+        const inner=corner(-1,1),outer=corner(1,-1);
+        for(const triangle of [[inner,corner(-1,-1),outer],[inner,outer,corner(1,1)]] satisfies [Pt,Pt,Pt][])
+          steps.push({r:square,triangle,h:low+rise*(++used)/n,n:used,v:[0,0]});
+      }
+    }
+  }
+  // Open the slab wherever a climber needs headroom; also trim the vertical ceiling below it.
+  const holes=steps.filter(s=>s.h+2.10>byId[upper].ffl-.24).map(s=>s.r);
+  return {lower,upper,path,w,steps,holes,exterior,railSide};
+}
+function face(id:Id,axis:Wall['axis'],line:number,side:1|-1){
+  const l=byId[id],w=l.walls.find(v=>v.axis===axis&&v.line===line);
+  if(!w)throw new Error(`Missing ${id} stair reference wall at ${line}`);
+  return l.offset[axis==='x'?1:0]+w.line+side*w.t/2;
+}
+// The ground drawing shows two back-to-back bays at the 20 cm divider.
+// In particular, the *descending* garden return shares the ascending bay;
+// it is not a second opening in the living-room floor.
+const gardenBay=face('G','x',9.32,1),gardenReturn=face('G','y',7.26,-1);
+const frontBay=face('G','x',9.32,-1),frontReturn=face('G','y',6.54,-1);
+const rearX=gardenReturn-.90/2,rearY=gardenBay+.90/2;
+const gardenLip=12.45,atticRearY=face('A','x',6.69,1)+.90/2,atticFrontY=face('A','x',6.69,-1)-.90/2;
+const atticWest=face('A','y',4.22,1)+.90/2,atticEast=face('A','y',7.12,-1)-.90/2;
+const upperFrontX=face('A','y',6.45,-1)-.90/2,firstFrontX=face('F','y',6.43,-1)-.90/2;
+const balconyX=face('F','y',2.56,1)+.90/2,outsideX=face('B','y',11.80,1)+1.08/2;
+// Both faces of each slab use the same cut in world coordinates. The wide core
+// includes the open centre of the U, not just the individual tread footprints.
+export const gardenWell=rect(atticWest-.45,gardenBay,gardenReturn,gardenLip);
+export const roofWell=rect(atticWest-.45,atticRearY-.45,atticEast+.45,12.47);
+const frontWell=rect(balconyX-.45,frontBay-.90,firstFrontX+.45,frontBay);
+export const basementFlight=stair('B','G',[[2.60,rearY],[rearX,rearY],[rearX,access.lip]],access.width,1,false,access.count);
+export const windowTreads=basementFlight.steps.filter(t=>t.triangle||t.v[1]===1);
+export const gardenUp=stair('G','F',[[3.23,rearY],[rearX,rearY],[rearX,gardenLip]],.90,1);
+const frontUp=stair('G','F',[[1.40,frontBay-.45],[firstFrontX,frontBay-.45],[firstFrontX,6.52]],.90,-1);
+const roofUp=stair('F','A',[[atticWest,gardenLip],[atticWest,atticRearY],[atticEast,atticRearY],[atticEast,roofWell.Y]],.90,1);
+const upperFront=stair('F','A',[[balconyX,7.77],[balconyX,atticFrontY],[upperFrontX,atticFrontY],[upperFrontX,6.37]],.90,-1);
+gardenUp.holes=[gardenWell];
+roofUp.holes=[roofWell];
+frontUp.holes=[frontWell,rect(firstFrontX-.45,6.52,frontWell.X,frontWell.y)];
+upperFront.holes=upperFront.steps.map(t=>t.r);
+// The two corner sheets place the entry farther along the side well. End the
+// illustrative exterior run at the near edge of its paved landing, not under it.
+const sideDoor=byId.G.walls.flatMap(w=>w.gaps).find(g=>g.id==='G11');
+const outerLanding=sideDoor&&sideDoor.at>12.52?sideDoor.at-.32:17.23;
+export const stairs: Stair[]=[
+  basementFlight,
+  stair('B','G',[[1.40,frontBay-.91/2],[frontReturn-.91/2,frontBay-.91/2],[frontReturn-.91/2,6.51]],.91,-1),
+  stair('B','G',[[outsideX,11.43],[outsideX,outerLanding]],1.08,-1,true),
+  gardenUp,frontUp,roofUp,upperFront,
+];
+export const landingGuards:Record<Id,Rect[]>={
+  G:[],B:[],
+  F:[rect(atticWest+.45,gardenLip, rearX-.45,gardenLip+.04),
+    rect(gardenReturn,9.97,gardenReturn+.04,gardenLip),
+    rect(balconyX+.45,frontWell.y-.04,firstFrontX-.45,frontWell.y)],
+  A:[rect(roofWell.x,roofWell.Y,atticEast-.45,roofWell.Y+.04)],
+};
+export const soffit=(s:Stair,t:Step)=>t.h-(s.steps[0].h-byId[s.lower].ffl)-.17;
+export function onTread(t:Step,x:number,y:number){
+  if(!inside(t.r,x,y))return false;
+  if(!t.triangle)return true;
+  const [a,b,c]=t.triangle,cross=(p:Pt,q:Pt)=>(q[0]-p[0])*(y-p[1])-(q[1]-p[1])*(x-p[0]);
+  const sides=[cross(a,b),cross(b,c),cross(c,a)];
+  return Math.min(...sides)>=-1e-8||Math.max(...sides)<=1e-8;
+}
+const intersects=(a:Rect,b:Rect)=>Math.min(a.X,b.X)-Math.max(a.x,b.x)>.0001&&Math.min(a.Y,b.Y)-Math.max(a.y,b.y)>.0001;
+export function enclosureParts(l:Level,w:Wall):Part[]{
+  const parts=wallParts(w,l.clear);
+  if(l.id!=='B')return parts;
+  // The dashed continuation is above the basement WC. Keep the enclosure below
+  // the stair soffit instead of letting a full-height partition cross the flight.
+  const axis=w.axis,hi=axis==='x'?'X':'Y';
+  return parts.flatMap(p=>{
+    const crossing=stairs.filter(s=>s.lower==='B'&&!s.exterior).flatMap(s=>s.steps.filter(t=>intersects(t.r,p.bounds)).map(t=>({r:t.r,top:soffit(s,t)-l.ffl})));
+    if(!crossing.length)return [p];
+    const bounds=p.bounds,cut=[...new Set([bounds[axis],bounds[hi],...crossing.flatMap(c=>[Math.max(c.r[axis],bounds[axis]),Math.min(c.r[hi],bounds[hi])])])].sort((a,b)=>a-b);
+    return cut.slice(1).flatMap((b,i)=>{
+      const a=cut[i],mid=(a+b)/2,top=Math.min(p.top,...crossing.filter(c=>mid>c.r[axis]&&mid<c.r[hi]).map(c=>c.top));
+      return b-a>.0001&&top>p.bottom+.001?[{...p,top,bounds:{...bounds,[axis]:a,[hi]:b}}]:[];
+    });
+  });
+}
+export const shift = (r:Rect,x:number,y:number) => rect(r.x+x,r.y+y,r.X+x,r.Y+y);
+function local(l:Level,r:Rect){return shift(r,-l.offset[0],-l.offset[1]);}
+export const floorHoles=(l:Level)=>stairs.filter(s=>s.upper===l.id).flatMap(s=>s.holes.map(r=>local(l,r)));
+export const ceilingHoles=(l:Level)=>stairs.filter(s=>s.lower===l.id).flatMap(s=>s.holes.map(r=>local(l,r)));
+export type Finish = 'oakFloor'|'limestone'|'concrete'|'pavers'|'grass'|'grate'|'roof';
+export interface Tile { r: Rect; finish: Finish }
+type Region = {r: Rect; finish: Finish|null};
+
+// Orthogonal constructive geometry with last-region precedence. Coalesce each scanline.
+export function tiles(regions: Region[]): Tile[] {
+  const xs=[...new Set(regions.flatMap(s=>[s.r.x,s.r.X]).map(n=>Number(n.toFixed(5))))].sort((a,b)=>a-b);
+  const ys=[...new Set(regions.flatMap(s=>[s.r.y,s.r.Y]).map(n=>Number(n.toFixed(5))))].sort((a,b)=>a-b);
+  const out:Tile[]=[];
+  for(let k=1;k<ys.length;k++){
+    let active:Tile|undefined; const y=(ys[k-1]+ys[k])/2;
+    for(let j=1;j<xs.length;j++){
+      const x=(xs[j-1]+xs[j])/2;let f:Finish|null=null;
+      for(const s of regions) if(inside(s.r,x,y))f=s.finish;
+      if(f && active && active.finish===f){active.r.X=xs[j];continue;}
+      active=undefined;
+      if(f){active={r:rect(xs[j-1],ys[k-1],xs[j],ys[k]),finish:f};out.push(active);}
+    }
+  }
+  return out;
+}
+export function floorTiles(l:Level,ceiling=false):Tile[] {
+  const rs:Region[]=[];
+  const put=(rects:Rect[],finish:Finish|null)=>rs.push(...rects.map(r=>({r,finish})));
+  if(!ceiling) {
+    put(l.deck,l.id==='B'?'concrete':'pavers');
+    if(l.id==='G'){
+      put([rect(0,20.25,15,site.yardEnd),rect(11.97,6.92,15,16.16)],'grass');
+      put([externalWell],null); put([rearWell],'grate');put([rect(4.46,16.16,7.50,17.42)],'pavers');
+      put([rect(11.90,7.15,13.21,10.72)],'grate');put([rect(11.90,10.72,13.21,12.52)],'pavers');
+      put([rect(11.90,outerLanding,13.21,17.62)],'pavers'); put([site.yardFeature],null);
+    }
+  }
+  put(l.floor,ceiling?'roof':'oakFloor');
+  if(!ceiling){put(l.raw,'concrete');put(l.wet,'limestone');}
+  if(ceiling && l.id==='F')put(l.raw,null);
+  put(ceiling?ceilingHoles(l):floorHoles(l),null);
+  return tiles(rs);
+}
+export const floors=new Map<Id,Tile[]>(levels.map(l=>[l.id,floorTiles(l)]));
+interface Collider {r:Rect; low:number; high:number}
+const colliders:Collider[]=[];
+for(const s of stairs){
+  const line=flightLine(s);
+  for(let i=1;i<line.length;i++){
+    const [x,y,z]=line[i-1],[X,Y,Z]=line[i],n=Math.ceil((Z-z)/.18);
+    // Short bands leave the space beneath the rising rail walkable.
+    for(let j=0;j<n;j++){
+      const a=j/n,c=(j+1)/n,dx=X-x,dy=Y-y;
+      const r=rect(x+Math.min(a*dx,c*dx)-.015,y+Math.min(a*dy,c*dy)-.015,
+        x+Math.max(a*dx,c*dx)+.015,y+Math.max(a*dy,c*dy)+.015);
+      colliders.push({r,low:z+a*(Z-z)+railBottom,high:z+c*(Z-z)+railTop});
+    }
+  }
+}
+for(const l of levels){
+  const add=(r:Rect,b:number,h:number)=>colliders.push({r:shift(r,...l.offset), low:l.ffl+b,high:l.ffl+h});
+  for(const r of landingGuards[l.id])add(local(l,r),0,1.04);
+  for(const w of l.walls)for(const p of enclosureParts(l,w))add(p.bounds,p.bottom,p.top);
+  for(const i of l.items){
+    if(i.k==='rug'||i.k==='art')continue;
+    if(i.k==='entryCloset'){
+      const {parts}=benchLayout(i.w,i.d,l.clear,i.style===1);
+      for(const s of parts)add(placedRect(i,s.r),s.low,s.high);
+      continue;
+    }
+    const height=i.k==='kitchen'?(i.fit==='appliance-wall'?l.clear-.025:1.31):
+      ({bed:.65,desk:.78,closet:wardrobeHeight(l.clear),fridge:l.clear-.025,island:.94,dining:.76,sofa:.86,lounge:.84,coffee:.37,media:.66,vanity:.88,shower:1.75,toilet:.56,plant:1.35,shelf:1.0,lamp:1.5})[i.k];
+    // Shower footprints are wet floors, not solid blocks. Only the screen is solid.
+    const r=footprint(i);
+    if(i.k==='shower') add(rect(r.x,r.y,r.x+.025,r.Y),0,height);
+    else add(r,0,height);
+    const chair=(u:number,v:number,w=.37)=>{
+      const a=i.a*Math.PI/180,x=i.x+u*Math.cos(a)-v*Math.sin(a),y=i.y+u*Math.sin(a)+v*Math.cos(a);
+      add(rect(x-w/2,y-w/2,x+w/2,y+w/2),0,.87);
+    };
+    if(i.k==='island')for(const seat of islandSeats(i.w,i.d))add(placedRect(i,seat.bounds),0,.88);
+    if(i.k==='desk')chair(0,-i.d*.56);
+    if(i.k==='dining')for(const s of [-1,1]){
+      if(i.style){chair(0,s*(i.d/2+.22));chair(s*(i.w/2+.19),0);}
+      else for(const j of [-.5,.5])chair(j*i.w*.45,s*(i.d/2+.22));
+    }
+  }
+  if(l.id==='G')for(const [x,y] of trees)add(rect(x-.25,y-.25,x+.25,y+.25),0,1.8);
+}
+const touch=(r:Rect,x:number,y:number,rad:number)=>Math.hypot(x-Math.max(r.x,Math.min(x,r.X)),y-Math.max(r.y,Math.min(y,r.Y)))<rad;
+export function clearAt(x:number,y:number,h:number) {
+  return !colliders.some(c=>h+.21<c.high && h+EYE+.10>c.low && touch(c.r,x,y,RADIUS));
+}
+export const standing=(l:Level,x:number,y:number)=>floors.get(l.id)!.some(s=>inside(s.r,x-l.offset[0],y-l.offset[1]))&&clearAt(x,y,l.ffl);
+export interface Pose {x:number;y:number;h:number;id:Id}
+export function tryStep(p:Pose,x:number,y:number):Pose|undefined{
+  let best=-Infinity, id=p.id;
+  const consider=(h:number,i:Id)=>{if(h<=p.h+.235 && h>=p.h-.25 && h>best){best=h;id=i;}};
+  for(const l of levels){
+    if(Math.abs(p.h-l.ffl)<.251 && floors.get(l.id)!.some(t=>inside(t.r,x-l.offset[0],y-l.offset[1]))) consider(l.ffl,l.id);
+  }
+  let head=Infinity;
+  for(const s of stairs){
+    if(p.h<byId[s.lower].ffl-.26 || p.h>byId[s.upper].ffl+.26)continue;
+    for(const t of s.steps)if(onTread(t,x,y)){
+      consider(t.h,t.h>(byId[s.lower].ffl+byId[s.upper].ffl)/2?s.upper:s.lower);
+      if(t.h>p.h+.235)head=Math.min(head,soffit(s,t));
+    }
+  }
+  if(!Number.isFinite(best)||head-best<EYE+.08||!clearAt(x,y,best))return;
+  return {x,y,h:best,id};
+}
+export function move(p:Pose,dx:number,dy:number):Pose {
+  const n=Math.max(1,Math.ceil(Math.hypot(dx,dy)/.055));
+  for(let k=0;k<n;k++){
+    p=tryStep(p,p.x+dx/n,p.y+dy/n)??tryStep(p,p.x+dx/n,p.y)??tryStep(p,p.x,p.y+dy/n)??p;
+  }
+  return p;
+}
+export interface BenchSpot {id:Id;seat:Pt;stand:Pt;eye:number;yaw:number}
+export const benchSpots:BenchSpot[]=levels.flatMap(l=>l.items.flatMap(i=>{
+  if(i.k!=='entryCloset')return [];
+  const b=benchLayout(i.w,i.d,l.clear,i.style===1),u=b.seat.x+b.opening*(b.reverse?.33:.66);
+  const world=(v:number):Pt=>{const [x,y]=placedPoint(i,u,v);return [x+l.offset[0],y+l.offset[1]];};
+  const seat=world(-i.d*.085),stand=world(-i.d/2-.32);
+  return [{id:l.id,seat,stand,eye:b.seatTop+.76,yaw:Math.atan2(seat[0]-stand[0],stand[1]-seat[1])}];
+}));
+export function reachableBench(p:Pose,yaw:number,reach:number){
+  if(Math.abs(p.h-byId[p.id].ffl)>.02)return;
+  for(const b of benchSpots){
+    if(b.id!==p.id)continue;
+    const dx=b.stand[0]-p.x,dy=b.stand[1]-p.y;
+    if(Math.hypot(dx,dy)>reach)continue;
+    const vx=b.seat[0]-p.x,vy=b.seat[1]-p.y;
+    if(-Math.sin(yaw)*vx+Math.cos(yaw)*vy<.48*Math.hypot(vx,vy))continue;
+    const q=move(p,dx,dy);
+    if(Math.abs(q.h-p.h)<.02&&Math.hypot(q.x-b.stand[0],q.y-b.stand[1])<.015)return b;
+  }
+}
