@@ -76,22 +76,18 @@ npm run test:photo
 
 ## GitHub hosting
 
-The source and original PDFs are stored in the private repository
+The source and original PDFs are stored in the public repository
 [`egaber/dori-house`](https://github.com/egaber/dori-house).
-The standalone walkthrough contains rendered floor plans; publishing it makes
-those drawings visible to website visitors even while the repository is private.
+The code, assets, original PDFs and floor-plan notes are publicly accessible.
 
-GitHub Pages for a private personal repository requires GitHub Pro or another
-eligible plan. The initial Pages setup was rejected because the account's plan
-did not support this private repository. No public website has been enabled.
+**Open or share the walkthrough:** https://egaber.github.io/dori-house/
 
-After upgrading:
+GitHub Pages is enabled with **GitHub Actions** as the build source.
+To publish an updated version:
 
-1. Open **Settings > Pages** in the repository and select **GitHub Actions**
-   as the build source.
+1. Push the updated source to `main`.
 2. Open **Actions > Deploy walkthrough to GitHub Pages > Run workflow** on `main`.
-3. Use the website URL shown by the successful deployment, normally
-   `https://egaber.github.io/dori-house/`.
+3. Wait for the deployment to succeed, then open the website link above.
 
 The workflow tests and builds the viewer, then publishes only the standalone
 HTML as `index.html`. Original PDFs, source files and extraction notes are not
