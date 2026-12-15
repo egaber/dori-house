@@ -1,18 +1,30 @@
 import { memo, useId, useRef } from 'react';
 import type { MouseEvent } from 'react';
+import { NorthDiningMark } from './DiningPanel';
+import type { NorthDiningDesign } from './northDining';
 import { levels,byId,bridgeDeck,bridgeGuard } from './levels';
+import { cinemaScreen,eastGlass,type Projection } from './cinemaDesign';
+import { centralCrossing,centralHearth,type CentralDesign } from './centralDesign';
+import { eastKitchenGlass,pantry,refrigerator,withEastKitchen,worktopSpan } from './eastKitchen';
+import { westOpen,westPartition,westRim } from './switchback';
 import { roofOrigin,roofStyle,type RoofFloor } from './roofFloor';
 import { stairs,basementFlight,windowTreads } from './navigation';
 import type { Step } from './navigation';
 import { basementAccess } from './stairAccess';
 import { withEntry,wardrobePanels } from './entry';
+import { northSeat,livingStop,type LivingDesign } from './living';
+import { movable,moves,northDiningAt,pieceKey,southTable,withFurniture,type Arrangement } from './furniture';
+import { PieceMark } from './PieceMark';
+import { LivingSeat } from './LivingPanel';
 import { entryProjection,mainEntry } from './homeDesign';
 import type { EntryDesign } from './homeDesign';
 import { pergolaLayout,type PergolaDesign } from './pergolaDesign';
-import { frontBody,hobZones,islandSeats,islandLayout,isGardenRun,visibleWalls,wallFit,tallBay } from './gardenDesign';
-import type { GardenDesign } from './gardenDesign';
+import { frontBody,frontEntrance,hobZones,islandSeats,islandLayout,isGardenRun,isGardenWall,visibleWalls,wallFit,tallBay } from './gardenDesign';
+import { defaultFrontDoor,isFrontGap } from './frontDoor';
+import { FrontDoorPlan } from './FrontDoorPanel';
+import type { GardenDesign,GroundOptions } from './gardenDesign';
 import { wallParts,wallRect,doorSpan,footprint,placedRect,pools,southLawns,wardrobeFront } from './plan';
-import { apron,diningChairs,diningLocations,driveGate,drivePaving,gardenGate,outdoorFit,shoeBench,southBeds,southSeating,southWalls,tableDiameter,withSetback } from './south';
+import { apron,diningChairs,driveGate,drivePaving,gardenGate,outdoorFit,shoeBench,southBeds,southSeating,southWalls,tableDiameter } from './south';
 import type { Level,Pt,Rect,Wall,Gap } from './plan';
 
 const box=(r:Rect)=>({x:r.x,y:r.y,width:r.X-r.x,height:r.Y-r.y});
@@ -60,10 +72,15 @@ function RoofJoints({decks,finish}:{decks:Rect[];finish:RoofFloor}){
     {decks.map((r,i)=><rect key={i} {...box(r)} fill={`url(#${pattern})`}><title>{s.label}</title></rect>)}
   </g>;
 }
-const Drawing=memo(function Drawing({l,mini,stools,glazing,southDining,southSetback,roofFloor,...entry}:{l:Level;mini:boolean;roofFloor:RoofFloor}&Pick<GardenDesign,'stools'|'glazing'|'southDining'|'southSetback'>&EntryDesign){
+export const Drawing=memo(function Drawing({l,mini,structure=false,stools,glazing,southDining,southSetback,roofFloor,...entry}:{l:Level;mini:boolean;structure?:boolean;roofFloor:RoofFloor}&Pick<GardenDesign,'stools'|'glazing'|'southDining'|'southSetback'>&EntryDesign&LivingDesign&Arrangement&GroundOptions){
   const projection=l.id==='G'?entryProjection(entry):undefined;
+  const door={...defaultFrontDoor,...entry},front=frontEntrance(l,door);
+  const table=southTable({...entry,southDining}),edits=moves(entry);
+  const items=structure?l.items.filter(i=>!movable(i)):withFurniture(l,{...entry,southSetback});
+  const sourceOf=new Map(items.map((i,j)=>[i,structure?i:l.items[j]]));
   return <>
     {l.deck.map((r,j)=><rect key={`d${j}`} {...box(r)} className="plot"/>)}
+    {l.central&&<rect {...box(centralCrossing)} className="tread"><title>Paved garden crossing</title></rect>}
     {l.id==='A'&&!mini&&<RoofJoints decks={l.deck} finish={roofFloor}/>}
     {l.id==='G'&&<>
       {southLawns.map((r,j)=><rect key={j} {...box(r)} className="lawn"><title>South lawn</title></rect>)}
@@ -77,16 +94,18 @@ const Drawing=memo(function Drawing({l,mini,stools,glazing,southDining,southSetb
     </>}
     {l.floor.map((r,j)=><rect key={`s${j}`} {...box(r)} className="slab"/>)}
     <DoubleHeight l={l} mini={mini}/>
-    {l.id==='G'&&<g data-south-dining={southDining} transform={`translate(${diningLocations[southDining].join(' ')})`}>
+    {!structure&&l.id==='G'&&<g data-south-dining={southDining} transform={`translate(${table.x} ${table.y})${table.a?` rotate(${table.a})`:''}`}>
       <title>South dining · Ø 96 cm</title>
       {diningChairs.map(c=><rect key={c.a} transform={`translate(${c.x} ${c.y}) rotate(${c.a})`}
         x={-c.w/2} y={-c.d/2} width={c.w} height={c.d} rx=".09" className="fixture"/>)}
       <circle r={tableDiameter/2} className="fixture"/>
     </g>}
     {[...l.wet,...l.raw].map((r,j)=><rect key={`r${j}`} {...box(r)} className="wet"/>)}
-    {withEntry(l,entry).map(({item:base,unit,bench,cubbies},j)=>{
+    {withEntry(l,entry,withEastKitchen(l,entry,items)).map(({item:i,unit,bench,cubbies},j)=>{
+      const base=sourceOf.get(i)??i,id=pieceKey(l,base);
+      if(edits[id])return <PieceMark key={id} id={id} i={i} label={i.k} />;
       if(base.k==='art'||base.k==='rug'||base.k==='lamp')return null;
-      const i=withSetback(base,southSetback);
+      if(northSeat(l,i)&&(i.k==='sofa'||i.k==='entryArmchair'))return <LivingSeat key={j} i={i}/>;
       const r=footprint(i);
       if(i.k==='shoeBench')return <g key={j} data-welcome-seat="" data-shoe-bench="" transform={`translate(${i.x} ${i.y})`}>
         <rect x={-i.w/2} y={-i.d/2} width={i.w} height={i.d} className="fixture"><title>Oak storage bench · 130 × 30 cm</title></rect>
@@ -99,6 +118,12 @@ const Drawing=memo(function Drawing({l,mini,stools,glazing,southDining,southSetb
         <rect x={-i.w/2+.063} y={i.d/2-.20} width={i.w-.126} height=".16" rx=".045" className="plot"/>
       </g>;
       if(i.k==='patioTable')return <ellipse key={j} data-patio-table="" cx={i.x} cy={i.y} rx={i.w/2} ry={i.d/2} className="fixture"><title>Garden table</title></ellipse>;
+      if(i.k==='fridge'&&i.fit==='bank')return <g key={j} data-east-bank="" transform={`translate(${i.x} ${i.y}) rotate(${i.a})`}>
+        <title>Tall cabinets and refrigerator · {i.w.toFixed(2)} × {i.d.toFixed(2)} m</title>
+        {[-i.w/2,refrigerator/2].map(x=><rect key={x} x={x} y={-i.d/2} width={pantry} height={i.d} className="fixture"/>)}
+        <rect x={-refrigerator/2} y={-i.d/2} width={refrigerator} height={i.d} className="lowWall"/>
+        <path d={`M0 ${-i.d/2}v${i.d}`} stroke="var(--cp-text)" strokeWidth=".032"/>
+      </g>;
       if(i.k==='fridge'&&i.fit==='recess')return <g key={j} data-south-fridge="">
         <rect {...box(r)} className="fixture"><title>Recessed refrigerator</title></rect>
         <path d={`M${r.x+.05} ${r.y}V${r.Y}M${r.x} ${i.y}h.05`} stroke="var(--cp-text)" strokeWidth=".042"/>
@@ -147,9 +172,18 @@ const Drawing=memo(function Drawing({l,mini,stools,glazing,southDining,southSetb
       if(i.k==='nightstand')return <rect key={j} {...box(r)} className="fixture"><title>Oak nightstand</title></rect>;
       if(i.k==='hamper')return <circle key={j} cx={i.x} cy={i.y} r={i.w/2} className="fixture"><title>Laundry basket</title></circle>;
       if(i.k==='sofa'&&southSeating.includes(base))return <rect key={j} data-south-sofa="" {...box(r)} rx=".09" className="fixture"><title>South sofa · {southSetback} cm back</title></rect>;
+      if(i.k==='sofa'&&i.style===3&&(l.cinema||l.central))return <g key={j} data-cinema-sofa={l.cinema?'':undefined} data-central-sofa={l.central?'':undefined} transform={`translate(${i.x} ${i.y}) rotate(${i.a})`}>
+        <title>Three-seat sofa · {i.w} × {i.d} m</title>
+        <rect x={-i.w/2} y={-i.d/2} width={i.w} height={i.d} rx=".09" className="fixture"/>
+        <rect x={-i.w/2+.04} y={i.d/2-.18} width={i.w-.08} height=".15" rx=".05" className="fixture"/>
+        {[-1,1].map(hand=><path key={hand} stroke="var(--cp-border-strong)" strokeWidth=".03" d={`M${hand*i.w/6} ${-i.d/2}v${i.d-.18}`}/>)}
+      </g>;
       return ['coffee','dining','plant'].includes(i.k)?<ellipse key={j} cx={i.x} cy={i.y} rx={(r.X-r.x)/2} ry={(r.Y-r.y)/2} className="fixture"/>:
         <rect key={j} {...box(r)} rx={i.k==='sofa'||i.k==='bed'?.09:.015} className="fixture"/>;
     })}
+    {l.central&&entry.centralTv&&<rect data-central-tv="" {...box(footprint(centralHearth))} className="lowWall">
+      <title>TV &amp; fireplace · {centralHearth.w.toFixed(2)} m</title>
+    </rect>}
     {stairs.filter(s=>s.lower===l.id).map((s,k)=><g key={k} transform={`translate(${-l.offset[0]} ${-l.offset[1]})`}>
       {s.steps.map((t,j)=><Tread key={j} t={t} style={t.h>byId[s.lower].ffl+.99?'treadOver':'tread'}/>)}
     </g>)}
@@ -162,18 +196,27 @@ const Drawing=memo(function Drawing({l,mini,stools,glazing,southDining,southSetb
         {!mini&&<text className="descentLabel" transform={`translate(${x-dx*.34} ${y-dy*.34}) scale(1 -1)`} textAnchor="middle">{s===basementFlight?`DN · ${basementAccess.count}`:'DN'}</text>}
       </g>;
     })}
-    {visibleWalls(l,glazing).map((w,j)=><g key={j}>
+    {westOpen(l,entry)&&<rect data-west-rail="" {...box(westRim)} className="window"><title>West stair railing</title></rect>}
+    {stairs.filter(s=>s.guards&&(s.lower===l.id||l.id==='A'&&s.upper===l.id)).map(s=>
+      <polyline key={s.lower} data-open-stair="" points={s.guards![0].line.map(([x,y])=>`${x} ${y-l.offset[1]}`).join(' ')}
+        fill="none" stroke="var(--cp-text-muted)" strokeWidth=".035"><title>Open centre · stair railing</title></polyline>)}
+    {visibleWalls(l,glazing,door).map((w,j)=><g key={j} data-west-wall={w===westPartition?'':undefined}>
       {w.guard==='glass'&&<rect data-glass-guard="" {...box(wallRect(w,w.lo,w.hi))} className="window"><title>Clear glass guard · {w.height} m</title></rect>}
       {wallParts(w,l.clear).filter(s=>s.type==='wall'&&(s.bottom===0&&s.top>.09)).map((s,k)=><rect key={k} {...box(s.bounds)} className={s.top<1.6?'lowWall':'wall'}/>)}
-      {w.gaps.filter(g=>g.id&&!g.leaf).map(g=><rect key={g.id} {...box(wallRect(w,g.at,g.at+g.w,.048))} className="window"/>)}
-      {w.gaps.map(g=>g.slider&&<path key={g.id} data-garden-slider={g.id==='Panorama'?'':undefined} data-south-slider={g.id!=='Panorama'?g.id:undefined} stroke="var(--cp-text)" strokeWidth=".048" d={`M${g.slider.lo} ${w.line-.10}H${g.slider.hi}`}><title>Automatic sliding panel</title></path>)}
+      {w.gaps.filter(g=>g.id&&!g.leaf).map(g=><rect key={g.id} data-kitchen-glass={g.id===eastKitchenGlass?'':undefined}
+        data-worktop-window={l.eastKitchen&&g.id===worktopSpan.id?'':undefined} {...box(wallRect(w,g.at,g.at+g.w,.048))} className="window">
+        {(g.id===eastGlass||g.id===eastKitchenGlass)&&<title>East glazing · {g.w.toFixed(2)} × {g.h.toFixed(2)} m</title>}
+        {l.eastKitchen&&g.id===worktopSpan.id&&<title>Worktop window · {g.w.toFixed(2)} × {g.h.toFixed(2)} m</title>}
+      </rect>)}
+      {w.gaps.map(g=>g.slider&&<path key={g.id} data-garden-slider={isGardenWall(l,w)?'':undefined} data-south-slider={!isGardenWall(l,w)?g.id:undefined} stroke="var(--cp-text)" strokeWidth=".048" d={`M${g.slider.lo} ${w.line-.10}H${g.slider.hi}`}><title>Automatic sliding panel</title></path>)}
       {w.gaps.filter(g=>g.leaf).map(g=><g key={g.at} data-door={g.leaf==='concealed'&&projection===0?'interior':g.leaf}>
         {g.leaf==='concealed'&&projection!==0?<><title>{l.id==='F'?'Concealed ensuite door':'Concealed room door'}</title><path className="treadOver" d={`M${g.at} ${wardrobeFront(w,projection)}h${g.w}`}/></>:
-          g.leaf==='entrance'?<rect {...box(wallRect(w,g.at,g.at+g.w,.086))} className="lowWall"><title>Entrance door</title></rect>:
+          g.leaf==='entrance'?(isFrontGap(g)&&front?<FrontDoorPlan w={w} g={g} anchor={front.anchor} design={front.design}/>:
+            <rect {...box(wallRect(w,g.at,g.at+g.w,.086))} className="lowWall"><title>Entrance door</title></rect>):
           <InteriorDoor w={w} g={g}/>}
       </g>)}
     </g>)}
-    {!mini&&l.stops.map((s,j)=><g key={j} transform={`translate(${s.pos[0]} ${s.pos[1]}) scale(1 -1)`}>
+    {!mini&&!structure&&l.stops.map(s=>livingStop(l,s,entry)).map((s,j)=><g key={j} transform={`translate(${s.pos[0]} ${s.pos[1]}) scale(1 -1)`}>
       <circle r=".265" className="pin"/><text className="pinText" y=".095" textAnchor="middle">{j+1}</text>
     </g>)}
   </>;
@@ -189,7 +232,7 @@ function PergolaOutline({design}:{design:PergolaDesign}){
     </text>
   </g>;
 }
-export function PlanView({l,design,mini=false,position,yaw=0,points=[],control,onPoint}:{l:Level;design:GardenDesign&EntryDesign&PergolaDesign&{roofFloor:RoofFloor};mini?:boolean;position?:Pt;yaw?:number;points?:Pt[];control?:number;onPoint?:(p:Pt)=>void}){
+export function PlanView({l,design,mini=false,position,yaw=0,points=[],control,onPoint}:{l:Level;design:GardenDesign&EntryDesign&LivingDesign&PergolaDesign&NorthDiningDesign&Arrangement&CentralDesign&GroundOptions&{roofFloor:RoofFloor;projection:Projection};mini?:boolean;position?:Pt;yaw?:number;points?:Pt[];control?:number;onPoint?:(p:Pt)=>void}){
   const ref=useRef<SVGGElement>(null);
   const siteView=l.id==='G'&&(!mini||(position&&(position[1]>17.1||position[1]<-.6||position[0]>12.9)));
   const bounds=siteView?[-1.3,-29.3,17.6,36.4]:l.id==='A'?[-.94,-14.5,14.4,17.85]:[-1.05,l.id==='B'?-18.55:-17.1,l.id==='B'?15.5:14.6,l.id==='B'?19.6:18.15];
@@ -201,9 +244,17 @@ export function PlanView({l,design,mini=false,position,yaw=0,points=[],control,o
   }
   return <svg className={`planDrawing ${mini?'miniDrawing':''}`} aria-label={`${l.name} model plan, sheet-up orientation`} role="img" viewBox={bounds.join(' ')} onClick={click}>
     <g ref={ref} transform="scale(1 -1)">
-      <Drawing l={l} mini={mini} roofFloor={design.roofFloor} stools={design.stools} glazing={design.glazing} southDining={design.southDining} southSetback={design.southSetback}
-        entryDepth={design.entryDepth} entryStorage={design.entryStorage} entryBench={design.entryBench} entryEnd={design.entryEnd}/>
+      <Drawing l={l} mini={mini} furniture={design.furniture} roofFloor={design.roofFloor} stools={design.stools} glazing={design.glazing} southDining={design.southDining} southSetback={design.southSetback}
+        northSofa={design.northSofa} chairLayout={design.chairLayout} coffeeGap={design.coffeeGap} centralTv={design.centralTv}
+        eastCabinets={design.eastCabinets} eastOffset={design.eastOffset} worktopWindow={design.worktopWindow} openWest={design.openWest}
+        entryDepth={design.entryDepth} entryStorage={design.entryStorage} entryBench={design.entryBench} entryEnd={design.entryEnd}
+        doorStyle={design.doorStyle} doorLeaf={design.doorLeaf} doorWidth={design.doorWidth} doorHalf={design.doorHalf} doorHeight={design.doorHeight}/>
       {siteView&&design.pergola&&<PergolaOutline design={design}/>}
+      {l.id==='G'&&<NorthDiningMark design={northDiningAt(design)}/>}
+      {l.cinema&&<path data-cinema-screen={design.projection} stroke="var(--cp-accent)" strokeWidth=".07" strokeDasharray={design.projection==='up'?'.16 .09':undefined}
+        d={`M${cinemaScreen.x} ${cinemaScreen.y-cinemaScreen.width/2}v${cinemaScreen.width}`}>
+        <title>Retractable screen · {design.projection==='on'?'projector on':design.projection}</title>
+      </path>}
       {measure&&<g className="measureLine">
         <line x1={measure[0][0]} y1={measure[0][1]} x2={measure[1][0]} y2={measure[1][1]}/>
         {measure.map(([x,y],j)=><circle key={j} cx={x} cy={y} r=".12"/>)}

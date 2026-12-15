@@ -28,17 +28,18 @@ function throwOver(b:Batch,w:number,d:number,p:Palette){
   b.surface(22,28,fn,p.throwFlax,.43,.89,true);
   for(let k=0;k<23;k++){const [x,y,z]=fn(k/22,1);b.rod(x,y,z,x+.006*Math.sin(k),y-.003,z-.037-.008*Math.cos(k),.0019,p.rush,.0012,4);}
 }
-export function linenSofa(b:Batch,w:number,d:number,p:Palette){
+export function linenSofa(b:Batch,w:number,d:number,p:Palette,seats:2|3=2){
   const white=p.whiteLinen,arm=.145;
   b.box(0,.01,.038,w-.25,d-.17,.13,p.oak,.048);
   cushion(b,0,0,.108,w-.014,d-.008,.235,white);
   cushion(b,0,d*.366,.247,w-.075,d*.25,.53,white,.025);
-  const bay=(w-2*arm-.024)/2;
-  for(const s of [-1,1]){
-    cushion(b,s*bay/2,-d*.074,.295,bay-.004,d*.80,.195,white,0,true);
-    cushion(b,s*bay/2,d*.268,.437,bay-.016,d*.273,.41,white,.050,true);
-    cushion(b,s*(w/2-arm*.51),-.008,.189,arm,d-.025,.428,white,.008,true);
+  const bay=(w-2*arm-.024)/seats;
+  for(let j=0;j<seats;j++){
+    const x=(j-(seats-1)/2)*bay;
+    cushion(b,x,-d*.074,.295,bay-.004,d*.80,.195,white,0,true);
+    cushion(b,x,d*.268,.437,bay-.016,d*.273,.41,white,.050,true);
   }
+  for(const s of [-1,1])cushion(b,s*(w/2-arm*.51),-.008,.189,arm,d-.025,.428,white,.008,true);
   b.at(-w*.325,d*.078,.464,-13,()=>cushion(b,0,0,0,.385,.17,.34,p.ivory,.05,true));
   b.at(-w*.19,d*.064,.469,6,()=>cushion(b,0,0,0,.32,.13,.245,p.throwFlax,.028,true));
   throwOver(b,w,d,p);

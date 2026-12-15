@@ -1,4 +1,4 @@
-import { fitted,item,placedRect,rect,site,stop,win } from './plan';
+import { fitted,item,placedPoint,placedRect,rect,site,stop,win } from './plan';
 import type { Item,Level,Pt,Wall } from './plan';
 
 export const southHearth=item('media',.38,2.63,2.32,.32,90,1);
@@ -79,10 +79,12 @@ export const diningChairs=[45,135,225,315].map(a=>{
   const side=a*Math.PI/180;
   return item('armchair',-Math.sin(side)*atSeat,Math.cos(side)*atSeat,.43,.44,a);
 });
-export function diningBounds(choice:SouthDining){
-  const [x,y]=diningLocations[choice],radius=tableDiameter/2;
-  return [rect(x-radius,y-radius,x+radius,y+radius),...diningChairs.map(i=>
-    placedRect({...i,x:i.x+x,y:i.y+y},rect(-i.w/2,-i.d/2,i.w/2,i.d/2)))];
+export function diningBounds(choice:SouthDining,table=item('dining',...diningLocations[choice],tableDiameter,tableDiameter)){
+  const {x,y,a}=table,radius=tableDiameter/2;
+  return [rect(x-radius,y-radius,x+radius,y+radius),...diningChairs.map(i=>{
+    const [x,y]=placedPoint(table,i.x,i.y);
+    return placedRect({...i,x,y,a:i.a+a},rect(-i.w/2,-i.d/2,i.w/2,i.d/2));
+  })];
 }
 
 // Leave the source gaps on Level.walls for the PDF register. Both south

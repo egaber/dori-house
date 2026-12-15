@@ -3,6 +3,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { separateGlass } from './glassLayer';
 
 class SolidAO extends GTAOPass {
   override render(r:T.WebGLRenderer,w:T.WebGLRenderTarget,b:T.WebGLRenderTarget,dt:number,mask:boolean){
@@ -16,9 +17,7 @@ export class ArchitecturalLight {
   private ao:SolidAO;
   private out=new OutputPass();
   constructor(renderer:T.WebGLRenderer,scene:T.Scene,camera:T.PerspectiveCamera){
-    // The normal override ignores alpha maps. Don't turn the gaps between
-    // branches and rooftops into solid rectangles in the occlusion pass.
-    scene.traverse(o=>{if(o instanceof T.Mesh&&!Array.isArray(o.material)&&(o.material.transparent||o.material.alphaTest>0))o.layers.set(1);});
+    separateGlass(scene);
     camera.layers.enable(1);
     const rt=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,samples:Math.min(2,renderer.capabilities.maxSamples)});
     this.composer=new EffectComposer(renderer,rt);

@@ -2,6 +2,7 @@ import { Batch } from './batch';
 import type { M,Point3 } from './batch';
 import type { FittedKitchen } from './plan';
 import { frontBody,hobZones,islandSeats,tallBay,wallFit } from './gardenDesign';
+import { refrigerator,pantry } from './eastKitchen';
 import type { Island,KitchenRun } from './gardenDesign';
 import type { Palette } from './materials';
 import { counterStool } from './seating';
@@ -230,6 +231,28 @@ export function tower(b:Batch,w:number,d:number,ceil:number,p:Palette,fridge:boo
     topCupboards(b,-w/2,w/2,d,1.688,h-fascia-1.688,p.sage,p);
   }
   b.box(0,f+.014,h-fascia,w,.027,fascia,p.sage);grille(b,0,f-.009,h,w-.045,p);
+}
+export function tallCabinets(b:Batch,d:number,ceil:number,p:Palette){
+  const h=ceil-.025,head=2.046,f=-d/2,w=refrigerator+2*pantry,back=.012,side=.018;
+  b.disc(0,0,.01,w+.13,d+.16,p.shadow);
+  // Recess the cases so the oak ends and window-facing back have their own surfaces.
+  b.box(0,(d-back)/2,plinth,w-2*side,back,h-plinth,p.brushedOak);
+  b.at(0,-back/2,0,0,()=>{
+    tower(b,refrigerator,d-back,ceil,p,true);
+    for(const hand of [-1,1]){
+      const x=hand*(refrigerator+pantry-side)/2,r=(pantry-side)/2;
+      topCupboards(b,x-r,x+r,d-back,plinth,head-plinth,p.sage,p,1,'plain');
+      topCupboards(b,x-r,x+r,d-back,head,h-head,p.sage,p,1,'plain');
+    }
+  });
+  for(const hand of [-1,1]){
+    const x=hand*(refrigerator+pantry)/2;
+    b.box(x,.018,0,pantry-.01,d-.08,plinth,p.coal);
+    b.box(hand*(w-side)/2,0,plinth,side,d,h-plinth,p.brushedOak,.002);
+    const pull=x-hand*(pantry/2-.042);
+    for(const z of [.90,1.32])b.rod(pull,f,z,pull,f-.03,z,.006,p.brass);
+    b.box(pull,f-.03,.88,.014,.016,.46,p.brass,.004);
+  }
 }
 function sinkNiche(b:Batch,i:KitchenRun,ceil:number,p:Palette){
   const {l,r,workLeft:left,workRight:right,sinkX,sinkW}=wallFit(i,false);

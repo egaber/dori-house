@@ -1,6 +1,8 @@
-import { useRef } from 'react';
+import { useRef,useState } from 'react';
 import { ArrowUpRight,RotateCcw,X } from 'lucide-react';
 import { FinishSwitch } from './KitchenPanel';
+import { FrontDoorOptions } from './FrontDoorPanel';
+import { defaultFrontDoor,frontDoorKeys,type FrontDoorDesign } from './frontDoor';
 import { withEntry } from './entry';
 import { defaultEntry,entryBay,entryDepths,entryKeys,northEntry } from './homeDesign';
 import type { EntryDesign } from './homeDesign';
@@ -85,17 +87,25 @@ function EntrySketch({items,design,select}:Pick<Controls,'design'|'select'>&{ite
   </svg>;
 }
 
-export function EntryPanel({design,select,visit,close}:Controls&{close:()=>void}){
+type PanelControls={design:EntryDesign&FrontDoorDesign;select:(choice:Partial<EntryDesign&FrontDoorDesign>)=>void;visit:(name:string)=>void;close:()=>void;door?:boolean};
+export function EntryPanel({design,select,visit,close,door:atDoor=false}:PanelControls){
+  const [tab,setTab]=useState<'wardrobe'|'door'>(atDoor?'door':'wardrobe'),door=tab==='door';
   const {entryStorage,entryDepth:depth}=design,full=entryStorage==='all';
   const items=withEntry(ground,design,original),main=items.find(s=>s.bench)!;
   const width=cm(main.item.w),shelf=items.find(s=>s.cubbies)?.item;
   const gain=fullArea-items.reduce((sum,{item})=>sum+item.w*item.d,0);
-  return <aside className="kitchenPanel entryPanel" id="entry-options" aria-label="Entry options">
+  return <aside className="kitchenPanel entryPanel" id="entry-options" aria-label="Entry options" data-tab={tab}>
     <div className="kitchenTitle">
-      <div><h2>Entry wardrobe</h2><span>North house · Ground floor</span></div>
-      <button className="iconButton" aria-label="Reset entry wardrobe" title="Full white run at 60 cm, bench by the door" disabled={entryKeys.every(k=>design[k]===defaultEntry[k])} onClick={()=>select(defaultEntry)}><RotateCcw/></button>
+      <div><h2>{door?'Front door':'Entry wardrobe'}</h2><span>North house · Ground floor</span></div>
+      {door?<button className="iconButton" aria-label="Reset front door" title="Paneled charred oak door, 100 × 280 cm" disabled={frontDoorKeys.every(k=>design[k]===defaultFrontDoor[k])} onClick={()=>select(defaultFrontDoor)}><RotateCcw/></button>:
+        <button className="iconButton" aria-label="Reset entry wardrobe" title="Full white run at 60 cm, bench by the door" disabled={entryKeys.every(k=>design[k]===defaultEntry[k])} onClick={()=>select(defaultEntry)}><RotateCcw/></button>}
       <button className="iconButton" aria-label="Close entry options" onClick={close}><X/></button>
     </div>
+    <div className="seg entryTabs" role="group" aria-label="Entry settings">
+      <button aria-pressed={!door} onClick={()=>{if(door){setTab('wardrobe');visit('Garden entry closets');}}}>Wardrobe</button>
+      <button aria-pressed={door} onClick={()=>{if(!door){setTab('door');visit('Entrance door');}}}>Front door</button>
+    </div>
+    {door?<FrontDoorOptions design={design} select={select} visit={visit}/>:<>
     <div className="kitchenFinishes">
       <div className="entryDepth">
         <FinishSwitch<EntryDesign['entryDepth']> label="Depth (cm)" view={()=>visit('Welcome bench')} value={depth}
@@ -120,5 +130,6 @@ export function EntryPanel({design,select,visit,close}:Controls&{close:()=>void}
     </div>
     <p className="stairNote">{full?(shelf?'The oak cubbies replace the white end cabinet by the stairs.':'The bedroom door stays flush with the cabinet fronts.'):
       <>{entryStorage==='bench-plus'?'One 60 cm-wide wardrobe stays beside the bench.':design.entryBench==='after'?'The first 60 cm by the entrance stays clear.':'The bench keeps its drawers and overhead cupboards.'} {shelf?'The oak cubbies add 48 cm at the end.':'The bedroom door moves back to the wall.'}</>}</p>
+    </>}
   </aside>;
 }

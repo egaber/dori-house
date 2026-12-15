@@ -4,7 +4,11 @@ import { inside,sillOf,wallParts,footprint,placedRect } from './plan';
 import { withEntry } from './entry';
 import type { EntryDesign } from './homeDesign';
 import { visibleWalls } from './gardenDesign';
-import type { GardenDesign } from './gardenDesign';
+import { defaultFrontDoor } from './frontDoor';
+import { clearKitchenGlass,eastBank } from './eastKitchen';
+import { cinemaScreen,eastGlass } from './cinemaDesign';
+import { centralHearth,uncoveredGlass } from './centralDesign';
+import type { GardenDesign,GroundOptions } from './gardenDesign';
 import type { Level,Rect } from './plan';
 import type { Palette } from './materials';
 import type { Light } from './options';
@@ -35,26 +39,32 @@ export class RoomLight {
     }
   }
   invalidate(){this.key='';}
-  update(l:Level,x:number,y:number,light:Light,interior:boolean,fast:boolean,glazing:GardenDesign['glazing'],entry:EntryDesign){
+  update(l:Level,x:number,y:number,light:Light,interior:boolean,fast:boolean,glazing:GardenDesign['glazing'],entry:EntryDesign&GroundOptions,screenDown=false){
     const late=light==='late';
     const indoor=interior&&l.floor.some(r=>inside(r,x,y));
-    const walls=visibleWalls(l,glazing);
+    const walls=visibleWalls(l,glazing,{...defaultFrontDoor,...entry});
     const blockers=indoor?walls.flatMap(w=>wallParts(w,l.clear)).filter(s=>s.type==='wall'&&s.bottom<1.6&&s.top>1.6).map(s=>s.bounds):[];
+    const covered=l.central&&entry.centralTv;
+    const bank=l.eastKitchen&&entry.eastCabinets?footprint(eastBank(entry)):undefined;
     if(indoor){
+      if(covered)blockers.push(footprint(centralHearth));
+      if(bank)blockers.push(bank);
       for(const {unit:i,bench,cubbies} of withEntry(l,entry))if(bench){
         for(const part of bench.parts)if(part.low<1.6&&part.high>1.6)blockers.push(placedRect(i,part.r));
       }else if(cubbies||(i.k==='closet'&&i.style===1))blockers.push(footprint(i));
     }
-    const apertures=indoor&&light!=='night'?walls.flatMap(w=>w.gaps.filter(g=>g.id&&!g.leaf).map(g=>{
+    const apertures=indoor&&light!=='night'?walls.flatMap(w=>(bank?w.gaps.flatMap(g=>clearKitchenGlass(g,bank)):covered?w.gaps.flatMap(uncoveredGlass):w.gaps).filter(g=>g.id&&!g.leaf).map(g=>{
       const cx=w.axis==='x'?g.at+g.w/2:w.line,cy=w.axis==='y'?g.at+g.w/2:w.line;
       const into=l.floor.some(r=>inside(r,cx+(w.axis==='y'?.30:0),cy+(w.axis==='x'?.30:0)))?1:-1;
       const dx=w.axis==='y'?into:0,dy=w.axis==='x'?into:0,px=cx+dx*.16,py=cy+dy*.16;
-      return {id:g.id!,px,py,dx,dy,z:sillOf(g)+g.h/2,w:g.w,h:g.h,score:g.w*g.h/(1+(px-x)**2+(py-y)**2)};
+      const area=g.w*g.h;
+      const open=g.id===eastGlass&&screenDown?1-cinemaScreen.width*(g.h-cinemaScreen.bottom)/area:1;
+      return {id:g.id!,px,py,dx,dy,z:sillOf(g)+g.h/2,w:g.w,h:g.h,open,score:open*area/(1+(px-x)**2+(py-y)**2)};
     })).filter(v=>!blockers.some(r=>crosses(x,y,v.px,v.py,r))).sort((a,b)=>b.score-a.score).slice(0,3):[];
-    const next=[l.id,light,indoor,fast,Math.floor(x/4),Math.floor(y/5),...apertures.map(g=>g.id).sort()].join('/');
+    const next=[l.id,light,indoor,fast,screenDown,covered,bank?.y,entry.worktopWindow,entry.openWest,Math.floor(x/4),Math.floor(y/5),...apertures.map(g=>g.id).sort()].join('/');
     if(next===this.key)return;this.key=next;
     this.portals.forEach((a,i)=>{
-      const g=apertures[i];a.intensity=g?(late?1.55:2.55):0;
+      const g=apertures[i];a.intensity=g?g.open*(late?1.55:2.55):0;
       if(g){a.width=g.w*.94;a.height=g.h*.90;a.color.set(late?0xffead1:0xe9f1ff);
         a.position.set(g.px+l.offset[0],l.ffl+g.z,-g.py-l.offset[1]);a.lookAt(a.position.x+g.dx,a.position.y,a.position.z-g.dy);}
     });

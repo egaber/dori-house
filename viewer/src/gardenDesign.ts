@@ -1,7 +1,12 @@
 import { H,rect,sillOf,win } from './plan';
+import { eastFront } from './cinemaDesign';
+import { centralSlider,withCentralWall,type CentralDesign } from './centralDesign';
+import { kitchenFront,withEastKitchen,withWorktopWindow,type EastKitchenDesign } from './eastKitchen';
+import { hasWestWall,westPartition,type SwitchbackDesign } from './switchback';
 import type { FittedKitchen,Gap,Item,Level,Wall } from './plan';
 import { defaultSetback,maxSetback,southFront } from './south';
 import type { SouthDining } from './south';
+import { defaultFrontDoor,doorRoom,fitFrontDoor,isFrontGap,isFrontWall,withFrontDoor,type FrontDoorDesign } from './frontDoor';
 
 export type Island=Extract<FittedKitchen,{k:'island'}>;
 export type KitchenRun=Extract<FittedKitchen,{k:'kitchen'}>;
@@ -110,16 +115,39 @@ function modelWall(l:Level,w:Wall,pierCm?:number):Wall{
   }
   return {...w,gaps};
 }
-export function permanentWalls(l:Level){
-  return l.walls.filter(w=>!isGardenWall(l,w)).map(w=>southFront(l,modelWall(l,w)));
+export type GroundOptions=Partial<CentralDesign&EastKitchenDesign&FrontDoorDesign&SwitchbackDesign>;
+// Apply optional fitted pieces only after resolving the editor's stable furniture indices.
+export function withFitOut(l:Level,d:GroundOptions,items:Item[]){
+  return withEastKitchen(l,d,withCentralWall(l,d,items));
 }
-export function gardenFront(l:Level,glazing:Glazing){
+const shaped=(l:Level,w:Wall)=>kitchenFront(l,eastFront(l,southFront(l,modelWall(l,w))));
+export function permanentWalls(l:Level){
+  return l.walls.filter(w=>w!==westPartition&&!isGardenWall(l,w)&&!isFrontWall(l,w)).map(w=>shaped(l,w));
+}
+// Like the garden glazing, the front door wall follows the chosen door, fitted to the plan.
+export function frontEntrance(l:Level,door:FrontDoorDesign=defaultFrontDoor){
+  const w=l.walls.find(w=>isFrontWall(l,w));
+  if(!w)return;
+  const wall=shaped(l,w),room=doorRoom(l,wall,wall.gaps.find(isFrontGap)!),design=fitFrontDoor(door,room.limit);
+  return {...withFrontDoor(wall,design),...room,design};
+}
+export function frontWalls(l:Level,door?:FrontDoorDesign){
+  const entrance=frontEntrance(l,door);
+  return entrance?[entrance.wall]:[];
+}
+export function gardenFront(l:Level,glazing:Glazing,worktopWindow?:number){
   const walls=l.walls.filter(w=>isGardenWall(l,w));
-  if(glazing!=='panorama')return walls.map(w=>modelWall(l,w,glazing==='plan'?undefined:pierWidths[glazing]));
+  if(glazing!=='panorama')return walls.map(w=>{
+    const front=modelWall(l,w,glazing==='plan'?undefined:pierWidths[glazing]);
+    if(l.eastKitchen)return withWorktopWindow(front,worktopWindow);
+    if(!l.central)return front;
+    return {...front,gaps:front.gaps.map(g=>g.id==='G02'?{...g,pass:false}:
+      g.id==='G03'?{...g,pass:true,slider:centralSlider(g.at)}:g)};
+  });
   if(!walls.length)return [];
   const {lo,line,t}=walls[0],hi=walls[walls.length-1].hi;
   const glass=win('Panorama',lo+t,hi-lo-2*t,l.clear,0,true);
-  return [H(line,lo,hi,t,[{...glass,slider:{lo:4.62,hi:7.35}}])];
+  return [H(line,lo,hi,t,[{...glass,slider:l.central?centralSlider():{lo:4.62,hi:7.35}}])];
 }
 export function gardenGapCm(l:Level){
   for(const w of gardenFront(l,'plan')){
@@ -129,6 +157,7 @@ export function gardenGapCm(l:Level){
     }
   }
 }
-export function visibleWalls(l:Level,glazing:Glazing){
-  return [...permanentWalls(l),...gardenFront(l,glazing)];
+export function visibleWalls(l:Level,glazing:Glazing,design?:FrontDoorDesign&GroundOptions){
+  const west=hasWestWall(l)&&!design?.openWest?[westPartition]:[];
+  return [...permanentWalls(l),...west,...frontWalls(l,design),...gardenFront(l,glazing,design?.worktopWindow)];
 }

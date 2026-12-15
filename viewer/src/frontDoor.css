@@ -1,0 +1,39 @@
+.entryTabs{display:flex;width:100%;margin-top:12px}
+.entryTabs button{flex:1;min-height:34px;font-size:12px;white-space:nowrap;touch-action:manipulation}
+.doorOptions{display:grid;gap:12px;margin:12px 0 4px;font-size:13px;font-variant-numeric:tabular-nums}
+.doorOptions>*{min-width:0}
+.doorOptions .longName{display:none}
+.doorOptions .shortName{display:inline}
+.coverTypes.doorStyles{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.doorStyles button{font-size:12px;padding:6px 0;touch-action:manipulation}
+.coverTypes.doorStyles svg{width:22px;height:32px;stroke-width:1.3;stroke-linejoin:round}
+.doorOptions .seg{align-items:center}
+.doorOptions .seg button{flex:1;min-height:32px;font-size:12px;padding:4px;touch-action:manipulation}
+.doorOptions .eyebrow{color:var(--cp-text-muted);padding:0 6px;font-size:10px;letter-spacing:.08em;text-transform:uppercase}
+.doorSize{display:grid;gap:6px}
+.doorColors{display:flex;flex-wrap:wrap;align-items:center;gap:5px}
+.doorColors .eyebrow{flex-basis:100%;padding:0}
+.doorColors .eyebrow b{margin-left:4px;color:var(--cp-text);font-weight:600;letter-spacing:0;text-transform:none}
+.doorSwatch{width:26px;height:26px;padding:0;border-radius:50%;border:1px solid var(--cp-border-strong);box-shadow:inset 0 0 0 2px var(--cp-surface);touch-action:manipulation}
+.doorSwatch,.doorSwatch:hover:enabled,.doorSwatch[aria-pressed=true]{background:var(--swatch)}
+.doorSwatch[data-wood],.doorSwatch[data-wood]:hover:enabled,.doorSwatch[data-wood][aria-pressed=true]{background:repeating-linear-gradient(100deg,var(--swatch) 0 3px,color-mix(in srgb,var(--swatch) 76%,#000) 3px 4px,var(--swatch) 4px 7px)}
+.doorSwatch[aria-pressed=true]{outline:2px solid var(--cp-accent);outline-offset:2px;border-color:var(--cp-border-strong)}
+.doorColors .railColor{min-height:28px;padding:0 2px;align-self:center}
+.doorStats{gap:8px;font-size:12px}
+.doorStats b,.doorStats strong{white-space:nowrap}
+.doorNote{margin:0;font-size:12px;line-height:1.45;color:var(--cp-text-muted)}
+.doorLimit{margin:-4px 0 0;font-size:12px;line-height:1.45;color:var(--cp-text)}
+.doorLimit b{color:var(--cp-accent);font-weight:600}
+.doorOptions .stairViews{margin:0;padding-top:10px}
+@media(max-width:850px) and (orientation:portrait),(max-height:670px) and (orientation:landscape){
+  .entryTabs{margin-top:6px}
+  .entryTabs button{min-height:30px}
+  .doorOptions{gap:6px;margin:6px 0 0}
+  .doorStyles button{padding:4px 0;font-size:11px}
+  .coverTypes.doorStyles svg{height:26px}
+  .doorOptions .seg button{min-height:29px}
+  .doorSwatch{width:24px;height:24px}
+  .doorNote{display:none}
+  .doorLimit{margin:0;font-size:11px}
+  .doorStats{padding:4px 8px}
+}

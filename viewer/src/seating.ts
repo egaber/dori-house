@@ -141,20 +141,32 @@ function oakSling(b:Batch,w:number,d:number,p:ChairPalette){
 
 export function buildArmchairs(seats:Item[],p:ChairPalette,initial:ArmchairStyle){
   const group=new Group();group.name='Entrance living room armchairs';
-  const pair=(style:ArmchairStyle)=>{
-    const b=new Batch();
-    for(const [j,i] of seats.entries())b.at(i.x,i.y,0,i.a,()=>{
+  const units=seats.map((i,j)=>{
+    const root=new Group();
+    function build(style:ArmchairStyle){
+      const b=new Batch();
       b.disc(0,0,.0235,i.w*1.32,i.d*1.38,p.shadow);
       if(style==='upholstered')upholstered(b,i.w,i.d,p,j%2?1:-1);
       else oakSling(b,i.w,i.d,p);
-    });
-    return b.finish(style);
-  };
-  const soft=pair('upholstered'),open=pair('sling');
-  group.add(soft,open);
-  function select(style:ArmchairStyle){
-    soft.visible=style==='upholstered';open.visible=style==='sling';
+      return b.finish(style);
+    }
+    const soft=build('upholstered'),open=build('sling');
+    root.add(soft,open);group.add(root);
+    return {root,soft,open};
+  });
+  function place(items:Item[]){
+    units.forEach(({root},j)=>placeFurniture(root,items[j]));
   }
-  select(initial);
-  return {group,select};
+  function select(style:ArmchairStyle){
+    for(const {soft,open} of units){
+      soft.visible=style==='upholstered';open.visible=style==='sling';
+    }
+  }
+  place(seats);select(initial);
+  return {group,select,place,roots:units.map(unit=>unit.root)};
+}
+
+export function placeFurniture(group:Group,i:Item){
+  group.position.set(i.x,0,-i.y);
+  group.rotation.y=i.a*Math.PI/180;
 }

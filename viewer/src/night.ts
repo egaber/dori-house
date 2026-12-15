@@ -2,9 +2,11 @@ import * as T from 'three';
 import { Batch } from './batch';
 import { random } from './materials';
 import type { Palette } from './materials';
-import { inside,pools,site,trees } from './plan';
+import { inside,placedPoint,pools,site,trees } from './plan';
 import { driveGate,gardenGate,outdoorKitchen,patioTable,poolBed } from './south';
-import type { Id,Level,Pt } from './plan';
+import { frontEntrance } from './gardenDesign';
+import { defaultFrontDoor,isFrontGap,type FrontDoorDesign } from './frontDoor';
+import type { Gap,Id,Level,Pt,Wall } from './plan';
 import type { Pose } from './navigation';
 import type { Mode } from './engine';
 
@@ -46,7 +48,7 @@ const uplights=[
 
 // The ground batches already have metre-scale plan UVs. Bake the local spill once
 // rather than adding a fragment-shader light for every marker on the plot.
-export function gardenIrradiance(){
+export function gardenIrradiance(table=patioTable){
   const resolution=16,width=21*resolution,height=40*resolution;
   const data=new Uint8Array(width*height*4);
   function spill(x:number,y:number,radius:number,power:number,tint=amber){
@@ -66,7 +68,7 @@ export function gardenIrradiance(){
   for(const [x,y] of pathLights)spill(x,y,2.18,.93);
   for(const [x,y] of terrace)spill(x,y,1.35,.42);
   for(const [x,y] of trees)spill(x,y,2.05,.82);
-  spill(patioTable.x,patioTable.y,1.48,.52);
+  spill(table.x,table.y,1.48,.52);
   spill(outdoorKitchen.x-outdoorKitchen.d/2,outdoorKitchen.y,1.56,.74);
   for(const [x,y] of poolLights)spill(x,y,2.25,1.5,ice);
   const map=new T.DataTexture(data,width,height);
@@ -109,24 +111,35 @@ const bounce:Record<Id,Pt[]>={
   F:[[2.1,13.86],[5.9,15.1],[10.8,14.5],[1.8,2.2]],
   A:[[7.3,2.7],[2.3,9],[8.9,8.6]],
 };
-export function nightLighting(p:Palette,levels:Level[],skyWidth:number){
-  const sky=nightSky(skyWidth),spill=gardenIrradiance(),group=new T.Group();
+export function nightLighting(p:Palette,levels:Level[],skyWidth:number,door:FrontDoorDesign=defaultFrontDoor){
+  const sky=nightSky(skyWidth),group=new T.Group();
+  let spill=gardenIrradiance(),current=patioTable;
   const garden=gardenLamps(p);
   group.add(garden);
   const sources:{id:Id;porch:boolean;position:T.Vector3;intensity?:number}[]=levels.flatMap(l=>bounce[l.id].map(([x,y])=>({
     id:l.id,porch:false,position:new T.Vector3(x+l.offset[0],l.ffl+l.clear-.94,-y-l.offset[1]),
   })));
   const ground=levels.find(l=>l.id==='G')!;
+  const lantern=new T.Vector3(patioTable.x-patioTable.w*.25,ground.ffl+.56,-patioTable.y);
   sources.push(
-    {id:'G',porch:true,position:new T.Vector3(patioTable.x-patioTable.w*.25,ground.ffl+.56,-patioTable.y),intensity:.48},
+    {id:'G',porch:true,position:lantern,intensity:.48},
     {id:'G',porch:true,position:new T.Vector3(outdoorKitchen.x-.46,ground.ffl+1.37,-outdoorKitchen.y),intensity:.85},
   );
   for(const gate of [gardenGate,driveGate]){
     sources.push({id:'G',porch:true,position:new T.Vector3((gate.x+gate.X)/2,2.05,-gate.Y-.62)});
   }
-  for(const w of ground.walls)for(const g of w.gaps)if(g.leaf==='entrance'){
+  const porchLamp=(w:Wall,g:Gap)=>{
     const face=w.line+w.t/2+.24,at=g.at-.17;
-    sources.push({id:'G',porch:true,position:new T.Vector3(w.axis==='x'?at:face,ground.ffl+2.16,w.axis==='x'?-face:-at)});
+    return new T.Vector3(w.axis==='x'?at:face,ground.ffl+2.16,w.axis==='x'?-face:-at);
+  };
+  for(const w of ground.walls)for(const g of w.gaps)if(g.leaf==='entrance'&&!isFrontGap(g))
+    sources.push({id:'G',porch:true,position:porchLamp(w,g)});
+  // The front door lamp follows the jamb on its side when the door is resized.
+  const front=frontEntrance(ground,door),frontLamp=front?.gap&&{id:'G' as Id,porch:true,position:porchLamp(front.wall,front.gap)};
+  if(frontLamp)sources.push(frontLamp);
+  function frontDoor(d:FrontDoorDesign){
+    const next=frontEntrance(ground,d);
+    if(frontLamp&&next?.gap)frontLamp.position.copy(porchLamp(next.wall,next.gap));
   }
 
   // Keep the shader's light counts constant across time of day, floors and views.
@@ -134,6 +147,14 @@ export function nightLighting(p:Palette,levels:Level[],skyWidth:number){
   group.add(...fills);
   const receivers=[p.grass,p.pavers,p.water];
   for(const m of receivers)m.lightMap=spill;
+  function placeLantern(table:typeof patioTable){
+    if(current.x===table.x&&current.y===table.y&&current.a===table.a)return;
+    const [x,y]=placedPoint(table,-table.w*.25,0);
+    lantern.set(x,ground.ffl+.56,-y);
+    current=table;
+    spill.dispose();spill=gardenIrradiance(table);
+    for(const m of receivers)m.lightMap=spill;
+  }
   function update(enabled:boolean,mode:Mode,pose:Pose){
     garden.visible=enabled&&mode!=='cutaway';
     for(const m of receivers)m.lightMapIntensity=garden.visible?6:0;
@@ -154,5 +175,5 @@ export function nightLighting(p:Palette,levels:Level[],skyWidth:number){
     if(!garden.visible||mode==='walk'&&pose.id==='B')return [];
     return mode==='house'?uplights:uplights.filter(t=>(t.y>10)===(pose.y>10));
   }
-  return {group,sky,update,dispose(){sky.dispose();spill.dispose();}};
+  return {group,sky,update,placeLantern,frontDoor,dispose(){sky.dispose();spill.dispose();}};
 }

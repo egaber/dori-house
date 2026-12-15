@@ -1,6 +1,7 @@
 import { Group, MathUtils } from 'three';
 import { Batch } from './batch';
 import { wardrobeFace } from './entry';
+import { paneledLeaf } from './entranceLeaves';
 import { doorSpan,wardrobeHeight,wardrobeFront,wardrobeDepth } from './plan';
 import type { Level, Gap, Wall, DoorKind } from './plan';
 import type { Palette } from './materials';
@@ -139,29 +140,7 @@ export function roomDoor(w:Wall,g:Gap,p:DoorFinish,projection=wardrobeDepth):Doo
 function entranceDoor(w:Wall,g:Gap,lower:boolean,p:DoorFinish):Doorway {
   const b=new Batch(),width=g.w-.09,h=g.h-.052,axis=w.axis;
   const hinge=g.at+.045,center=g.at+g.w/2;
-  b.at(width/2,0,0,0,()=>{
-    b.box(0,0,.015,width,.069,h-.015,p.charredOak,.005);
-    for(const side of [-1,1]){
-      const outer=side*(axis==='x'?1:-1)>0;
-      const edge=width-.192;
-      for(const [z,height] of [[.135,.57],[.805,h-.92]]){
-        b.box(0,side*.036,z,edge,.009,height,p.black,.004);
-        b.box(0,side*.042,z+.023,edge-.046,.012,height-.046,p.charredOak,.004);
-        for(const k of [-1,1]){
-          b.box(k*(edge/2-.005),side*.044,z,.016,.025,height,p.black,.003);
-          b.box(0,side*.044,z+(k>0?height-.016:0),edge-.01,.025,.016,p.black,.003);
-        }
-      }
-      const x=width/2-.126;
-      for(const z of [.64,1.63])b.rod(x,side*.041,z,x,side*.109,z,.012,p.brass,.012,16);
-      b.rod(x,side*.11,.53,x,side*.11,1.74,.015,p.brass,.015,20);
-      const lock=width/2-.052;
-      b.rod(lock,side*.034,1.04,lock,side*.049,1.04,.024,p.gunmetal,.024,24);
-      b.box(lock,side*.050,1.031,.004,.003,.018,p.black);
-      if(outer)b.box(0,side*.038,.022,width-.016,.008,.047,p.bronze,.003);
-    }
-    for(const z of [.18,h/2,h-.30])b.cyl(-width/2,0,z,.009,.009,.10,p.gunmetal,12);
-  });
+  b.at(width/2,0,0,0,()=>paneledLeaf(b,width,h,axis==='x'?1:-1,p,p.charredOak));
   const mesh=b.finish('Paneled entrance door'),closed=axis==='x'?0:Math.PI/2;
   mesh.position.set(axis==='x'?hinge:w.line,0,-(axis==='x'?w.line:hinge));
   mesh.rotation.y=closed;

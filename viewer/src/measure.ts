@@ -47,12 +47,13 @@ const cm=(v:number)=>Math.round(v*100);
 export function furnitureTags(items:Item[],room?:Rect):Tag[]{
   return items.flatMap(i=>{
     const kind=names[i.k];if(!kind||room&&!inside(room,i.x,i.y))return [];
-    const text=i.d<.12?`${kind[0]} · ${cm(i.w)} cm`:`${kind[0]} · ${cm(i.w)} × ${cm(i.d)} cm`;
+    const label=i.k==='fridge'&&i.fit==='bank'?'Tall cabinets & fridge':kind[0];
+    const text=i.d<.12?`${label} · ${cm(i.w)} cm`:`${label} · ${cm(i.w)} × ${cm(i.d)} cm`;
     return [{item:i,text,height:kind[1]}];
   });
 }
 
-export interface Hit { point:T.Vector3; corners:T.Vector3[] }
+export interface Hit { point:T.Vector3; corners:T.Vector3[]; object:T.Object3D }
 function usable(m:T.Mesh){
   const list=Array.isArray(m.material)?m.material:[m.material];
   return !!m.geometry.getAttribute('position')&&list.some(q=>q.visible&&q.colorWrite!==false&&(!q.transparent||q.opacity>.02));
@@ -104,7 +105,7 @@ export class Picker {
     if(!best)return null;
     const corners:T.Vector3[]=[],face=best.face,pos=(best.object as T.Mesh).geometry.getAttribute('position');
     if(face&&pos)for(const v of [face.a,face.b,face.c])corners.push(new T.Vector3().fromBufferAttribute(pos,v).applyMatrix4(best.object.matrixWorld));
-    return {point:best.point.clone(),corners};
+    return {point:best.point.clone(),corners,object:best.object};
   }
   dispose(){window.clearTimeout(this.warming);}
 }

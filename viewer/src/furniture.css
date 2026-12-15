@@ -1,0 +1,148 @@
+.mast .modes .furnishButton{color:var(--cp-accent)}
+@media(min-width:621px) and (max-width:1530px){
+  .mast:has(.furnishButton){gap:8px;padding-inline:12px}
+  .mast:has(.furnishButton) .identity{min-width:0}
+  .mast:has(.furnishButton) .kitchenButton svg,.mast:has(.furnishButton) .modes svg{display:none}
+  .mast:has(.furnishButton) .kitchenButton span{display:inline}
+  .mast:has(.furnishButton) .modes button{padding-inline:8px}
+}
+@media(min-width:621px) and (max-width:1200px){
+  .mast:has(.furnishButton) .identity div,.mast:has(.furnishButton) .planButton:not(.kitchenButton) span{display:none}
+  .mast:has(.furnishButton) .topActions{gap:4px}
+  .mast:has(.furnishButton) .planButton{padding-inline:6px}
+}
+@media(min-width:621px) and (max-width:900px){
+  .app .mast:has(.furnishButton){display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px;padding:5px 10px}
+  .mast:has(.furnishButton) .modes{grid-column:1/-1;grid-row:2}
+  .mast:has(.furnishButton) .modes button{flex:1;padding:4px 8px}
+  .mast:has(.furnishButton) .topActions{grid-column:2;grid-row:1}
+}
+@media(max-width:448px){
+  .mast .modes:has(.furnishButton) button{padding:6px 2px;font-size:12px}
+  .mast .modes:has(.furnishButton) svg{display:none}
+}
+
+.app[data-editor]{grid-template-rows:auto minmax(0,1fr);grid-template-columns:minmax(0,1fr) 300px}
+.app[data-editor]>.mast,.app[data-editor]>.dock,.app[data-editor]>.viewport>:not(.scene,.marks){display:none!important}
+.app[data-editor]>.viewport,.editSurface{grid-row:2;grid-column:1;position:relative;min-width:0;min-height:0}
+.app[data-editor=plan]>.viewport{visibility:hidden}
+.app[data-editor]>.viewport .scene,.app[data-editor]>.viewport .marks{height:100%;inset:0}
+.editHeader{grid-row:1;grid-column:1/-1;display:flex;align-items:center;gap:8px;padding:12px 20px;background:var(--cp-bg-elevated);border-bottom:1px solid var(--cp-border)}
+.editTitle{display:flex;align-items:center;gap:10px;margin-right:12px}
+.editTitle h2{font-size:20px;font-weight:600;letter-spacing:-.5px}
+.editTitle svg.lucide{color:var(--cp-accent);width:24px;height:24px}
+.editHeader select,.editPanel select{min-width:0;height:38px;padding:0 10px;font-size:14px;font-weight:600;border:1px solid var(--cp-border);background:var(--cp-surface);border-radius:.625rem}
+.editView{margin:auto}
+.editHeader .finishEditing{margin-left:4px;padding-inline:18px;background:var(--cp-accent);color:var(--cp-accent-fg);border-color:var(--cp-accent)}
+.editHeader .finishEditing:hover:enabled{background:var(--cp-accent-hover)}
+.editPanel{grid-row:2;grid-column:2;display:flex;flex-direction:column;gap:16px;padding:20px;overflow:auto;overscroll-behavior:contain;background:var(--cp-bg-elevated);border-left:1px solid var(--cp-border);font-size:13px}
+.editPanel>section{display:flex;flex-direction:column;gap:10px}
+.editPanel>section+section{border-top:1px solid var(--cp-border);padding-top:16px}
+.editPanel h3{font-size:11px;color:var(--cp-text-muted);font-weight:650;text-transform:uppercase;letter-spacing:.11em}
+.editPanel button,.editSurface button{display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;padding:7px 5px;min-height:34px;gap:6px;touch-action:manipulation}
+.editPanel .seg button,.editPair button,.pieceChoice select{flex:1}
+.editPanel button svg.lucide{width:16px;height:16px}
+.editPanel .editPair,.pieceChoice{display:flex;gap:6px}
+.editPanel .pieceSize{display:flex;justify-content:space-between;color:var(--cp-text-muted);font-variant-numeric:tabular-nums}
+.editPanel .pieceSize b{color:var(--cp-accent)}
+.editMove{display:flex;align-items:center;gap:12px}
+.editMove .nudge{grid-template:repeat(3,34px)/repeat(3,35px);gap:3px}
+.editMove .nudge button{padding:0}
+.stepControls{flex:1;display:grid;gap:5px;color:var(--cp-text-muted);font-size:12px;font-variant-numeric:tabular-nums}
+.stepControls .seg button{min-height:29px;padding:4px}
+.layoutTools{margin-top:auto}
+.layoutTools p{color:var(--cp-text-muted);font-size:12px}
+.editPanel .walkLayout{color:var(--cp-accent);border-color:var(--cp-accent)}
+.editSurface{pointer-events:none;z-index:1;overflow:hidden;display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+.editSurface>*:not(.editStatus){pointer-events:auto}
+.app[data-editor=plan] .editSurface{background:var(--cp-bg)}
+.editSurface .editPlan{grid-row:2;grid-column:1;display:block;min-height:0;width:100%;height:100%;touch-action:none;cursor:grab;outline:none;user-select:none}
+.editPlan:focus-visible{outline:2px solid var(--cp-accent);outline-offset:-2px}
+.editPlan [data-piece]{cursor:move}
+.editPlan:active,.editPlan:active [data-piece]{cursor:grabbing}
+.editPlan .wall{fill:var(--cp-text-muted)}
+.editPlan .window{fill:var(--cp-border-strong)}
+.editPlan .fixture{fill:var(--cp-surface-soft)}
+.editPlan .pieceMark .fixture{fill:var(--cp-bg-elevated);stroke:var(--cp-accent);stroke-width:.026}
+.pieceMark .seam{stroke:var(--cp-border-strong);stroke-width:.018;fill:none;pointer-events:none}
+.pieceMark.rug .fixture{fill:var(--cp-accent-soft);stroke-dasharray:.09 .064}
+.editPlan .pieceMark.rug:not(.selected) .fixture{fill:var(--cp-accent-soft);stroke:var(--cp-border-strong)}
+.pieceMark.selected{color:var(--cp-accent)}
+.editPlan .pieceMark.selected .fixture,.editPlan .pieceMark:hover .fixture{fill:var(--cp-highlight);stroke:var(--cp-accent);stroke-width:.043}
+.editPlan .pieceMark.blocked .fixture,.editPlan .pieceMark.blocked{color:var(--cp-danger);stroke:var(--cp-danger)}
+.pieceContour,.beforeMove{stroke:currentColor;stroke-width:.024;fill:none;pointer-events:none}
+.pieceContour{stroke-dasharray:.07 .05}
+.frontArrow{fill:currentColor;pointer-events:none}
+.beforeMove{stroke:var(--cp-text-muted);stroke-dasharray:.10 .08}
+.marks .markLines .pieceEdge{stroke:var(--cp-accent);stroke-width:2;stroke-dasharray:6 4}
+.marks .markLines .pieceEdge.blocked{stroke:var(--cp-danger)}
+.editSurface .wingTools{grid-row:1;grid-column:1;justify-self:start;gap:4px;margin:12px 16px 0;background:var(--cp-bg-elevated)}
+.editSurface .wingTools button{padding:6px 14px}
+.mapZoom{display:flex;position:absolute;right:16px;top:12px;padding:3px;border-radius:.625rem;gap:2px;background:var(--cp-bg-elevated);border:1px solid var(--cp-border)}
+.mapZoom button{width:36px;border:0}
+.editStatus{grid-row:3;grid-column:1;max-width:94%;justify-self:center;padding:7px 12px;text-align:center;border:1px solid var(--cp-border);background:var(--cp-panel-strong);border-radius:.625rem;margin:4px 8px 12px;font-size:13px;color:var(--cp-text-muted)}
+.editStatus.conflict{color:var(--cp-danger);border-color:currentColor;font-weight:600}
+@media(pointer:coarse){.editStatus .dragKeys{display:none}}
+@media(max-height:750px),(max-width:850px){
+  .app[data-editor]{grid-template-columns:minmax(0,1fr) 262px}
+  .editPanel{gap:10px;padding:12px}
+  .editPanel>section{gap:7px}
+  .editPanel>section+section{padding-top:10px}
+  .editPanel button,.editSurface button{font-size:12px}
+  .editTitle{margin-right:0}.editTitle h2{font-size:18px}
+  .editHeader{padding:8px;gap:5px}
+  .editHeader .finishEditing{padding-inline:10px}
+  .editHeader .seg button{padding:7px 8px}
+  .editHeader select{padding-inline:6px;font-size:13px}
+}
+@media(max-width:750px){
+  .editHeader .editTitle{display:none}
+  .editHeader button:not(.iconButton) svg{display:none}
+}
+@media(max-width:710px) and (orientation:portrait){
+  .app[data-editor]{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto}
+  .editPanel{grid-row:3;grid-column:1;padding:10px 12px;max-height:44dvh;border:0;border-top:1px solid var(--cp-border);display:flex;gap:8px}
+  .editPanel>section{gap:6px}
+  .editPanel>section+section{padding-top:8px}
+  .editPanel h3,.layoutTools p{display:none}
+  .editPanel .chosenPiece{display:grid;grid-template-columns:minmax(0,1fr) 130px;align-items:center;gap:5px 10px}
+  .chosenPiece .pieceChoice{grid-area:1/1/2/-1}
+  .chosenPiece .editMove{grid-area:2/2/5/3;flex-direction:column;gap:4px}
+  .chosenPiece .stepControls{display:flex;width:100%}
+  .stepControls .seg{flex:1}
+  .stepControls span{display:none}
+  .editMove .nudge{grid-template:repeat(3,32px)/repeat(3,38px);gap:2px}
+  .editMove .nudge button{min-height:32px}
+  .editPanel .layoutTools{flex-direction:row}
+  .layoutTools .editPair{flex:1}
+  .editPanel .layoutTools button{min-height:32px;padding-inline:3px}
+  .editSurface .wingTools{margin:8px 6px 0;gap:0}
+  .editSurface .wingTools button{padding-inline:10px}
+  .mapZoom{right:6px;top:8px}
+  .mapZoom button{width:32px}
+  .editStatus{font-size:12px;margin:2px 4px 6px;padding:5px 8px}
+}
+@media(max-width:540px){
+  .editHeader{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:4px}
+  .editHeader .editView{grid-row:2;grid-column:1/-1;margin:0}
+  .editHeader .editView button{flex:1}
+  .editHeader select{width:100%}
+  .editPanel button,.editPanel select{font-size:12px}
+  .editPanel .editPair button svg{display:none}
+  .editPanel .rotation button svg{display:block}
+  .editPanel .rotation button{gap:2px;padding-inline:2px}
+  .editPanel .stepControls button::after{content:' cm';font-size:9px}
+}
+@media(max-width:370px){
+  .editSurface .wingTools button{padding-inline:7px}
+  .editPanel .chosenPiece{grid-template-columns:minmax(0,1fr) 119px;gap:4px}
+  .editPanel .rotation button svg{width:12px}
+  .editPanel .stepControls button{gap:1px}
+}
+@media(max-height:540px) and (orientation:landscape){
+  .editPanel .chosenPiece{order:-1;border:0;padding-top:0}
+  .editSurface .wingTools{margin:6px}
+  .editSurface .wingTools button{padding-inline:7px}
+  .editSurface .mapZoom{right:6px;top:6px}
+  .editStatus{font-size:11px;padding:4px;margin:4px}
+}

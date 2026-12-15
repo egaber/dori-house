@@ -76,22 +76,21 @@ export function flightGuard(s:Stair,max:number):GuardRun{
 }
 // A switchback carries its own rail lines (one per open side); trim them at the cut.
 export function flightLines(s:Stair,limit=Infinity):Point3[][]{
-  if(!s.guards)return [flightLine(s,limit)];
-  return s.guards.map(line=>{
-    const out:Point3[]=[];
-    for(const [i,p] of line.entries()){
-      if(p[2]<=limit){out.push(p);continue;}
-      const q=line[i-1];
-      if(q){const t=(limit-q[2])/(p[2]-q[2]);out.push([q[0]+(p[0]-q[0])*t,q[1]+(p[1]-q[1])*t,limit]);}
-      break;
-    }
-    return out;
-  }).filter(line=>line.length>1);
+  return flightGuards(s,limit).map(run=>run.line);
 }
 export function flightGuards(s:Stair,max:number):GuardRun[]{
   if(!s.guards)return [flightGuard(s,max)];
   const steps=s.steps.filter(t=>t.h<=max);
-  return flightLines(s,max).map(line=>({line,side:s.railSide,steps}));
+  return s.guards.map(({line,side})=>{
+    const out:Point3[]=[];
+    for(const [i,p] of line.entries()){
+      if(p[2]<=max){out.push(p);continue;}
+      const q=line[i-1];
+      if(q&&q[2]<max){const t=(max-q[2])/(p[2]-q[2]);out.push([q[0]+(p[0]-q[0])*t,q[1]+(p[1]-q[1])*t,max]);}
+      break;
+    }
+    return {line:out,side,steps};
+  }).filter(run=>run.line.length>1);
 }
 // Fix into the oak edge, not the open air below the inclined pitch line.
 function fixingLevel(run:GuardRun,i:number,t:number){

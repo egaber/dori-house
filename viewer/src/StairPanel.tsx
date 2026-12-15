@@ -1,9 +1,10 @@
 import { ArrowUpRight,X } from 'lucide-react';
 import type { Finishes } from './engine';
-import { FinishSwitch } from './KitchenPanel';
+import { FinishSwitch,SwitchHeading } from './KitchenPanel';
 import { belowBridge,bridgeView,officeView } from './levels';
 import { railColor } from './materials';
-import { readRailFinish } from './options';
+import { readRailFinish,switchbackPlan } from './options';
+import { westStairView } from './switchback';
 
 type StairChoices={design:Finishes;select:(choice:Partial<Finishes>)=>void};
 const finishLabels={mesh:'Stair mesh',bars:'Stair bars',glass:'Fittings',iron:'Iron railing'};
@@ -24,6 +25,17 @@ export function OfficeSwitch({design,select,visit}:StairChoices&{visit:(name:str
     value={design.office} select={office=>select({office})} options={[['office','Office'],['bridge','Bridge']]}/>;
 }
 
+export function WestWall({design,select,visit}:StairChoices&{visit:(name:string)=>void}){
+  return <div className="fitOption">
+    <SwitchHeading label={westStairView.name} on={!design.openWest} toggle={()=>select({openWest:!design.openWest})}>
+      <button className="wallJump eyebrow" aria-label="View west stair wall" onClick={()=>visit(westStairView.name)}>
+        {westStairView.name}<ArrowUpRight/>
+      </button>
+    </SwitchHeading>
+    <small>Open centre · {design.openWest?'Railing':'Wall'} on the west side of G</small>
+  </div>;
+}
+
 export function StairPanel({design,select,visit,close}:StairChoices&{visit:(name:string)=>void;close:()=>void}){
   return <aside className="kitchenPanel stairPanel" aria-label="Stair options" id="stair-options">
     <div className="kitchenTitle">
@@ -31,6 +43,7 @@ export function StairPanel({design,select,visit,close}:StairChoices&{visit:(name
       <button aria-label="Close stair options" className="iconButton" onClick={close}><X/></button>
     </div>
     <div className="kitchenFinishes">
+      {switchbackPlan&&<WestWall design={design} select={select} visit={visit}/>}
       <FinishSwitch label="Stair type" view={()=>visit('Oak staircase')} value={design.stairs} select={stairs=>select({stairs})}
         options={[['original','Original'],['steel','Steel & oak']]}/>
       <FinishSwitch label="Railing" view={()=>visit('Stair profile')} value={design.railing} select={railing=>select({railing})}

@@ -1,12 +1,18 @@
 import { H, V, dim, door, entrance, fitted, item, rect, stop, win } from './plan';
 import type { Item,Level,Wall } from './plan';
 import { readDesign } from './gardenDesign';
+import type { Projection } from './cinemaDesign';
 import { readEntry } from './homeDesign';
+import { defaultLiving,readLiving } from './living';
+import { centralViews } from './centralDesign';
 import { readPergola } from './pergolaDesign';
+import { readFrontDoor } from './frontDoor';
+import { eastDoorAt,eastKitchenView,eastRun,readEastKitchen,worktopSpan,worktopView } from './eastKitchen';
+import { readNorthDining } from './northDining';
 import { roofStyle } from './roofFloor';
 import type { RailFinish } from './materials';
 import { basementAccess,gardenDivider,gardenReturnWall,stairSide,welcomeWall } from './stairAccess';
-import { basementTop,core,coreDivider,shaftWall,spineWalls,understairPanel } from './switchback';
+import { basementTop,core,coreDivider,shaftWall,understairPanel,westPartition,westStairView } from './switchback';
 
 export const options = [
   {id:'placement', sheet:2, label:'Alternate placement', date:'13 Dec'},
@@ -15,13 +21,30 @@ export const options = [
   {id:'north', sheet:4, label:'North entry', date:'26 Nov'},
   {id:'east', sheet:3, label:'East entry', date:'19 Nov'},
 ] as const;
+// Both studies share the placement sheet, stair and original opening register.
+export const planChoices=[options[0],
+  {id:'cinema',label:'North · Glass & cinema',date:'Study'},
+  {id:'central',label:'North · Entry dining',date:'Study'},
+  ...options.slice(1)] as const;
 const selection=new URLSearchParams(typeof window==='undefined'?'':window.location.search);
 export const lightLabels={day:'Daylight',late:'Golden hour',night:'Night'};
 export type Light=keyof typeof lightLabels;
 const light=selection.get('light');
 export const initialLight:Light=light==='late'||light==='night'?light:'day';
-export const initialDesign={...readDesign(selection),...readEntry(selection),...readPergola(selection)};
-export const activePlan=options.find(o=>o.id===selection.get('plan'))??options[0];
+export const selectedPlan=planChoices.find(o=>o.id===selection.get('plan'))??options[0];
+export const activePlan='sheet' in selectedPlan?selectedPlan:options[0];
+const central=selectedPlan.id==='central',east=activePlan.id==='east',doorDesign=readFrontDoor(selection);
+export const switchbackPlan=activePlan.id!=='placement';
+export const initialDesign={...readDesign(selection),...readEntry(selection),...readPergola(selection),...doorDesign,
+  ...readEastKitchen(selection,east,doorDesign),openWest:switchbackPlan&&selection.get('westWall')==='off',
+  ...(central?defaultLiving:readLiving(selection)),...readNorthDining(selection,selectedPlan.id),
+  centralTv:central&&selection.get('centralTv')==='on'};
+export const startCentralView=central?Object.entries(centralViews).find(([id])=>id===selection.get('view'))?.[1]:undefined;
+export const comparisonViews={...(east?{'east-kitchen':eastKitchenView,'worktop-window':worktopView}:{}),...(switchbackPlan?{'west-stair':westStairView}:{})};
+export const startComparison=Object.entries(comparisonViews).find(([id])=>id===selection.get('view'))?.[1];
+export const initialProjection:Projection=selectedPlan.id!=='cinema'?'up':
+  selection.get('projector')==='on'?'on':selection.get('screen')==='down'?'down':'up';
+export const startCinemaSeat=selectedPlan.id==='cinema'&&selection.get('view')==='sofa';
 export const startSouth=selection.get('wing')==='south';
 export const startTerrace=selection.get('view')==='terrace';
 export const initialRoofFloor=roofStyle(selection.get('roofFloor')).id;
@@ -66,20 +89,19 @@ export function arrange(g:Level,id:typeof options[number]['id'],upper?:{B:Level;
   // The placement vitrines stay. A worktop window rises from just above the
   // counter to the ceiling as a black steel, French-paned light.
   const sill=1.00,kitchenWindow=(wid:string,at:number,w:number)=>({...win(wid,at,w,g.clear-sill,sill),muntins:true});
-  side.gaps=[side.gaps[0],entrance('G11',east||north?11.18:14.82)];
+  side.gaps=[side.gaps[0],entrance('G11',east?eastDoorAt:north?11.18:14.82)];
   if(living){
     facade.gaps=[win('G01',.94,3,2.8),win('G02',4.48,3,2.8,undefined,true),win('G03',8.02,3,2.8)];
     g.items.push(
       fitted({k:'kitchen',fit:'appliance-wall'},.53,13.35,5.13,.60,90),
       fitted({k:'fridge',fit:'tower'},.53,10.37,.80,.60,90),
-      fitted({k:'island',fit:'oak'},2.61,12.44,2.55,1.20,90),
-      item('dining',2.56,15,1.18,.89));
+      fitted({k:'island',fit:'oak'},2.61,12.44,2.55,1.20,90));
   }else{
     facade.gaps=[win('G01',.94,3,2.8),win('G02',4.48,east?1.95:3,2.8,undefined,true)];
     if(east){
-      facade.gaps.push(kitchenWindow('G03',7.98,2.44));
-      g.items.push(fitted({k:'kitchen',fit:'window-run'},9.15,15.63,4.98,.60,0),
-        fitted({k:'island',fit:'oak'},9.35,13.62,2.91,1,0));
+      g.eastKitchen=true;
+      facade.gaps.push(kitchenWindow(worktopSpan.id,worktopSpan.at,worktopSpan.min/100));
+      g.items.push(eastRun,fitted({k:'island',fit:'oak'},9.35,13.62,2.91,1,0));
     }else{
       facade.gaps.push(win('G03',8.02,3,2.8));
       // The north sheet runs the worktop to the facade, clear of its side door.
@@ -94,10 +116,10 @@ export function arrange(g:Level,id:typeof options[number]['id'],upper?:{B:Level;
       item('coffee',2.2,11.68,1.1,.84),item('entryArmchair',1.32,10.05,.84,.82,180),
       item('entryArmchair',2.80,10.56,.84,.82,180),item('media',.36,11.78,2,.28,90,1),
       item('lamp',4.17,10.40,.40,.18,-135,1));
-    if(east||north)g.items.push(item('dining',2.31,14.94,1.32,1));
+    // The north house's round oak table replaces the sheets' rectangular one; see northDining.ts.
     g.stops[0]=stop('Garden living',[4.94,14.34],[2.07,11.3],-.14);
-    g.stops[2]=stop('Garden kitchen',[7.13,13.37],[10.6,14.02],-.11);
-    g.stops[6]=east?stop('Garden entry closets',[7.68,12.80],[8.40,10.88],-.02,104,94):
+    g.stops[2]=stop('Garden kitchen',east?[6.10,13.37]:[7.13,13.37],[10.6,14.02],-.11);
+    g.stops[6]=east?stop('Garden entry closets',[7.68,12.36],[8.40,10.88],-.02,104,94):
       stop('Garden entry closets',[7.58,13.65],[8.66,10.88],-.02,88,82);
     g.stops[7]=stop('Welcome bench',[10.54,12.34],[11.07,10.88],-.26,72,87);
   }
@@ -105,27 +127,26 @@ export function arrange(g:Level,id:typeof options[number]['id'],upper?:{B:Level;
   if(!east&&!north)g.stops[9]=stop('Front door view',[11.53,15.38],[6.72,13.67]);
   g.stops=g.stops.filter(s=>s!==basementAccess.view);
   g.dims=g.dims.filter(d=>d!==basementAccess.projection);
-  // A full-height wall closes the shaft behind the sofa; a filler meets the return wall.
+  if(east)g.stops.push(eastKitchenView,worktopView);
+  g.stops.push(westStairView);
   const face=(w:Wall,side:1|-1)=>w.line+side*w.t/2;
-  g.walls.push(shaftWall(core.west-.10,core.west,core.south,core.north,1),
-    shaftWall(core.east,face(gardenReturnWall,-1),core.south,face(welcomeWall,1),-1),
-    ...spineWalls(0,upper?upper.F.ffl-g.ffl:undefined));
-  g.notes='This sheet stacks one switchback ("ח") stair from the basement to the attic in a 2.04 × 3.38 m shaft: two 0.90 m flights either side of a 23 cm spine wall, turning on a full-width landing against the divider. From the garden living room the west flight goes down and the east flight goes up. Tread counts and the landing depth are inferred, not printed dimensions.';
+  g.walls.push(westPartition,shaftWall(core.east,face(gardenReturnWall,-1),core.south,face(welcomeWall,1),-1));
+  g.notes='A switchback ("ח") stair rises from the basement to the attic in a 2.04 × 3.38 m shaft. The model replaces the middle wall with railings along the open 23 cm gap. The west wall on G can be replaced by a railing too. The west flight goes down and the east flight goes up. Tread counts and the landing depth are inferred, not printed dimensions.';
   if(!upper)return;
   const {B,F,A}=upper,y=A.offset[1],wall=(l:Level,x:number)=>l.walls.find(w=>w.axis==='y'&&w.line===x)!;
   const suite=wall(F,4.22),firstEast=wall(F,7.12),atticWest=wall(A,4.22),atticEast=wall(A,7.12);
   F.walls=F.walls.map(w=>w===firstEast?shaftWall(core.east,face(w,1),core.south,core.north,-1):w);
-  F.walls.push(shaftWall(face(suite,1),core.west,core.south,suite.gaps[0].at,1),...spineWalls(0,A.ffl-F.ffl));
+  F.walls.push(shaftWall(face(suite,1),core.west,core.south,suite.gaps[0].at,1));
   A.walls.push(shaftWall(face(atticWest,1),core.west,core.south-y,core.north-y,1),
-    shaftWall(core.east,face(atticEast,-1),core.south-y,core.north-y,-1),...spineWalls(y));
-  switchbackBasement(B,g.ffl-B.ffl);
+    shaftWall(core.east,face(atticEast,-1),core.south-y,core.north-y,-1));
+  switchbackBasement(B);
 }
 
 // The comparison sheets share one basement: the switchback descends in the shaft
 // west of the washroom, with a bedroom suite, a second washroom off a corridor and
 // the lightwell lounge around it. The apartment and the east bedroom stay put; the
 // washroom between them moves onto the shaft line.
-function switchbackBasement(B:Level,rise:number){
+function switchbackBasement(B:Level){
   const at=(axis:Wall['axis'],line:number)=>B.walls.find(w=>w.axis===axis&&w.line===line)!;
   const lounge=at('y',3.70),bedroom=at('x',11.96),wc=at('y',6.15),divider=at('x',9.32);
   const bath=at('y',7.16),bathEast=at('y',8.55),bedSouth=at('x',12.08),laundry=at('x',12.85);
@@ -142,7 +163,7 @@ function switchbackBasement(B:Level,rise:number){
     V(3.06,core.south,15.96,.10,[door(11.85,.76,-1)]),
     H(11.05,.20,core.west-.10,.12,[door(1.34,.68,-1),door(3.24,.70,-1)]),
     shaftWall(core.west-.10,core.west,core.south,basementTop,1),
-    understairPanel(core.west-.10),...spineWalls(0,rise,basementTop+.10));
+    understairPanel(core.west-.10));
   const old=new Set(['sofa','media','coffee','bed','closet','toilet','vanity','art','lamp']);
   const kept=B.items.filter(i=>i.x>7.16||!old.has(i.k)&&i.k!=='rug');
   B.items=[...kept.map(i=>{

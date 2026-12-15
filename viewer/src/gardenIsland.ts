@@ -1,10 +1,11 @@
 import { Group,Mesh } from 'three';
 import { Batch } from './batch';
-import { fronts,frontIsland,fruitDish,induction,slab,spinPendant,top,wallRun,wineCooler,cup,tower } from './kitchen';
+import { fronts,frontIsland,fruitDish,induction,slab,spinPendant,top,wallRun,wineCooler,cup,tower,tallCabinets } from './kitchen';
+import { eastBank,islandShift } from './eastKitchen';
 import type { HomeDesign } from './homeDesign';
 import { placedPoint } from './plan';
 import { frontBody,isGardenRun,isGardenIsland,islandLayout,islandSeats } from './gardenDesign';
-import type { GardenDesign } from './gardenDesign';
+import type { GardenDesign,GroundOptions } from './gardenDesign';
 import type { Palette } from './materials';
 import type { Level,Pt } from './plan';
 import { counterStool } from './seating';
@@ -101,6 +102,13 @@ export function buildGardenKitchen(l:Level,p:Palette){
   group.name='Ground floor kitchens';base.name='Garden island';
   const selectSouth=southKitchen(l,p,group);
   base.position.set(i.x,0,-i.y);base.rotation.y=i.a*Math.PI/180;group.add(base);
+  const bank=l.eastKitchen?new Batch():undefined;
+  if(bank)tallCabinets(bank,eastBank({}).d,l.clear,p);
+  const storage=bank?.finish('East tall cabinets & fridge');
+  if(storage){
+    storage.visible=false;
+    storage.rotation.y=-Math.PI/2;group.add(storage);
+  }
   const runs=[false,true].map(swap=>{
     const run=new Batch();
     for(const item of l.items)if(item.k==='kitchen'&&isGardenRun(l,item)){
@@ -154,7 +162,13 @@ export function buildGardenKitchen(l:Level,p:Palette){
   });
   const tops:Mesh[]=[];
   group.traverse(o=>{if(o instanceof Mesh&&o.material===p.paleQuartz)tops.push(o);});
-  const select=(d:GardenDesign&Partial<HomeDesign>)=>{
+  const select=(d:GardenDesign&Partial<HomeDesign>&GroundOptions)=>{
+    if(storage){
+      const {x,y}=eastBank(d);
+      storage.position.set(x,0,-y);
+      storage.visible=!!d.eastCabinets;
+      base.position.x=i.x-(storage.visible?islandShift:0);
+    }
     runs[0].visible=!d.kitchenSwap;runs[1].visible=!!d.kitchenSwap;
     for(const m of tops)m.material=d.worktop==='marble'?p.marble:p.paleQuartz;
     selectGarden(d);selectSouth?.(d);

@@ -5,7 +5,7 @@ export interface Rect { x: number; y: number; X: number; Y: number }
 export const rect = (x: number, y: number, X: number, Y: number): Rect => ({ x, y, X, Y });
 export const inside = (r: Rect, x: number, y: number) => x >= r.x && x <= r.X && y >= r.y && y <= r.Y;
 export type DoorKind = 'entrance'|'concealed'|'interior'|'country'|'belgian';
-export interface Gap { at: number; w: number; h: number; sill?: number; id?: string; pass: boolean; leaf?:DoorKind; swingSide?:1|-1; slider?:{lo:number;hi:number}; muntins?:boolean }
+export interface Gap { at: number; w: number; h: number; sill?: number; id?: string; pass: boolean; leaf?:DoorKind; swingSide?:1|-1; slider?:{lo:number;hi:number;right?:boolean}; muntins?:boolean }
 export interface Wall {
   axis: 'x' | 'y'; line: number; lo: number; hi: number; t: number; gaps: Gap[]; height?: number;
   guard?: 'glass';
@@ -52,7 +52,7 @@ export function wallParts(w: Wall, clear: number): Part[] {
 }
 type LooseKind = 'sofa'|'lounge'|'entryArmchair'|'armchair'|'coffee'|'hamper'|'bed'|'nightstand'|'desk'|'closet'|'entryCloset'|'dining'|'rug'|'media'|'wallTv'|'vanity'|'shower'|'toilet'|'plant'|'art'|'shelf'|'lamp'
   |'shoeBench'|'patioSeat'|'patioTable'|'outdoorKitchen';
-export type KitchenSpec = {k:'kitchen';fit:'appliance-wall'|'sink-niche'|'window-run'} | {k:'island';fit:'oak'|'pine'} | {k:'fridge';fit:'tower'|'recess'};
+export type KitchenSpec = {k:'kitchen';fit:'appliance-wall'|'sink-niche'|'window-run'} | {k:'island';fit:'oak'|'pine'} | {k:'fridge';fit:'tower'|'recess'|'bank'};
 export type Kind = LooseKind | KitchenSpec['k'];
 export const wardrobeHeight=(ceiling:number)=>ceiling-.015;
 export const wardrobeDepth=.60;
@@ -84,6 +84,9 @@ export interface Level {
   id: Id; name: string; subtitle: string; ffl: number; clear: number; offset: Pt;
   floor: Rect[]; deck: Rect[]; wet: Rect[]; raw: Rect[]; walls: Wall[]; items: Item[];
   openAbove?: Rect; openBelow?: Rect;
+  cinema?: boolean;
+  central?: boolean;
+  eastKitchen?: boolean;
   stops: Stop[]; dims: Control[]; notes: string;
 }
 export const site = {

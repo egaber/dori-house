@@ -1,6 +1,10 @@
 import { describe,it } from 'node:test';
 import assert from 'node:assert/strict';
 import { register } from 'tsx/esm/api';
+import { initialDesign,planChoices } from '../src/options';
+import { changePose,emptyVariations,encodeFurniture,FurnitureHistory,moves,northDiningAt,northSet,offsetTo,partsOf,piecesFor,replaceMoves,shifted,southSet,southTable,withFurniture } from '../src/furniture';
+import { layoutProblem,placementTest,readFurniture } from '../src/furnitureSpace';
+import type { Offset,Variations } from '../src/furniture';
 import { options } from '../src/options';
 import { roofFloors,roofStyle } from '../src/roofFloor';
 import { roofFloorView } from '../src/levels';
@@ -8,15 +12,17 @@ import { byId,levels,layouts,officeFront,bridgeGuard } from '../src/levels';
 import { clearAt,standing,move,tryStep,stairs,ceilingHoles,floorHoles,floors,basementFlight,gardenUp,onTread,windowTreads,benchSpots,reachableBench,landingGuards,atOffice,onOfficeThreshold,closedOffice } from '../src/navigation';
 import { flightLine,landingLine,metalGuard,railBottom,railTop } from '../src/stairRails';
 import type { Pose,Stair } from '../src/navigation';
-import { inside,item,site,sillOf,trees,wallParts } from '../src/plan';
+import { inside,item,site,sillOf,trees,wallParts,wallRect } from '../src/plan';
 import type { Id,Pt,Rect } from '../src/plan';
 import { footprint,wardrobeHeight } from '../src/plan';
 import { basementAccess as access,welcomeWall } from '../src/stairAccess';
 import { buildLevel,buildFlight,landingRails,stairsMesh,stairPartition } from '../src/architecture';
-import { gardenGapCm,visibleWalls } from '../src/gardenDesign';
+import { frontEntrance,gardenGapCm,visibleWalls } from '../src/gardenDesign';
 import { closedCloset } from '../src/atelier';
 import { welcomeBench,benchLayout,paneledCloset,wardrobePanels,withEntry } from '../src/entry';
 import { defaultEntry,entryDepths,northEntry,readEntry,writeEntry } from '../src/homeDesign';
+import { defaultLiving,livingAbove,livingOverview,livingPieces,livingRoom,livingStop,northSeat,readLiving,withLiving,writeLiving } from '../src/living';
+import { defaultNorthDining,readNorthDining,writeNorthDining } from '../src/northDining';
 import { buildPergola } from '../src/pergola';
 import { defaultPergola,pergolaLayout,readPergola,writePergola } from '../src/pergolaDesign';
 import { sinkSlab,sinkUppers } from '../src/kitchen';
@@ -37,6 +43,11 @@ import { tiledVault,vault } from '../src/roof';
 import { buildArmchairs,counterStool } from '../src/seating';
 import { buildDoors,interiorFrame,positionDoors } from '../src/doors';
 import { mediaSize,buildTvWall } from '../src/media';
+import { buildCinema } from '../src/cinema';
+import { cinemaScreen,eastGlass } from '../src/cinemaDesign';
+import { centralHearth,uncoveredGlass } from '../src/centralDesign';
+import { readEastKitchen,writeEastKitchen } from '../src/eastKitchen';
+import { defaultFrontDoor } from '../src/frontDoor';
 import { photographedSite,siteBoundaries,setSiteNight } from '../src/site';
 import { southStreet } from '../src/street';
 import { gardenIrradiance,pathLights } from '../src/night';
@@ -52,9 +63,133 @@ function testPalette(){
     return Reflect.get(target,key);
   }});
 }
-function meshes(group:Group){
+describe('Furniture editor',()=>{
+  const base={...initialDesign,office:'office' as const,furniture:emptyVariations()};
+  const pieces=piecesFor(byId.G,base),sofa=pieces.find(p=>p.label==='South Sofa')!,coffee=pieces.find(p=>p.label==='South Coffee table')!;
+  const edited=(key:string,delta:Offset,book=base.furniture)=>replaceMoves(book,changePose(moves({furniture:book}),key,delta));
+  it('keeps a stable, immutable baseline across slots, changes to the seating presets and the bridge',()=>{
+    near(sofa.home.x,4.55);near(sofa.source.x,4.1);
+    const furniture=edited(sofa.key,[31,0,15]),selected={...base,furniture};
+    const actual=piecesFor(byId.G,selected).find(p=>p.key===sofa.key)!.item;
+    near(actual.x,4.86);near(actual.a,-75);
+    assert.deepEqual(offsetTo(sofa.home,[actual.x,actual.y],actual.a),[31,0,15]);
+    assert.equal(layoutProblem(selected),'');
+    const changed=withFurniture(byId.G,{...selected,southSetback:0});
+    near(changed[byId.G.items.indexOf(sofa.source)].x,4.41);
+    for(const active of ['B','original'] as const){
+      const d={...selected,furniture:{...furniture,active}};
+      near(piecesFor(byId.G,d).find(p=>p.key===sofa.key)!.item.x,4.55);
+    }
+    const office=piecesFor(byId.F,base),bridge=piecesFor(layouts.bridge.F,base);
+    assert.equal(office.length-bridge.length,2);
+    for(const p of bridge)assert.ok(office.some(q=>q.key===p.key&&q.source===p.source));
+    assert.ok(!pieces.some(p=>['kitchen','island','media','entryCloset','shoeBench','toilet','shower'].includes(p.item.k)));
+  });
+  it('checks occupied space, not the enclosing box of an entire room or rug',()=>{
+    const test=placementTest(byId.G,base,coffee,pieces);
+    assert.equal(test(shifted(coffee.home,[-80,0,15])),'');
+    assert.match(test({...coffee.home,x:sofa.home.x}),/sofa/i);
+    assert.match(test({...coffee.home,x:.18}),/wall|edge/);
+    assert.match(test({...coffee.home,x:5.1,y:8.7}),/stairs|opening|wall/);
+    assert.match(test({...coffee.home,x:5,y:14}),/house/);
+    const patio=pieces.find(p=>p.source===patioTable)!;
+    assert.match(placementTest(byId.G,base,patio)({...patio.home,y:-4}),/pool/);
+    const first=piecesFor(layouts.bridge.F,base).find(p=>p.item.k==='coffee')!;
+    assert.match(placementTest(layouts.bridge.F,base,first)({...first.home,x:6,y:15}),/opening|bridge/);
+    const tight=pieces.find(p=>p.key===southSet)!;
+    const place=placementTest(byId.G,base,tight),edge={...tight.item,x:2.42,y:1.05};
+    assert.equal(place({...edge,k:'coffee'}),'','The top alone would fit');
+    assert.match(place(edge),/armchair/i,'A tucked chair blocks this position');
+  });
+  it('changes both walking and mesh positions, including the elevated attic and the garden seat',()=>{
+    const attic=piecesFor(byId.A,base).find(p=>p.item.k==='coffee')!;
+    const garden=pieces.find(p=>p.source===patioSofa)!;
+    let f=edited(coffee.key,[-80,0,15]);
+    f=edited(sofa.key,[30,0,0],f);f=edited(attic.key,[-80,0,-15],f);f=edited(garden.key,[10,0,0],f);
+    const design={...base,furniture:f};
+    assert.equal(layoutProblem(design),'');
+    const before=walkLimits(base),after=walkLimits(design);
+    for(const [l,p] of [[byId.G,coffee],[byId.A,attic]] as const){
+      const x=p.item.x+l.offset[0],y=p.item.y+l.offset[1];
+      assert.ok(standing(l,x-.8,y,before)&&!standing(l,x-.8,y,after));
+      assert.ok(!standing(l,x+.32,y,before)&&standing(l,x+.32,y,after));
+      const model=buildLevel(l,testPalette());
+      model.arrange(design);
+      for(const q of piecesFor(l,design)){
+        let found:Group|undefined;
+        model.group.traverse(o=>{if(o instanceof Group&&o.userData.furniture===q.key)found=o;});
+        assert.ok(found,q.label);
+        const at=found.getWorldPosition(new Vector3());
+        near(at.x,q.item.x+l.offset[0]);near(at.z,-q.item.y-l.offset[1]);near(found.rotation.y,q.item.a*Math.PI/180);
+      }
+      model.group.traverse(o=>{if(o instanceof Mesh)o.geometry.dispose();});
+    }
+    const a=before.benches.find(b=>b.outside)!,b=after.benches.find(b=>b.outside)!;
+    near(b.stand[0]-a.stand[0],.10);near(b.seat[0]-a.seat[0],.10);
+    assert.ok(standing(byId.G,...b.stand,after));
+  });
+  it('keeps the free corners of a rotated footprint walkable',()=>{
+    const d={...base,furniture:edited(coffee.key,[-80,0,-45])};
+    assert.equal(layoutProblem(d),'');
+    const limits=walkLimits(d);
+    assert.ok(standing(byId.G,2.92,2.04,limits));
+    assert.ok(!standing(byId.G,2.62,2.34,limits));
+    assert.ok(!standing(byId.G,2.33,2.63,limits));
+  });
+  it('turns the dining chairs with the table and moves other furniture out of the dining constraints',async()=>{
+    const {diningObstacles}=await import('../src/diningSpace');
+    const f=edited(northSet,[35,-10,15],edited(southSet,[35,0,-15],edited(coffee.key,[-80,0,0])));
+    const d={...base,furniture:f},north=northDiningAt(d),south=southTable(d);
+    assert.equal(layoutProblem(d),'');
+    near(north.northTable[0],5.50);near(north.northTable[1],13.95);near(north.northTurn!,15);
+    near(south.x,1.77);near(south.a,-15);
+    const limits=walkLimits(d);
+    for(const p of piecesFor(byId.G,d).filter(p=>p.key===southSet||p.key===northSet)){
+      const parts=partsOf(p.item,p.key,d);
+      assert.equal(parts.length,5);
+      for(const c of parts)assert.ok(!standing(byId.G,c.x,c.y,limits));
+    }
+    assert.ok(diningObstacles(byId.G,d).some(o=>o.name==='coffee table'&&Math.abs((o.r.x+o.r.X)/2-2.33)<.001));
+  });
+  it('round-trips two layouts, rejects corrupt or incompatible data and keeps undo scoped to a layout',()=>{
+    const history=new FurnitureHistory(),first=history.record(base.furniture,{[coffee.key]:[-80,0,15]});
+    const second=history.record({...first,active:'B'},{[sofa.key]:[20,0,0]});
+    assert.equal(history.peek('original'),undefined);
+    const undone=history.step(second);assert.deepEqual(undone.A,first.A);assert.deepEqual(undone.B,{});
+    assert.deepEqual(history.step(undone,true),second);
+    const link=encodeFurniture(second,'placement');
+    assert.deepEqual(readFurniture(link,'placement',base),second);
+    assert.equal(readFurniture(link,'cinema',base),null);
+    for(const bad of [link.replace('80','NaN'),link.replace(coffee.key,'__proto__'),link.replace('-80','-390'),link+'~bad'])
+      assert.equal(readFurniture(bad,'placement',base),null);
+    const reset=history.record(second,{});
+    assert.deepEqual(history.step(reset),second);
+    const original:Variations={...second,active:'original'};
+    assert.equal(history.record(original,{}),original);
+    assert.equal(encodeFurniture(emptyVariations(),'placement'),'');
+    const locked:Variations={...emptyVariations(),active:'original'};
+    assert.deepEqual(readFurniture(encodeFurniture(locked,'placement'),'placement',base),locked);
+  });
+  for(const {id} of planChoices)it(`${id}: unique item keys and valid southern positions on every sheet`,async()=>{
+    const page=register({namespace:`furniture-${id}`});
+    Object.defineProperty(globalThis,'window',{value:{location:{search:`?plan=${id}`}},configurable:true});
+    try{
+      const {levels}:typeof import('../src/levels')=await page.import('../src/levels.ts',import.meta.url);
+      const {initialDesign}=await page.import('../src/options.ts',import.meta.url);
+      const {piecesFor}:typeof import('../src/furniture')=await page.import('../src/furniture.ts',import.meta.url);
+      const {layoutProblem}=await page.import('../src/furnitureSpace.ts',import.meta.url);
+      const all=levels.flatMap(l=>piecesFor(l,initialDesign));
+      assert.equal(new Set(all.map(p=>p.key)).size,all.length);
+      for(const l of levels)assert.ok(all.some(p=>p.key.startsWith(l.id+'-')));
+      const target=all.find(p=>p.key===sofa.key)!;near(target.home.x,4.55);
+      for(const office of ['bridge','office'])assert.equal(layoutProblem({...initialDesign,office,furniture:edited(sofa.key,[20,0,0])}),'');
+    }finally{delete (globalThis as {window?:unknown}).window;await page.unregister();}
+  });
+});
+function meshes(group:Pick<Group,'updateMatrixWorld'|'traverseVisible'>){
   const out:Mesh[]=[];group.updateMatrixWorld(true);
-  group.traverseVisible(o=>{if(o instanceof Mesh)out.push(o);});return out;
+  // The isolated plan imports have their own Three.js constructors.
+  group.traverseVisible(o=>{if((o as Mesh).isMesh)out.push(o as Mesh);});return out;
 }
 function checkSeats(i:Island){
   const seats=islandSeats(i);
@@ -592,6 +727,94 @@ describe('North garden pergola',()=>{
   });
 });
 
+describe('Northern living room seating',()=>{
+  it('round-trips only non-default choices, without mixing up lounge and dining chairs',()=>{
+    const q=new URLSearchParams('plan=north&chairs=sling&northChairs=diagonal');
+    const d={northSofa:'glass',chairLayout:'sofa',coffeeGap:55} as const;
+    writeLiving(q,d);assert.deepEqual(readLiving(q),d);
+    const dining=readNorthDining(q,'north');
+    assert.deepEqual(dining.northTable,[2.27,10.59]);assert.ok(dining.northDiagonal);
+    writeNorthDining(q,{...dining,...d},'north');assert.equal(q.has('northTable'),false);
+    writeLiving(q,defaultLiving);assert.equal(q.toString(),'plan=north&chairs=sling&northChairs=diagonal');
+    assert.deepEqual(readNorthDining(q,'north').northTable,[2.31,14.94]);
+    assert.deepEqual(readLiving(new URLSearchParams('northSofa=other&chairLayout=split&coffeeGap=55')),defaultLiving);
+    for(const gap of ['34','61','42.5','bad'])
+      assert.deepEqual(readLiving(new URLSearchParams(`northSofa=garden&chairLayout=other&coffeeGap=${gap}`)),{...defaultLiving,northSofa:'garden'});
+  });
+  it('moves the existing meshes and both chair finishes, then restores the original drawing',()=>{
+    const g=byId.G,model=buildLevel(g,testPalette()),live=model.living!;
+    const sofa=live.group.getObjectByName('North living room: sofa')!;
+    const pair=live.armchairs.group.children;
+    assert.equal(pair.length,2);
+    for(const northSofa of ['glass','garden','plan'] as const){
+      const d={...defaultLiving,northSofa,chairLayout:'split' as const},room=livingRoom(g,d);
+      model.arrange({...defaultNorthDining(),...d});
+      for(const style of ['sling','upholstered'] as const){
+        model.armchairs!.select(style);
+        for(const [j,part] of [sofa,...pair].entries()){
+          const i=[room.sofa,...room.chairs][j];
+          near(part.position.x,i.x);near(part.position.z,-i.y);near(part.rotation.y,i.a*Math.PI/180);
+          if(j)assert.deepEqual(part.children.filter(c=>c.visible).map(c=>c.name),[style]);
+        }
+      }
+      const items=withLiving(g,d);
+      g.items.forEach((i,j)=>{if(!northSeat(g,i)||northSofa==='plan')assert.equal(items[j],i);});
+      assert.equal(withLiving(byId.F,d),byId.F.items);
+      assert.equal(withLiving({...g,cinema:true},d),g.items);
+      assert.equal(withLiving({...g,central:true},d),g.items);
+      assert.deepEqual(livingPieces(g,items).chairs,room.chairs);
+    }
+  });
+  for(const {id,label} of options)it(`${label}: faces the chosen target and keeps the north exit clear`,async()=>{
+    const page=register({namespace:`seating-${id}`});
+    Object.defineProperty(globalThis,'window',{value:{location:{search:`?plan=${id}&northSofa=glass&chairLayout=split`}},configurable:true});
+    try{
+      const {initialDesign}:typeof import('../src/options')=await page.import('../src/options.ts',import.meta.url);
+      const {byId:{G:g}}:typeof import('../src/levels')=await page.import('../src/levels.ts',import.meta.url);
+      const nav:typeof import('../src/navigation')=await page.import('../src/navigation.ts',import.meta.url);
+      const space:typeof import('../src/diningSpace')=await page.import('../src/diningSpace.ts',import.meta.url);
+      const original=structuredClone(g.items),east=id==='placement'||id==='living';
+      assert.equal(initialDesign.chairLayout,'split');assert.equal(initialDesign.northSofa,'glass');
+      assert.deepEqual(initialDesign.northTable,east?defaultNorthDining(id).northTable:[2.27,10.59]);
+      for(const name of [livingOverview,livingAbove])assert.ok(g.stops.some(s=>s.name===name));
+      for(const northSofa of ['glass','garden'] as const)for(const chairLayout of ['tv','sofa','split'] as const){
+        const d={...initialDesign,northSofa,chairLayout};
+        const {sofa,chairs,glass,tv}=livingRoom(g,d);
+        assert.equal(glass.id,east?'G03':'G01');near(sofa.x,glass.at+glass.w/2);
+        assert.ok(sofa.w<=glass.w);assert.equal(sofa.a,northSofa==='glass'?0:180);
+        if(northSofa==='glass')near(15.94-footprint(sofa).Y,.10);
+        chairs.forEach((c,j)=>{
+          const target=chairLayout==='tv'||(chairLayout==='split'&&j===0)?tv:sofa;
+          const [x,y]=placedPoint(c,0,-Math.hypot(target.x-c.x,target.y-c.y));near(x,target.x);near(y,target.y);
+        });
+        for(let coffeeGap=35;coffeeGap<=60;coffeeGap++){
+          const design={...d,coffeeGap},table=livingRoom(g,design).table;
+          near(100*(Math.abs(sofa.y-table.y)-(sofa.d+table.d)/2),coffeeGap);
+          const obstacles=space.diningObstacles(g,design);
+          for(const item of [sofa,...chairs,table]){
+            const a=footprint(item),hits=obstacles.filter(({r:b})=>a.x<b.X&&b.x<a.X&&a.y<b.Y&&b.y<a.Y);
+            assert.equal(hits.length,1,`${item.k} overlaps ${hits.map(o=>o.name)}`);
+          }
+        }
+        for(const glazing of ['plan','panorama'] as const)for(const northSeats of [4,6] as const)for(const northDiagonal of [false,true]){
+          const stools=northSeats===6?tucked.map(()=>maxPull):tucked;
+          const design={...d,glazing,northSeats,northDiagonal,stools},limits=nav.walkLimits(design);
+          assert.ok(space.fits(g,design,space.diningObstacles(g,design)));
+          const clear=(p:Pt)=>nav.standing(g,...p,limits);
+          for(const i of [sofa,...chairs])assert.ok(!clear([i.x,i.y]));
+          if(chairLayout==='tv')assert.ok(clear([sofa.x,northSofa==='glass'?12.61:15.37]));
+          for(const s of g.stops){
+            const {pos,look}=livingStop(g,s,design);
+            assert.ok(clear(pos)||(space.underTable(design,pos)&&space.stepAside(pos,look,clear)),s.name);
+          }
+          const path=nav.move(at('G',id==='east'?6:6.65,13.25),0,3.55,undefined,limits);
+          near(path.y,16.80);
+        }
+      }
+      assert.deepEqual(g.items,original);
+    }finally{Reflect.deleteProperty(globalThis,'window');await page.unregister();}
+  });
+});
 describe('Northern entry wardrobe choices',()=>{
   const layouts=['all','bench-plus','bench'] as const;
   const positions=['door','after'] as const,ends=['plain','oak'] as const;
@@ -1561,6 +1784,313 @@ describe('Walking the model',()=>{
     follow(at('B',11.25,11.18),[[12.52,11.18]]);
   });
 });
+describe('North entry dining study',()=>{
+  it('centres the lounge on the fixed garden bay and keeps a real door beside the east dining set',async()=>{
+    const page=register({namespace:'plan-central'});
+    Object.defineProperty(globalThis,'window',{value:{location:{search:'?plan=central&glazing=gap10&northSofa=glass&tvWall=concrete&projector=on'}},configurable:true});
+    try{
+      const selected:typeof import('../src/options')=await page.import('../src/options.ts',import.meta.url);
+      const model:typeof import('../src/levels')=await page.import('../src/levels.ts',import.meta.url);
+      const nav:typeof import('../src/navigation')=await page.import('../src/navigation.ts',import.meta.url);
+      const space:typeof import('../src/diningSpace')=await page.import('../src/diningSpace.ts',import.meta.url);
+      const architecture:typeof import('../src/architecture')=await page.import('../src/architecture.ts',import.meta.url);
+      const g=model.byId.G,d=selected.initialDesign;
+      assert.equal(selected.activePlan.id,'placement');assert.equal(selected.selectedPlan.id,'central');
+      assert.ok(g.central&&!g.cinema);assert.equal(selected.initialProjection,'up');
+      assert.equal(d.centralTv,false);assert.equal(d.northSofa,'plan');assert.equal(selected.initialTvWall,'concrete');
+      assert.deepEqual(g.walls,byId.G.walls);
+      assert.deepEqual(g.items.filter(i=>i.k==='media'),[southHearth]);
+      const east=visibleWalls(g,d.glazing).find(w=>w.line===11.86)!;
+      assert.deepEqual(east.gaps.map(g=>g.id),['G10','G11',eastGlass]);
+      const [,door,glass]=east.gaps;
+      assert.equal(door.leaf,'entrance');near(door.w,1);near(glass.w,3.30);near(glass.h,g.clear);
+      assert.equal(glass.pass,false);near(sillOf(glass),0);
+      const sofa=g.items.find(i=>i.k==='sofa'&&i.y>11)!,island=g.items.find(isGardenIsland)!;
+      const [x,y]=d.northTable;
+      assert.ok(island.x<sofa.x&&sofa.x<x&&x<east.line&&y>glass.at&&y<glass.at+glass.w);
+      near(sofa.x,centralHearth.x);assert.equal(sofa.a,180);assert.equal(sofa.style,3);
+      const coffee=g.items.find(i=>i.k==='coffee'&&i.y>11)!;
+      near(footprint(coffee).y-footprint(sofa).Y,.44);
+      assert.ok(footprint(sofa).y>=12.45&&footprint(coffee).Y<footprint(centralHearth).y);
+      const chairs=g.items.filter(i=>i.k==='entryArmchair'&&i.y>11);
+      assert.equal(chairs.length,2);
+      for(const i of chairs){
+        const [u,v]=placedPoint(i,0,-1);
+        assert.ok(Math.abs(u-sofa.x)<Math.abs(i.x-sofa.x)&&v>i.y);
+      }
+      const plan=new URLSearchParams();writeNorthDining(plan,d,'central');assert.equal(plan.toString(),'');
+      const p=testPalette(),room=architecture.buildLevel(g,p,'upholstered',d);
+      const wall=room.furniture.getObjectByName('Central TV & fireplace')!;
+      const lights=room.ceiling.getObjectByName('Central fireplace spots')!;
+      assert.ok(!wall.visible&&!lights.visible);
+      for(const finish of ['original','stone','concrete'] as const){
+        room.selectWalls(finish,'plaster','stone',true);
+        assert.ok(wall.visible&&lights.visible);
+        const face={original:'Honed stone and oak',stone:'Natural stone',concrete:'Exposed concrete'}[finish];
+        assert.ok(wall.getObjectByName(face)?.visible);
+        const visible=meshes(wall);
+        for(const material of [p.flame,p.television,p.ember])assert.ok(visible.some(m=>m.material===material));
+        room.selectWalls(finish,'plaster','stone',false);
+        assert.ok(!wall.visible&&!lights.visible);
+        assert.equal(meshes(room.furniture).filter(m=>m.material===p.flame).length,1,'Only the south fire remains');
+      }
+      const front=room.gardenWall!;
+      for(const glazing of ['plan','gap30','gap10','panorama'] as const){
+        front.select(glazing);
+        const [facade]=gardenFront(g,glazing),pane=facade.gaps.find(g=>g.id==='G02'||g.id==='Panorama')!;
+        assert.ok(pane.at<footprint(centralHearth).x&&pane.at+pane.w>footprint(centralHearth).X);
+        near(uncoveredGlass(pane).reduce((sum,g)=>sum+g.w,0),pane.w-centralHearth.w);
+        const {lo,hi}=facade.gaps.find(g=>g.slider)!.slider!;
+        near(hi-lo,1.42);assert.ok(lo>footprint(centralHearth).X&&lo<8.48&&8.48<hi);
+        const panel=front.full[glazing].getObjectByName('Sliding garden panel')!;
+        front.position(true,8.48,16.05);near(panel.position.x,hi-lo);
+        front.position(true,8.48,12.20);near(panel.position.x,0);
+        for(const office of ['office','bridge'] as const)for(const centralTv of [false,true]){
+          const l=model.layouts[office].G,settings={...d,office,glazing,centralTv,stools:tucked.map(()=>maxPull)};
+          const obstacles=space.diningObstacles(l,settings);
+          assert.equal(obstacles.filter(o=>o.name==='TV unit').length,centralTv?2:1);
+          const lighting=fixtures(l,false,settings);
+          assert.equal(lighting.washes.filter(w=>w.source==='hearth').length,centralTv?2:1);
+          assert.equal(lighting.spots.length,fixtures(l).spots.length+(centralTv?2:0));
+          for(const northSeats of [4,6] as const)for(const northDiagonal of [false,true]){
+            const setup={...settings,northSeats,northDiagonal},limits=nav.walkLimits(setup);
+            assert.ok(space.fits(l,setup,obstacles));
+            assert.equal(nav.standing(l,5.98,15.72,limits),!centralTv);
+            assert.ok(!nav.standing(l,5.98,16.05,limits)&&!nav.standing(l,east.line,y,limits));
+            for(const stop of l.stops)assert.ok(nav.standing(l,...stop.pos,limits),stop.name);
+            follow(at('G',13.64,11.79),[[6.71,11.79],[8.48,11.79],[8.48,18]],(p,a,b)=>nav.move(p,a,b,limits));
+            assert.ok(limits.floors.get('G')!.some(t=>t.finish==='pavers'&&inside(t.r,8.48,16.74)));
+          }
+        }
+      }
+    }finally{
+      Reflect.deleteProperty(globalThis,'window');await page.unregister();
+    }
+  });
+});
+describe('North glass and cinema study',()=>{
+  it('keeps the source openings and south hearth but clears the east TV bay for two facing three-seaters',async()=>{
+    const page=register({namespace:'plan-cinema'});
+    Object.defineProperty(globalThis,'window',{value:{location:{search:'?plan=cinema&view=sofa&projector=on'}},configurable:true});
+    try{
+      const selected:typeof import('../src/options')=await page.import('../src/options.ts',import.meta.url);
+      const model:typeof import('../src/levels')=await page.import('../src/levels.ts',import.meta.url);
+      const nav:typeof import('../src/navigation')=await page.import('../src/navigation.ts',import.meta.url);
+      assert.equal(selected.activePlan.id,'placement');assert.equal(selected.selectedPlan.id,'cinema');
+      assert.equal(selected.initialProjection,'on');assert.equal(selected.startCinemaSeat,true);
+      const g=model.byId.G;
+      assert.deepEqual(g.walls,byId.G.walls);
+      assert.deepEqual(g.items.filter(i=>i.k==='media'),[southHearth]);
+      assert.equal(fixtures(g).washes.filter(w=>w.source==='hearth').length,1);
+      const east=visibleWalls(g,'panorama').find(w=>w.line===11.86)!;
+      assert.deepEqual(east.gaps.map(g=>g.id),['G10','G11',eastGlass]);
+      const glass=east.gaps[2];
+      near(glass.w,3.30);near(glass.h,g.clear);near(sillOf(glass),0);assert.ok(!glass.pass);
+      assert.ok(!nav.clearAt(east.line,cinemaScreen.y,g.ffl));
+      const sofas=g.items.filter(i=>i.k==='sofa'&&i.y>11);
+      assert.deepEqual(sofas.map(i=>[i.w,i.d,i.style,i.a]),[[2.64,.94,3,90],[2.64,.94,3,-90]]);
+      const [west,eastSofa]=sofas;
+      near(west.y,eastSofa.y);near(west.y,cinemaScreen.y);
+      assert.ok(footprint(eastSofa).X<cinemaScreen.x&&cinemaScreen.x<east.line-east.t/2);
+      for(const sofa of sofas){
+        assert.ok(!nav.clearAt(sofa.x,sofa.y,g.ffl));
+        for(const other of g.items.filter(i=>['entryArmchair','coffee','plant'].includes(i.k))){
+          const a=footprint(sofa),b=footprint(other);
+          assert.ok(a.X<=b.x||a.x>=b.X||a.Y<=b.y||a.y>=b.Y,`Sofa overlaps ${other.k}`);
+        }
+      }
+      for(const office of ['office','bridge'] as const){
+        const l=model.layouts[office].G,limits=nav.walkLimits({...selected.initialDesign,office});
+        for(const s of l.stops)assert.ok(nav.standing(l,...s.pos,limits),s.name);
+      }
+    }finally{
+      Reflect.deleteProperty(globalThis,'window');await page.unregister();
+    }
+  });
+  it('reverses the roller in flight, lights only a deployed screen, and clears the sofa back',()=>{
+    const c=buildCinema(byId.G.clear,testPalette(),new Texture(),'up');
+    assert.ok(!c.picture.visible&&c.settled('up'));
+    c.advance('on',.95);assert.ok(c.picture.visible&&!c.settled('on'));near(c.spill.intensity,0);
+    const halfway=c.bar.position.y;
+    c.advance('up',.3);assert.ok(c.bar.position.y>halfway);
+    c.advance('down',2);assert.ok(c.settled('down'));near(c.spill.intensity,0);
+    const bounds=new Box3().setFromObject(c.picture);
+    near(bounds.min.y,1.02);near(bounds.max.y-bounds.min.y,1.35);near(bounds.max.z-bounds.min.z,2.40);
+    c.advance('on',1);assert.ok(c.settled('on')&&c.spill.intensity>0&&c.picture.material.emissiveIntensity>0);
+    c.advance('down',.1);assert.ok(c.picture.visible&&c.settled('down'));near(c.picture.material.emissiveIntensity,0);
+    c.advance('up',2);assert.ok(!c.picture.visible&&c.settled('up'));
+  });
+});
+describe('East entry kitchen',()=>{
+  it('keeps a hidden position, clamps travel to the entrance and ignores east settings on other plans',()=>{
+    const query=new URLSearchParams('plan=east&westWall=off&worktop=marble');
+    const original={eastCabinets:false,eastOffset:0,worktopWindow:244};
+    const changed={eastCabinets:true,eastOffset:120,worktopWindow:498};
+    assert.deepEqual(readEastKitchen(query,true,defaultFrontDoor),original);
+    writeEastKitchen(query,changed);
+    assert.deepEqual(readEastKitchen(query,true,defaultFrontDoor),changed);
+    assert.deepEqual(readEastKitchen(query,false,defaultFrontDoor),original);
+    const wide={...defaultFrontDoor,doorLeaf:'half' as const,doorWidth:130,doorHalf:70};
+    assert.equal(readEastKitchen(query,true,wide).eastOffset,20);
+    const hidden={eastCabinets:false,eastOffset:47,worktopWindow:371};
+    writeEastKitchen(query,hidden);
+    assert.deepEqual(readEastKitchen(query,true,wide),{...hidden,eastOffset:20});
+    assert.deepEqual(readEastKitchen(query,true,defaultFrontDoor),hidden);
+    for(const value of ['-10','2.5','10cm']){
+      query.set('eastOffset',value);assert.equal(readEastKitchen(query,true,defaultFrontDoor).eastOffset,0);
+    }
+    for(const [value,expected] of [['-1',244],['333.5',244],['4.98m',244],['243',244],['245',245],['499',498]] as const){
+      query.set('worktopWindow',value);assert.equal(readEastKitchen(query,true,defaultFrontDoor).worktopWindow,expected);
+    }
+    writeEastKitchen(query,original);
+    assert.equal(query.toString(),'plan=east&westWall=off&worktop=marble');
+  });
+  it('widens the raised window to both counter ends in 1 cm steps without changing the garden exit or east glass',async()=>{
+    const page=register({namespace:'east-worktop'});
+    const search='?plan=east&view=worktop-window&worktopWindow=498&glazing=gap10&entryDepth=40&doorLeaf=half&doorWidth=102&doorHalf=56';
+    Object.defineProperty(globalThis,'window',{value:{location:{search}},configurable:true});
+    try{
+      const {initialDesign:base,startComparison}:typeof import('../src/options')=await page.import('../src/options.ts',import.meta.url);
+      const {byId:{G:g}}:typeof import('../src/levels')=await page.import('../src/levels.ts',import.meta.url);
+      const east:typeof import('../src/eastKitchen')=await page.import('../src/eastKitchen.ts',import.meta.url);
+      const nav:typeof import('../src/navigation')=await page.import('../src/navigation.ts',import.meta.url);
+      const run=footprint(g.items.find(i=>i.k==='kitchen'&&i.fit==='window-run')!),source=JSON.stringify(g.walls);
+      assert.equal(startComparison,east.worktopView);assert.ok(g.stops.includes(east.worktopView));
+      assert.equal(base.worktopWindow,498);assert.equal(east.eastTravel(base),62);
+      const side=frontEntrance(g,base)!.wall;
+      for(const mode of ['plan','gap30','gap10'] as const){
+        const [a,b,drawn]=gardenFront(g,mode)[0].gaps;
+        assert.equal(drawn.id,'G03');near(drawn.at,7.98);near(drawn.w,2.44);assert.ok(b.pass);
+        let left=drawn.at,right=left+drawn.w;
+        for(let cm=244;cm<=498;cm++){
+          const [first,exit,gap]=gardenFront(g,mode,cm)[0].gaps;
+          assert.deepEqual(first,a);assert.deepEqual(exit,b);
+          near(gap.w,cm/100);near(gap.sill!,1);near(gap.h,2.16);
+          assert.ok(gap.muntins&&!gap.pass&&!gap.slider);
+          if(cm>244)assert.ok(gap.at<left&&gap.at+gap.w>right);
+          left=gap.at;right=gap.at+gap.w;
+          assert.ok(left>=exit.at+exit.w+.23-1e-9&&right<=run.X+1e-9);
+          if(cm===371){near(left,7.32);near(right,11.03);}
+        }
+        near(left,run.x);near(right,run.X);
+        const walls=visibleWalls(g,mode,base);
+        assert.deepEqual(walls.find(w=>w.axis===side.axis&&w.line===side.line&&w.lo===side.lo),side);
+        const fitted=walls.flatMap(w=>w.gaps).find(a=>a.id==='G03')!;
+        near(fitted.at,run.x);near(fitted.at+fitted.w,run.X);
+      }
+      assert.equal(JSON.stringify(g.walls),source);
+      assert.deepEqual(gardenFront(g,'panorama',498),gardenFront(g,'panorama'));
+      assert.deepEqual(gardenFront(byId.G,'plan',498),gardenFront(byId.G,'plan'));
+      for(const eastCabinets of [false,true])for(const eastOffset of [0,62])for(const pull of [0,maxPull]){
+        const limits=nav.walkLimits({...base,eastCabinets,eastOffset,stools:tucked.map(()=>pull),office:'office',furniture:emptyVariations()});
+        assert.ok(nav.standing(g,...east.worktopView.pos,limits));
+        near(nav.move(at('G',5.9,15.1),0,2,undefined,limits).y,17.1);
+        for(const x of [6.9,9.15,11.4])assert.ok(!nav.standing(g,x,16.05,limits));
+      }
+      const p=testPalette();p.windowGlass.transparent=true;
+      const facade=buildGardenFront(g,p)!,slider=facade.full.panorama.getObjectByName('Sliding garden panel')!;
+      function hit(group:Group,x:number,h:number){
+        const ray=new Raycaster(new Vector3(x,h,-15.5),new Vector3(0,0,-1),0,1);
+        ray.layers.enableAll();
+        return ray.intersectObjects(meshes(group),false)[0]?.object;
+      }
+      for(const mode of ['plan','gap30','gap10'] as const){
+        const full=facade.full[mode];
+        facade.select(mode,244);
+        const old=hit(full,6.8,1.3)!;assert.equal(old.material,p.plaster);
+        let disposed=0;old.geometry.addEventListener('dispose',()=>disposed++);
+        for(const cm of [371,498]){
+          facade.select(mode,cm);assert.equal(disposed,1);
+          const gap=gardenFront(g,mode,cm)[0].gaps[2],end=gap.at+gap.w;
+          for(const x of [gap.at+.12,end-.12]){
+            const glass=hit(full,x,1.3)!;
+            assert.equal(glass.material,p.windowGlass);assert.ok(glass.layers.isEnabled(1)&&!glass.layers.isEnabled(0));
+            assert.equal(hit(full,x,.96)?.material,p.plaster);assert.equal(hit(facade.cut[mode],x,.96)?.material,p.plaster);
+          }
+          assert.equal(hit(full,gap.at-.05,1.3)?.material,p.plaster);assert.equal(hit(full,end+.05,1.3)?.material,p.plaster);
+          assert.equal(hit(full,gap.at+gap.w/(cm===498?10:7),1.3)?.material,p.coal);
+        }
+        facade.select('panorama',498);facade.position(true,5.98,16.05);near(slider.position.x,-2.73);
+        facade.select(mode,244);assert.equal(hit(full,6.8,1.3)?.material,p.plaster);
+      }
+    }finally{Reflect.deleteProperty(globalThis,'window');await page.unregister();}
+  });
+  it('keeps the door pier, counter, daylight and aisle clear as the actual cabinets and stools move',async()=>{
+    const page=register({namespace:'east-glass'});
+    Object.defineProperty(globalThis,'window',{value:{location:{search:'?plan=east&view=east-kitchen&eastCabinets=on&eastOffset=60&westWall=off'}},configurable:true});
+    try{
+      const {initialDesign:base,startComparison}:typeof import('../src/options')=await page.import('../src/options.ts',import.meta.url);
+      const {byId:{G:g}}:typeof import('../src/levels')=await page.import('../src/levels.ts',import.meta.url);
+      const east:typeof import('../src/eastKitchen')=await page.import('../src/eastKitchen.ts',import.meta.url);
+      const garden:typeof import('../src/gardenDesign')=await page.import('../src/gardenDesign.ts',import.meta.url);
+      const nav:typeof import('../src/navigation')=await page.import('../src/navigation.ts',import.meta.url);
+      const dining:typeof import('../src/diningSpace')=await page.import('../src/diningSpace.ts',import.meta.url);
+      const editor:typeof import('../src/furnitureSpace')=await page.import('../src/furnitureSpace.ts',import.meta.url);
+      const {piecesFor}:typeof import('../src/furniture')=await page.import('../src/furniture.ts',import.meta.url);
+      const {furnitureTags}=await import('../src/measure');
+      const {buildGardenKitchen}:typeof import('../src/gardenIsland')=await page.import('../src/gardenIsland.ts',import.meta.url);
+      assert.equal(startComparison,east.eastKitchenView);assert.ok(g.stops.includes(startComparison!));
+      assert.ok(base.eastCabinets&&base.openWest);assert.equal(base.eastOffset,60);
+      const register=g.walls.flatMap(w=>w.gaps);
+      assert.ok(!register.some(g=>g.id===east.eastKitchenGlass));
+      assert.ok(register.some(g=>g.id==='G03'&&g.muntins&&g.sill===1&&g.w===2.44));
+      const source=g.items.find(isGardenIsland)!,run=footprint(east.eastRun);
+      const wide={...base,doorLeaf:'half' as const,doorWidth:130,doorHalf:70};
+      for(const [design,max] of [[base,120],[{...base,doorWidth:80},120],[{...base,doorWidth:130},90],[wide,20]] as const){
+        const {wall,gap}=garden.frontEntrance(g,design)!;
+        const glass=wall.gaps.find(a=>a.id===east.eastKitchenGlass)!;
+        assert.equal(wall.axis,'y');near(wall.line,11.86);near(glass.w,1.70+max/100);
+        near(glass.h,3.16);near(glass.sill!,0);assert.equal(glass.pass,false);
+        near(glass.at+glass.w,run.y-.05);assert.ok(glass.at>=gap!.at+gap!.w+.20-1e-9);
+        near(east.eastGlassWidth(design),glass.w);assert.equal(east.eastTravel(design),max);
+        for(let cm=0;cm<=max;cm++){
+          const bank=footprint(east.eastBank({...design,eastOffset:cm}));
+          near(bank.x,11.09);near(bank.X,11.73);near(bank.Y,15.28-cm/100);near(bank.Y-bank.y,1.70);
+          assert.ok(bank.y>=glass.at-1e-9&&bank.Y<run.y);
+          const lights=east.clearKitchenGlass(glass,bank);
+          assert.equal(lights.length,cm===0||cm===max?1:2);
+          near(lights.reduce((total,a)=>total+a.w,0),glass.w-1.70);
+          for(const a of lights)assert.ok(a.at+a.w<=bank.y+1e-9||a.at>=bank.Y-1e-9);
+        }
+      }
+      const p=testPalette(),kitchen=buildGardenKitchen(g,p)!;
+      const storage=kitchen.group.getObjectByName('East tall cabinets & fridge')!;
+      const island=kitchen.group.getObjectByName('Garden island')!;
+      for(const settings of [{...base,eastCabinets:false},{...base,eastOffset:0},base,{...base,eastOffset:120},
+        {...wide,eastOffset:20},{...base,eastCabinets:false}])for(const pull of [0,maxPull]){
+        const d={...settings,stools:tucked.map(()=>pull),office:'office' as const,furniture:emptyVariations()};
+        const items=garden.withFitOut(g,d,g.items),i=items.find(isGardenIsland)!,r=footprint(i);
+        const bank=items.find(i=>i.k==='fridge'&&i.fit==='bank');
+        assert.equal(!!bank,d.eastCabinets);near(i.x,bank?8.65:9.35);
+        kitchen.select(d);near(island.position.x,i.x);assert.equal(storage.visible,!!bank);
+        const limits=nav.walkLimits(d),obstacles=dining.diningObstacles(g,d);
+        assert.ok(dining.fits(g,d,obstacles));
+        assert.ok(obstacles.some(o=>o.name==='island'&&o.r.x===r.x));
+        for(const s of g.stops)assert.ok(nav.standing(g,...s.pos,limits),`${s.name} with ${pull} cm pull-out, bank ${d.eastCabinets} at ${d.eastOffset}`);
+        for(const s of islandSeats(i,d.stools))assert.ok(!nav.clearAt(...placedPoint(i,s.x,s.y),g.ffl,limits));
+        assert.equal(nav.standing(g,10.62,13.62,limits),!!bank);
+        const through=nav.move(at('G',bank?10.6:11.22,12.05),0,2.9,undefined,limits);near(through.y,14.95);
+        if(!bank){
+          assert.ok(nav.move(at('G',11.22,14.33),2.1,0,undefined,limits).x<11.75,'walked through the fixed glass');
+          continue;
+        }
+        const bounds=footprint(bank);near(bounds.x-r.X,.985);
+        near(storage.position.x,bank.x);near(-storage.position.z,bank.y);
+        assert.ok(!nav.standing(g,bank.x,bank.y,limits));
+        assert.ok(obstacles.some(o=>o.name==='fridge'&&o.r.y===bounds.y));
+        assert.ok(furnitureTags(items).some(t=>t.text==='Tall cabinets & fridge · 170 × 64 cm'));
+        if(!pull){
+          const ray=new Raycaster(new Vector3(10.6,1.48,-bank.y-.20),new Vector3(1,0,0),0,1);
+          assert.equal(ray.intersectObjects(meshes(kitchen.group),false)[0]?.object.material,p.gunmetal);
+          const pieces=piecesFor(g,d),chair=pieces.find(q=>q.item.k==='entryArmchair'&&q.item.y>9)!;
+          assert.equal(editor.placementTest(g,d,chair,pieces)({...chair.item,x:11.28,y:bank.y,a:0}),'fixed furniture');
+        }
+      }
+      near(source.x,9.35);assert.ok(!g.items.some(i=>i.k==='fridge'&&i.fit==='bank'));
+    }finally{Reflect.deleteProperty(globalThis,'window');await page.unregister();}
+  });
+});
+
 describe('Walking the five plan options',()=>{
   for(const {id,label} of options)it(`${label}: enters both doors and reaches both upper landings`,async()=>{
     // Levels, slab cuts and colliders are constructed together on page load.
@@ -1575,6 +2105,10 @@ describe('Walking the five plan options',()=>{
       const model:typeof import('../src/levels')=await page.import('../src/levels.ts',import.meta.url);
       const nav:typeof import('../src/navigation')=await page.import('../src/navigation.ts',import.meta.url);
       const g=model.byId.G;
+      assert.equal(!!g.eastKitchen,id==='east');
+      assert.equal(g.stops.some(s=>s.name==='East kitchen glass'),id==='east');
+      assert.equal(g.stops.some(s=>s.name==='West stair wall'),id!=='placement');
+      assert.equal(selected.initialDesign.openWest,false);
       const bridge=model.layouts.bridge,limits=nav.walkLimits({...selected.initialDesign,office:'bridge'});
       const shaded=nav.walkLimits({...selected.initialDesign,pergola:true});
       for(const stop of [model.northPergola,model.pergolaAbove]){
@@ -1708,8 +2242,43 @@ describe('Walking the five plan options',()=>{
           for(const t of s.steps)if(t!==landing[0])assert.ok(t.v[1]===-1?t.r.x>=sw.spine.hi:t.r.X<=sw.spine.lo);
         }
         const b=model.byId.B;
-        for(const l of [b,g,model.byId.F,model.byId.A])
-          assert.equal(l.walls.filter(w=>w.axis==='y'&&w.lo===sw.landingEdge-l.offset[1]).length,2,`${id}: ${l.id} spine`);
+        const garden:typeof import('../src/gardenDesign')=await page.import('../src/gardenDesign.ts',import.meta.url);
+        const rails:typeof import('../src/stairRails')=await page.import('../src/stairRails.ts',import.meta.url);
+        near(sw.spine.hi-sw.spine.lo,.23);
+        for(const l of model.levels){
+          const y=l.offset[1];
+          assert.ok(!l.walls.some(w=>{
+            const r=wallRect(w,w.lo,w.hi);
+            return r.X>sw.spine.lo+1e-6&&r.x<sw.spine.hi-1e-6&&r.Y+y>sw.landingEdge&&r.y+y<sw.basementTop;
+          }),`${id}: ${l.id} solid wall between flights`);
+          if(l!==b)assert.ok(nav.landingGuards[l.id].some(r=>r.x<=sw.spine.lo&&r.X>=sw.spine.hi));
+          for(const openWest of [false,true]){
+            const walls=garden.visibleWalls(l,'plan',{...selected.initialDesign,openWest});
+            assert.equal(walls.some(w=>w.axis==='y'&&Math.abs(w.line+w.t/2-sw.core.west)<1e-6&&
+              w.lo+y<=sw.core.south+.01&&w.hi+y>=sw.basementTop),l!==g||!openWest,`${id}: ${l.id} west side`);
+          }
+        }
+        for(const s of [lower,nav.gardenUp,nav.roofStair]){
+          const [inner,...outside]=rails.flightGuards(s,Infinity);
+          const landing=s.steps.find(t=>!t.v[1])!;
+          assert.equal(inner.side,-1);assert.equal(inner.line.length,4);
+          assert.deepEqual(outside.map(a=>a.side),s===nav.gardenUp?[1]:[]);
+          const [a,b,c,d]=inner.line;
+          near(a[0],sw.spine.hi-.02);near(a[0],b[0]);near(c[0],sw.spine.lo+.02);near(c[0],d[0]);
+          near(a[1],s.holes[0].Y+.02);near(a[1],d[1]);near(b[1],sw.landingEdge);near(c[1],sw.landingEdge);
+          near(a[2],model.byId[s.lower].ffl);near(b[2],landing.h);near(c[2],landing.h);near(d[2],model.byId[s.upper].ffl);
+          const cut=rails.flightGuards(s,a[2]+.99)[0];near(cut.line.at(-1)![2],a[2]+.99);assert.equal(cut.side,-1);
+          for(const openWest of [false,true]){
+            const limits=nav.walkLimits({...selected.initialDesign,openWest});
+            assert.ok(!nav.clearAt(4.78,10.17,g.ffl,limits),'west edge has no barrier');
+            assert.equal(nav.clearAt(4.85,12.60,g.ffl,limits),openWest);
+            for(const reverse of [false,true]){
+              const [start,...points]=route(s,reverse),to=reverse?s.lower:s.upper;
+              const end=follow(at(reverse?s.upper:s.lower,...start),points,(q,x,y)=>nav.move(q,x,y,undefined,limits));
+              assert.equal(end.id,to);near(end.h,model.byId[to].ffl);
+            }
+          }
+        }
         // Down the west flight from the living room, back up the east flight from the lounge.
         for(const s of b.stops)assert.ok(nav.standing(b,...s.pos),`${id}: ${s.name}`);
         const top=g.stops.find(s=>s.name==='Basement stair')!,foot=b.stops.find(s=>s.name==='Foot of the stair')!;
@@ -1718,6 +2287,29 @@ describe('Walking the five plan options',()=>{
         // Beside the welcome closet a stepped cheek closes the ground flight down to the floor.
         const arch:typeof import('../src/architecture')=await page.import('../src/architecture.ts',import.meta.url);
         const p=testPalette(),flight=arch.buildFlight(nav.gardenUp,p);
+        if(id==='east'){
+          const room=arch.buildLevel(g,p,'upholstered',selected.initialDesign);
+          const landing=nav.gardenUp.steps.find(t=>!t.v[1])!;
+          for(const railing of ['mesh','bars','glass','iron'] as const){
+            const top=railing==='glass'?p.stairOak:p.stairRail;
+            for(const style of ['original','steel'] as const){
+              flight.select!(style,railing);
+              const ray=new Raycaster(new Vector3(5.82,landing.h+railTop,-10.14),new Vector3(0,0,-1),0,.25);
+              assert.equal(ray.intersectObjects(meshes(flight.group),false)[0]?.object.material,top,`${style} ${railing} inner return`);
+            }
+            for(const cut of [false,true])for(const open of [false,true,false]){
+              room.cut.visible=cut;room.full.visible=!cut;
+              room.selectWalls('original','concrete','concrete',false,open,railing);
+              const live=meshes(room.group);
+              const side=(z:number,x:number,len:number)=>new Raycaster(new Vector3(x,z,-9.80),new Vector3(-1,0,0),0,len)
+                .intersectObjects(live,false)[0]?.object.material;
+              if(!open)assert.equal(side(g.ffl+.55,4.90,.25),p.exposedConcrete);
+              assert.equal(side(g.ffl+1.48,4.90,.25),open||cut?undefined:p.exposedConcrete);
+              if(open)assert.equal(side(g.ffl+railTop,4.90,.25),top,`west rim · ${railing}`);
+              assert.equal(side(landing.h+railTop,4.90,.09),open&&!cut?top:undefined,`west upper · ${railing}`);
+            }
+          }
+        }
         for(const [style,finish] of [['original',p.plaster],['steel',p.black]] as const){
           flight.select!(style,'mesh');
           // This namespace loads its own three.js, so collect meshes by flag rather than class.
@@ -1758,5 +2350,90 @@ describe('Measuring',()=>{
     near(square.x,3.9);near(square.y,.5);near(square.z,-2);
     assert.equal(align(a,new Vector3(3,1.5,-2)),null);
     assert.equal(align(a,a.clone().add(new Vector3(.01,0,0))),null);
+  });
+});
+
+describe('North dining',()=>{
+  it('reads and writes the table position, chair count and arrangement, ignoring invalid values',async()=>{
+    const nd=await import('../src/northDining');
+    const base=nd.readNorthDining(new URLSearchParams());
+    assert.deepEqual(base,{northTable:[5.15,14.05],northSeats:4,northDiagonal:false});
+    assert.deepEqual(nd.readNorthDining(new URLSearchParams(),'north').northTable,[2.31,14.94]);
+    const design={northTable:[4.87,13.6] as Pt,northSeats:6 as const,northDiagonal:true};
+    const q=new URLSearchParams('plan=placement');nd.writeNorthDining(q,design);
+    assert.equal(q.get('northTable'),'4.87,13.60');assert.equal(q.get('northSeats'),'6');assert.equal(q.get('northChairs'),'diagonal');
+    assert.deepEqual(nd.readNorthDining(q),design);
+    nd.writeNorthDining(q,base);assert.equal(q.toString(),'plan=placement');
+    for(const bad of ['northTable=abc','northTable=1,2,3','northTable=500,1','northSeats=5'])
+      assert.deepEqual(nd.readNorthDining(new URLSearchParams(bad)),base,bad);
+  });
+  it('tucks every chair half under the 1.20 m top, facing the centre without touching its neighbours',async()=>{
+    const nd=await import('../src/northDining');
+    for(const seats of [4,6] as const)for(const diagonal of [false,true]){
+      const chairs=nd.northChairs(seats,diagonal),r=nd.northTableDiameter/2;
+      assert.equal(chairs.length,seats);
+      for(const c of chairs){
+        const [fx,fy]=placedPoint({...c,k:'armchair',style:0},0,-c.d/2),dist=Math.hypot(c.x,c.y);
+        assert.ok(Math.hypot(fx,fy)<dist-c.d/2+.001,'Chair does not face the table');
+        assert.ok(dist-c.d/2<r-.15&&dist+c.d/2>r+.1,'Chair is not tucked under the edge');
+      }
+      for(let j=0;j<seats;j++){
+        const a=chairs[j],b=chairs[(j+1)%seats],front=(c:typeof a,u:number)=>placedPoint({...c,k:'armchair',style:0},u*c.w/2,-c.d/2);
+        assert.ok(Math.hypot(...front(a,-1).map((v,k)=>v-front(b,1)[k]) as [number,number])>.03&&
+          Math.hypot(...front(a,1).map((v,k)=>v-front(b,-1)[k]) as [number,number])>.03,`Chairs ${j} and ${j+1} collide`);
+      }
+    }
+  });
+  it('starts in open floor between the island, sofa and garden glass with room to pull out every chair',async()=>{
+    const nd=await import('../src/northDining'),space=await import('../src/diningSpace'),nav=await import('../src/navigation');
+    const g=byId.G,design=nd.defaultNorthDining(),obstacles=space.diningObstacles(g,{glazing:'plan',stools:tucked});
+    assert.ok(space.fits(g,design,obstacles));
+    const gaps=Object.fromEntries(space.clearances(design.northTable,obstacles).map(q=>[q.dir,q]));
+    assert.equal(gaps.west.name,'island');assert.equal(gaps.east.name,'sofa');assert.equal(gaps.north.name,'glass');
+    for(const dir of ['west','east','north'])assert.ok(gaps[dir].distance>=1.3,`${dir}: ${gaps[dir].distance}`);
+    for(const p of [[5.15,14.05],[5.15,14.95],[4.25,14.05]] as Pt[])assert.ok(!nav.standing(g,...p),'Walked through the dining set');
+    assert.ok(nav.standing(g,5.15,15.55)&&nav.standing(g,6.62,14.05),'No room behind the chairs');
+  });
+  it('slides along walls and furniture instead of passing through them, and stays indoors',async()=>{
+    const nd=await import('../src/northDining'),space=await import('../src/diningSpace');
+    const g=byId.G,start=nd.defaultNorthDining(),obstacles=space.diningObstacles(g,{glazing:'plan',stools:tucked});
+    for(const target of [[5.15,25],[-3,14.05],[15,14.05],[5.15,4],[1,9]] as Pt[]){
+      const to=space.slide(g,start,target,obstacles);
+      assert.ok(space.fits(g,{...start,northTable:to},obstacles),`Invalid stop toward ${target}`);
+      const zone=(await import('../src/northDining')).northHouse;
+      assert.ok(nd.diningRects({...start,northTable:to}).every(r=>r.y>=zone.y&&r.Y<=zone.Y),`Escaped the north house: ${to}`);
+    }
+    const north=space.slide(g,start,[5.15,25],obstacles),glass=space.clearances(north,obstacles).find(q=>q.dir==='north')!;
+    assert.equal(glass.name,'glass');assert.ok(glass.distance<.4,'Did not reach the glazing');
+    const six={...start,northSeats:6 as const};
+    assert.deepEqual(space.nearestFit(g,six,obstacles),start.northTable);
+    const tight={...six,northTable:north};
+    const fit=space.nearestFit(g,tight,obstacles)!;assert.ok(fit&&space.fits(g,{...tight,northTable:fit},obstacles));
+  });
+  it('steps a covered viewpoint back and frames the table from open floor',async()=>{
+    const nd=await import('../src/northDining'),space=await import('../src/diningSpace'),nav=await import('../src/navigation');
+    const g=byId.G,design={...nd.defaultNorthDining(),northSeats:6 as const},limits=nav.walkLimits({glazing:'plan',stools:tucked,...design});
+    const ok=(p:Pt)=>nav.standing(g,...p,limits),profile=g.stops.find(s=>s.name==='Stair profile')!;
+    assert.ok(space.underTable(design,profile.pos)&&!ok(profile.pos));
+    const moved=space.stepAside(profile.pos,profile.look,ok)!;
+    assert.ok(ok(moved)&&Math.hypot(moved[0]-profile.pos[0],moved[1]-profile.pos[1])<1.2);
+    const view=space.tableView(g,design,space.diningObstacles(g,{glazing:'plan',stools:tucked}),ok)!;
+    assert.ok(view&&ok(view.pos));
+    const r=Math.hypot(view.pos[0]-design.northTable[0],view.pos[1]-design.northTable[1]);
+    assert.ok(r>2.2&&r<3.6&&view.pitch<-.25&&view.pitch>-.5);
+  });
+  it('builds a 76 cm oak pedestal table and moves, turns and swaps the chair rings',async()=>{
+    const nd=await import('../src/northDining'),{buildNorthDining}=await import('../src/interiors');
+    const p=testPalette(),{group,select}=buildNorthDining(p);
+    const top=new Box3().setFromObject(meshes(group).find(m=>m.material===p.brushedOak)!);
+    near(top.max.y,nd.northTableHeight,.005);
+    select({northTable:[0,0],northSeats:4,northDiagonal:false});
+    const box=new Box3().setFromObject(group);
+    assert.ok(box.max.x-box.min.x<2.15&&box.max.x-box.min.x>1.9,'Chair ring span');
+    const rings=group.children.filter(c=>c instanceof Group);assert.equal(rings.length,2);
+    assert.deepEqual(rings.map(r=>r.visible),[true,false]);
+    select({northTable:[5.15,14.05],northSeats:6,northDiagonal:true});
+    assert.deepEqual(rings.map(r=>r.visible),[false,true]);near(rings[1].rotation.y,Math.PI/6);
+    near(group.position.x,5.15);near(group.position.z,-14.05);
   });
 });

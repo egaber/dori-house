@@ -4,26 +4,42 @@ import { byId } from './levels';
 import { gardenGapCm,islandSeats,isGardenIsland,islandLayout,maxPull,pierWidths,tucked } from './gardenDesign';
 import type { GardenDesign,Glazing } from './gardenDesign';
 import { defaultSetback,maxSetback } from './south';
+import { eastGlassWidth,eastKitchenView,eastTravel,islandShift,worktopSpan,worktopView,type EastKitchenDesign } from './eastKitchen';
+import type { FrontDoorDesign } from './frontDoor';
 
-export function FinishSwitch<T extends string|number>({label,options,value,select,view,samples,detail,children}:{
+interface Visibility {label:string;on:boolean;toggle:()=>void}
+export function SwitchHeading({label,on,toggle,children}:Visibility&{children:React.ReactNode}){
+  return <div className="wallHeading">
+    {children}
+    <button role="switch" aria-checked={on} aria-label={label} onClick={toggle}
+      title={`${on?'Hide':'Show'} ${label}`}>
+      <span aria-hidden="true"/>{on?'On':'Off'}
+    </button>
+  </div>;
+}
+
+export function FinishSwitch<T extends string|number>({label,options,value,select,view,samples,detail,children,visibility}:{
   label:string; options:[T,string,string?][]; value:T; select:(choice:T)=>void; view?:()=>void; children?:React.ReactNode;
   samples?:ReadonlyMap<T,string>; detail?:string;
+  visibility?:Visibility;
 }){
   const choices=<div className={samples?'seg samples':'seg'} role="group" aria-label={label}>
     {!view&&<span className="eyebrow">{label}</span>}
-    {options.map(([key,text,short])=><button key={key} data-finish={key} aria-label={text} aria-pressed={value===key} onClick={()=>select(key)}
+    {options.map(([key,text,short])=><button key={key} data-finish={key} aria-label={text} aria-pressed={visibility?.on!==false&&value===key} onClick={()=>select(key)}
       onPointerUp={e=>{
         // Chromium can suppress the first click after a two-finger walk.
         if(e.pointerType==='touch'&&e.isPrimary&&document.elementFromPoint(e.clientX,e.clientY)===e.currentTarget)select(key);
       }}>{samples&&<img alt="" src={samples.get(key)}/>}{short?<><span className="longName">{text}</span><span className="shortName">{short}</span></>:text}</button>)}
     {children}
   </div>;
-  return view?<div className="wallChoice">
-    <button className="wallJump eyebrow" aria-label={`View ${label}`} title={`View ${label}`} onClick={view}>{label}<ArrowUpRight/>
-      {detail&&<span className="finishDetail">{detail}</span>}
-    </button>
+  if(!view)return choices;
+  const jump=<button className="wallJump eyebrow" aria-label={`View ${label}`} title={`View ${label}`} onClick={view}>{visibility?.label??label}<ArrowUpRight/>
+    {detail&&<span className="finishDetail">{detail}</span>}
+  </button>;
+  return <div className="wallChoice">
+    {visibility?<SwitchHeading {...visibility}>{jump}</SwitchHeading>:jump}
     {choices}
-  </div>:choices;
+  </div>;
 }
 
 export function SouthDiningSwitch({design,select,visit}:{
@@ -55,8 +71,57 @@ const scale=62;
 const sx=(x:number)=>136+x*scale;
 const sy=(y:number)=>70-y*scale;
 
+export function EastKitchenOptions({design,select,visit}:{
+  design:EastKitchenDesign&FrontDoorDesign&Pick<GardenDesign,'glazing'>;
+  select:(d:Partial<EastKitchenDesign&Pick<GardenDesign,'glazing'>>)=>void;visit:(name:string)=>void;
+}){
+  const id=useId(),{min,max}=worktopSpan,cm=design.worktopWindow,panorama=design.glazing==='panorama';
+  const metres=(width:number)=>`${(width/100).toFixed(2)} m`;
+  return <>
+    <div className="fitOption">
+      <div className="wallHeading">
+        <button className="wallJump eyebrow" aria-label="View worktop window" onClick={()=>visit(worktopView.name)}>
+          {worktopView.name}<ArrowUpRight/>
+        </button>
+        {!panorama&&<button className="fitAction" disabled={cm===max} title={`Cover the entire ${metres(max)} counter`}
+          onClick={()=>select({worktopWindow:max})}>Full width</button>}
+      </div>
+      {panorama?<><small>Panorama replaces the {metres(cm)} window with continuous glass.</small>
+        <button className="fitAction" onClick={()=>select({glazing:'plan'})}>Use worktop window</button>
+      </>:<div className="setback">
+        <label htmlFor={id}>Width above counter <span>{metres(cm)}</span></label>
+        <input id={id} type="range" aria-label="Worktop window width" aria-valuetext={metres(cm)}
+          min={min} max={max} step={1} value={cm} onChange={e=>select({worktopWindow:e.target.valueAsNumber})}/>
+        <button aria-label="Reset worktop window width" title={`Reset to ${metres(min)}`} disabled={cm===min}
+          onClick={()=>select({worktopWindow:min})}><RotateCcw/></button>
+      </div>}
+    </div>
+    <EastStorage design={design} select={select} visit={visit}/>
+  </>;
+}
+function EastStorage({design,select,visit}:{
+  design:EastKitchenDesign&FrontDoorDesign;select:(d:Partial<EastKitchenDesign>)=>void;visit:(name:string)=>void;
+}){
+  const id=useId(),on=design.eastCabinets,cm=design.eastOffset,max=eastTravel(design);
+  const label='Tall cabinets & fridge';
+  return <div className="fitOption">
+    <SwitchHeading label={label} on={on} toggle={()=>select({eastCabinets:!on})}>
+      <button className="wallJump eyebrow" aria-label="View east kitchen glass" onClick={()=>visit(eastKitchenView.name)}>
+        {label}<ArrowUpRight/>
+      </button>
+    </SwitchHeading>
+    {on?<div className="setback">
+      <label htmlFor={id}>Counter → Entry <span>{cm} / {max} cm</span></label>
+      <input id={id} type="range" aria-label="Move tall cabinets and fridge" aria-valuetext={`${cm} cm toward the entry`}
+        value={cm} min={0} max={max} step={1} onChange={e=>select({eastOffset:e.target.valueAsNumber})}/>
+      <button aria-label="Reset cabinet position" title="Return to counter" disabled={!cm} onClick={()=>select({eastOffset:0})}><RotateCcw/></button>
+    </div>:null}
+    <small>{on?`Island shifts ${Math.round(islandShift*100)} cm west to keep the aisle clear.`:
+      `East glass · ${eastGlassWidth(design).toFixed(2)} × ${byId.G.clear.toFixed(2)} m`}</small>
+  </div>;
+}
 export function KitchenPanel({design,select,visit,close,south=false}:{
-  design:GardenDesign;select:(d:Partial<GardenDesign>)=>void;visit:(name:string)=>void;close:()=>void;south?:boolean;
+  design:GardenDesign&EastKitchenDesign&FrontDoorDesign;select:(d:Partial<GardenDesign&EastKitchenDesign>)=>void;visit:(name:string)=>void;close:()=>void;south?:boolean;
 }){
   const [one,setOne]=useState<number|null>(null),[moving,setMoving]=useState(false);
   const {stools}=design,positions=islandSeats(island,stools);
@@ -78,6 +143,7 @@ export function KitchenPanel({design,select,visit,close,south=false}:{
       <button aria-label="Close kitchen options" className="iconButton" onClick={close}><X/></button>
     </div>
     <div className="kitchenFinishes">
+      {!south&&byId.G.eastKitchen&&<EastKitchenOptions design={design} select={select} visit={visit}/>}
       <FinishSwitch label="Island end" view={islandView} value={design.islandEnd} select={islandEnd=>select({islandEnd})}
         options={[['waterfall','Waterfall'],['oak','Plain oak'],['fluted','Fluted oak']]}/>
       <FinishSwitch label="Worktop" view={go(south?'South sink & fridge':'Garden kitchen')} value={design.worktop} select={worktop=>select({worktop})}

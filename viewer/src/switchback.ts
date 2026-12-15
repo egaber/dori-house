@@ -1,12 +1,12 @@
-import { H,V,rect } from './plan';
-import type { Pt,Wall } from './plan';
+import { H,V,rect,stop } from './plan';
+import type { Level,Pt } from './plan';
 import type { Point3 } from './batch';
 import type { Step } from './navigation';
 import { stairSide } from './stairAccess';
 
 // The kitchen, living, north and east sheets replace the placement L-stair with
 // one stacked "ח" (switchback) core: two 90 cm flights either side of a 23 cm
-// spine wall, turning on a full-width half landing against the 20 cm divider.
+// open slot, turning on a full-width half landing against the 20 cm divider.
 // The 2.04 x 3.38 m shaft follows the sheets and rises B-G-01-02 in one stack.
 export const core={west:4.80,east:6.84,south:9.42,north:12.80};
 export const flightWidth=(core.east-core.west-.23)/2;
@@ -44,14 +44,24 @@ export function groundGuard(steps:Step[],closet:number):Point3[]{
   return [at(core.north-2*d+.055),at(closet+.02)];
 }
 
-// Both faces of the spine take the stair finish. Below the top storey it reaches
-// the next floor so the wall runs unbroken past the slab opening.
-export function spineWalls(offsetY:number,height?:number,top=core.north):Wall[]{
-  const lo=landingEdge-offsetY,hi=top-offsetY;
-  return [stairSide(V(spine.lo+.0575,lo,hi,.115,[],height),-1),stairSide(V(spine.hi-.0575,lo,hi,.115,[],height),1)];
+// The inside rail follows both pitches, returning across the slot at the half landing.
+export function innerGuard(steps:Step[],low:number,high:number):Point3[]{
+  const top=steps[0].r.Y+.02,turn=steps.find(t=>t.v[1]===0)!.h;
+  const x=spine.lo+.02,X=spine.hi-.02;
+  return [[X,top,low],[X,landingEdge,turn],[x,landingEdge,turn],[x,top,high]];
+}
+export function westGuard(steps:Step[],high:number):Point3[]{
+  const x=core.west+.04,turn=steps.find(t=>t.v[1]===0)!.h;
+  return [[x,core.south+.025,turn],[x,landingEdge,turn],[x,core.north+.02,high]];
 }
 // A shaft side between x and X; the face toward the flights takes the stair finish.
 export const shaftWall=(x:number,X:number,y:number,Y:number,facing:1|-1)=>stairSide(V((x+X)/2,y,Y,X-x),facing);
+export interface SwitchbackDesign { openWest:boolean }
+export const westPartition=shaftWall(core.west-.10,core.west,core.south,core.north,1);
+export const westRim=rect(core.west-.04,core.south,core.west,basementTop+.02);
+export const westStairView=stop('West stair wall',[1.24,11.08],[5.48,11.23],-.061,80,60);
+export const hasWestWall=(l:Level)=>l.walls.includes(westPartition);
+export const westOpen=(l:Level,d?:Partial<SwitchbackDesign>)=>!!d?.openWest&&hasWestWall(l);
 // In the basement a plaster panel at the end of the upper flight closes the store beneath it.
 export const understairPanel=(x:number)=>H(basementTop+.05,x,spine.lo,.10);
 export const coreDivider=stairSide(H(9.32,.22,7.26,.20),1,core.west,core.east);

@@ -14,6 +14,9 @@ import { opalFloorLamp } from './fixtures';
 import { diningChairs,diningLocations,shoeBench,tableDiameter } from './south';
 import { gardenSeat,gardenTable,prepCounter } from './patio';
 import type { SouthDining } from './south';
+import { chairSize,defaultNorthDining,northChairs,northTableDiameter,northTableHeight } from './northDining';
+import type { NorthDiningDesign,NorthSeats } from './northDining';
+import type { Group } from 'three';
 
 function legs(b:Batch,w:number,d:number,h:number,m:M,r=.028){
   for(const x of [-1,1])for(const y of [-1,1])b.rod(x*w*.49,y*d*.49,.025,x*w*.43,y*d*.43,h,r*.70,m,r);
@@ -185,6 +188,53 @@ export function buildSouthDining(p:Palette,ceil:number){
   select('west');
   return {group,select};
 }
+// A steam-bent oak dining chair, seat centred on the origin, facing negative Y.
+function oakDiningChair(b:Batch,p:Palette){
+  const oak=p.brushedOak,h=chairSize.seat-.045;
+  b.disc(0,.02,.012,.56,.56,p.shadow);
+  for(const s of [-1,1]){
+    b.rod(s*.205,-.205,0,s*.192,-.188,h,.0135,oak,.019,12);
+    b.rod(s*.188,.212,0,s*.183,.196,h,.0135,oak,.019,12);
+    b.rod(s*.183,.196,h,s*.172,.252,.83,.016,oak,.0135,12);
+    b.rod(s*.196,-.17,.17,s*.186,.18,.17,.0095,oak,.0095,8);
+  }
+  b.rod(-.193,-.02,.19,.193,-.02,.19,.0095,oak,.0095,8);
+  b.box(0,0,h,.44,.43,.034,oak,.012);
+  cushion(b,0,-.008,h+.031,.405,.39,.042,p.sand);
+  const back=(x:number)=>.228+.038*(1-(x/.176)**2);
+  const arc=(z:number)=>Array.from({length:13},(_,k)=>{
+    const x=(k/6-1)*.176;return [x,back(x),z] as Point3;
+  });
+  b.tube(arc(.80),.024,oak,false,36);
+  b.tube(arc(.60),.011,oak,false,30);
+  for(const x of [-.075,0,.075])b.rod(x,back(x),h+.03,x,back(x),.79,.0075,oak,.0075,8);
+}
+export function buildNorthDining(p:Palette){
+  const top=new Batch(),r=northTableDiameter/2,z=northTableHeight;
+  top.disc(0,0,.013,1.62,1.62,p.shadow);
+  top.turned(0,0,0,[[0,0],[.33,0],[.345,.012],[.335,.03],[.24,.052],[.15,.085],[.098,.15],[.082,.36],[.088,.56],[.118,.645],[.165,.68],[0,.68]],p.brushedOak,64);
+  top.cyl(0,0,.68,.36,.36,.044,p.brushedOak,64);
+  top.turned(0,0,z-.038,[[0,0],[r-.022,0],[r-.004,.008],[r,.02],[r-.002,.031],[r-.012,.038],[0,.038]],p.brushedOak,120);
+  vase(top,.09,-.05,z,.62,p,true);
+  top.turned(-.16,.09,z,[[0,0],[.075,0],[.115,.022],[.14,.058],[.135,.06],[.108,.03],[.07,.012],[0,.012]],p.ceramic,40);
+  const group=top.finish('North dining · Ø 1.20 m round oak');
+  const rings=new Map<NorthSeats,Group>();
+  for(const seats of [4,6] as const){
+    const b=new Batch();
+    for(const c of northChairs(seats,false))b.at(c.x,c.y,0,c.a,()=>oakDiningChair(b,p));
+    const ring=b.finish(`North dining · ${seats} oak chairs`);rings.set(seats,ring);group.add(ring);
+  }
+  function select(d:NorthDiningDesign){
+    const [x,y]=d.northTable;group.position.set(x,0,-y);
+    group.rotation.y=(d.northTurn??0)*Math.PI/180;
+    for(const [seats,ring] of rings){
+      ring.visible=seats===d.northSeats;
+      ring.rotation.y=d.northDiagonal?Math.PI/seats:0;
+    }
+  }
+  select(defaultNorthDining());
+  return {group,select};
+}
 function faucet(b:Batch,x:number,y:number,z:number,p:Palette){
   b.cyl(x,y,z,.021,.027,.265,p.bronze,12);
   b.rod(x,y,z+.25,x,y-.144,z+.25,.015,p.bronze);b.cyl(x,y-.144,z+.201,.017,.017,.051,p.bronze,12);
@@ -243,7 +293,7 @@ export function furnish(b:Batch,i:Item,p:Palette,ceil:number){
         for(const s of [-1,1])for(let j=0;j<Math.floor(w/.028);j++){const x=-w/2+.027+j*.028;b.rod(x,s*d/2,.014,x+.004*Math.sin(j),s*(d/2+.038+.008*Math.cos(j)),.008,.0028,p.rush,.0018,4);}
         break;
       }
-      case 'sofa':linenSofa(b,w,d,p);break;
+      case 'sofa':linenSofa(b,w,d,p,style===3?3:2);break;
       case 'shoeBench':entrySeat(b,w,d,p);break;
       case 'patioSeat':gardenSeat(b,w,d,p);break;
       case 'patioTable':gardenTable(b,w,d,p);break;
