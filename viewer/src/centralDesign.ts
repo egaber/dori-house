@@ -2,8 +2,20 @@ import { footprint,item,rect,rearWell,stop } from './plan';
 import type { Gap,Item,Level,Pt,Rect } from './plan';
 import { livingAbove } from './living';
 
-export interface CentralDesign { centralTv:boolean }
+export interface CentralDesign { centralTv:boolean;tvHeight:number }
 export const isCentralPlan=(id:string)=>id==='central'||id==='north-tv';
+// The window head is at 3 m; the remaining 16 cm is a fixed lintel.
+export const tvHeightRange={min:100,max:300};
+export const tvTransom='TV transom';
+export function readTvHeight(params:URLSearchParams){
+  const cm=Number(params.get('tvHeight'));
+  return Number.isInteger(cm)&&cm>=tvHeightRange.min&&cm<=tvHeightRange.max?cm:tvHeightRange.max;
+}
+export function writeTvHeight(params:URLSearchParams,cm:number){
+  if(cm===tvHeightRange.max)params.delete('tvHeight');
+  else params.set('tvHeight',String(cm));
+}
+export const tvTop=(l:Level,cm=tvHeightRange.max)=>cm===tvHeightRange.max?l.clear:cm/100;
 export const entryDining:Pt=[10.08,14.03];
 export const northTvDining:Pt=[9.82,14.26];
 const center=5.98;

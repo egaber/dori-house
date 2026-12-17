@@ -26,7 +26,9 @@ import { defaultLiving,livingAbove,livingOverview,livingPieces,livingRoom,living
 import { defaultNorthDining,readNorthDining,writeNorthDining } from '../src/northDining';
 import { buildPergola } from '../src/pergola';
 import { defaultPergola,pergolaLayout,readPergola,writePergola } from '../src/pergolaDesign';
-import { sinkSlab,sinkUppers } from '../src/kitchen';
+import { sinkSlab,sinkUppers,tower } from '../src/kitchen';
+import { cabinetAt } from '../src/cabinets';
+import { Picker } from '../src/measure';
 import { frontBody,gardenFront,hobZones,isGardenIsland,isGardenRun,islandLayout,islandSeats,maxPull,tucked,wallFit,readDesign,writeDesign } from '../src/gardenDesign';
 import type { Island } from '../src/gardenDesign';
 import { buildGardenKitchen } from '../src/gardenIsland';
@@ -43,7 +45,7 @@ import { downlights,fixtures,opalFloorLamp } from '../src/fixtures';
 import { tiledVault,vault } from '../src/roof';
 import { buildArmchairs,counterStool } from '../src/seating';
 import { buildDoors,interiorFrame,positionDoors } from '../src/doors';
-import { mediaSize,buildTvWall } from '../src/media';
+import { mediaSize,buildTvWall,screenFit } from '../src/media';
 import { buildCinema } from '../src/cinema';
 import { cinemaScreen,eastGlass } from '../src/cinemaDesign';
 import { centralHearth,uncoveredGlass } from '../src/centralDesign';
@@ -55,6 +57,8 @@ import { gardenIrradiance,pathLights } from '../src/night';
 import { EYE,floorTiles } from '../src/navigation';
 import { placedPoint,placedRect } from '../src/plan';
 import { Batch } from '../src/batch';
+import { buildCeilingSlab } from '../src/homeGeometry';
+import { catalog } from '../src/catalog';
 import { DoubleSide,Group,MeshBasicMaterial,MeshStandardMaterial,MeshPhysicalMaterial,Raycaster,Box3,Vector3,Mesh,Texture } from 'three';
 
 const near=(a:number,b:number,tol=.000001)=>assert.ok(Math.abs(a-b)<tol,`Expected ${a} to be within ${tol} of ${b}`);
@@ -64,6 +68,35 @@ function testPalette(){
     return Reflect.get(target,key);
   }});
 }
+describe('Planned ceilings',()=>{
+  it('clips stepped drops to the actual ceiling, mounts fittings once and keeps the bridge void open',()=>{
+    const g=layouts.bridge.G,p=testPalette(),b=new Batch(),[x,y]=[3.3,4.55];
+    const l={...g,items:[...g.items,
+      {...catalog.gypsum.piece,x:6,y:8,w:12,d:17},
+      {...catalog.gypsum.piece,x,y,w:2,d:2,mountCm:32},
+      {...catalog.pendant.piece,x:x+.2,y,mountCm:90},
+      {...catalog.speaker.piece,x:x+.5,y},
+      {...catalog.downlight.piece,x:5.9,y:15.54},
+      {...catalog.downlight.piece,x:8,y:12},
+    ]};
+    const plan=fixtures(l),lights=plan.spots.filter(s=>s.fixture);
+    assert.equal(lights.length,2);
+    near(lights.find(s=>s.fixture==='downlight')!.mount!,l.clear-.15);
+    near(lights.find(s=>s.fixture==='pendant')!.mount!,l.clear-.32-.9);
+    near(plan.speakers[0].mount,l.clear-.32);
+    near(plan.spots.find(s=>s.at[0]===x&&s.at[1]===y)!.mount!,l.clear-.32);
+    buildCeilingSlab(l,b,p,g.clear+.045);
+    const slab=b.finish('Test ceiling');
+    const hit=(u:number,v:number)=>new Raycaster(new Vector3(u,0,-v),new Vector3(0,1,0)).intersectObject(slab,true);
+    near(hit(x,y)[0].distance,g.clear-.32);near(hit(x+1.5,y)[0].distance,g.clear-.15);
+    assert.ok(hit(x,y).every(s=>s.distance<g.clear-.31),'No buried duplicate underside');
+    assert.equal(hit(5.9,15.54).length,0);
+    const fittings=new Batch();downlights(l,fittings,p);
+    const model=fittings.finish('Fittings');
+    const lamp=new Raycaster(new Vector3(x+.2,0,-y),new Vector3(0,1,0)).intersectObject(model,true)[0];
+    assert.equal(lamp.object.material,p.glow);near(lamp.distance,g.clear-.32-.9+.003);
+  });
+});
 describe('Furniture editor',()=>{
   const base={...initialDesign,office:'office' as const,furniture:emptyVariations()};
   const pieces=piecesFor(byId.G,base),sofa=pieces.find(p=>p.label==='South Sofa')!,coffee=pieces.find(p=>p.label==='South Coffee table')!;
@@ -193,6 +226,57 @@ function meshes(group:Pick<Group,'updateMatrixWorld'|'traverseVisible'>){
   // The isolated plan imports have their own Three.js constructors.
   group.traverseVisible(o=>{if((o as Mesh).isMesh)out.push(o as Mesh);});return out;
 }
+describe('Cabinet clearance',()=>{
+  const parts=(g:Group)=>[...new Set(meshes(g).map(cabinetAt).filter(p=>p!==undefined))];
+  it('respects the handles of an already extended opposing drawer, and ignores closed internal boxes',()=>{
+    const b=new Batch(),p=testPalette();
+    for(const hand of [-1,1])b.at(0,hand*.695,0,hand<0?180:0,()=>tower(b,.6,.6,3,p,false));
+    const pair=b.finish('Opposite ovens'),picker=new Picker(pair),[a,above,bottom]=parts(pair);
+    near(a.clearance(picker),1);near(a.extent,50);
+    a.set(1);
+    near(above.clearance(picker),1);
+    near(bottom.clearance(picker)*bottom.extent,80-50-2*2.9,.03);
+    a.set(0);near(bottom.clearance(picker),1);
+  });
+  it('extends every work-side bank toward the aisle on transformed and mirrored islands',()=>{
+    const p=testPalette(),g=byId.G,source=g.items.find(isGardenIsland)!;
+    for(const a of [90,-90]){
+      const i={...source,x:4,y:8,a};
+      const k=buildGardenKitchen({...g,items:[i]},p)!;
+      k.select(initialDesign);
+      k.group.scale.setScalar(1.15);k.group.rotation.y=.37;
+      const picker=new Picker(k.group),drawers=parts(k.group);
+      assert.ok(drawers.length>=6);
+      for(const part of drawers){
+        near(part.clearance(picker),1);
+        const old=part.moving.getWorldPosition(new Vector3());
+        part.set(1);
+        const delta=part.moving.getWorldPosition(new Vector3()).sub(old);
+        near(delta.length()*100,part.extent);
+        near(delta.normalize().dot(new Vector3(-Math.sign(a),0,0).applyQuaternion(k.group.quaternion)),1);
+        part.set(0);
+      }
+    }
+  });
+  it('swings both hands to 90 degrees but stops at a thin obstacle in the middle of the arc',()=>{
+    for(const build of [closedCloset,paneledCloset]){
+      const b=new Batch(),p=testPalette();
+      build(b,1.10,.6,3,p);
+      const unit=b.finish('Wardrobe'),picker=new Picker(unit),leaves=parts(unit);
+      for(const part of leaves){
+        near(part.clearance(picker),1);part.set(1);
+        near(Math.abs(part.moving.rotation.y),Math.PI/2);part.set(0);
+      }
+      const post=new Batch();
+      post.box(.27,-.27,0,.003,.003,1.5,p.oak);
+      const left=leaves[0];
+      left.mount.add(post.finish('Obstacle'));picker.invalidate();
+      const angle=left.clearance(picker)*90;
+      near(angle,45,1);
+      near(leaves.at(-1)!.clearance(picker),1);
+    }
+  });
+});
 function checkSeats(i:Island){
   const seats=islandSeats(i);
   assert.equal(seats.length,6);
@@ -1828,6 +1912,11 @@ describe('North entry dining study',()=>{
         const pier=wallParts(front,g.clear).find(s=>s.type==='wall'&&inside(s.bounds,sofa.x,front.line))!;
         near(pier.bounds.x,4.97);near(pier.bounds.X,6.97);near(pier.bottom,0);near(pier.top,g.clear);
         assert.equal(front.gaps.filter(o=>o.pass).length,1);
+        const [lower]=gardenFront(g,glazing,undefined,{...d,tvHeight:180});
+        const pane=wallParts(lower,g.clear).find(s=>s.type==='glass'&&inside(s.bounds,sofa.x,front.line))!;
+        near(pane.bottom,1.8);near(pane.top,3);near(pane.bounds.X-pane.bounds.x,2);
+        assert.deepEqual(lower.gaps.filter(o=>o.pass),front.gaps.filter(o=>o.pass));
+        assert.equal(openingProblem(g,{...d,glazing,tvHeight:180,furniture:changeOpening(emptyVariations(),'G:G02-west',{width:40})}),'');
         for(const office of ['office','bridge'] as const){
           const l=model.layouts[office].G,settings={...d,office,glazing,stools:tucked.map(()=>maxPull)};
           const limits=nav.walkLimits(settings);
@@ -1879,6 +1968,25 @@ describe('North entry dining study',()=>{
         }
       }
     }
+  });
+  it('opens a fixed upper pane without exposing the screen or leaving a fire beneath a low TV',()=>{
+    const g={...byId.G,central:true},p=testPalette(),front=buildGardenFront(g,p)!;
+    for(const mode of ['plan','gap10','gap30','panorama'] as const)for(const cm of [100,175,299,300]){
+      front.select(mode,undefined,{centralTv:true,tvHeight:cm});
+      const surfaces=meshes(front.full[mode]);
+      const material=(h:number)=>{
+        const ray=new Raycaster(new Vector3(centralHearth.x,h,-16.55),new Vector3(0,0,1),0,1);
+        ray.layers.enableAll();
+        return ray.intersectObjects<Mesh>(surfaces,false)[0]?.object.material;
+      };
+      assert.equal(material(cm/100-.01),p.plaster);
+      assert.equal(material((3+cm/100)/2),cm===300?p.plaster:p.windowGlass);
+      const fit=screenFit(centralHearth.w,cm/100);
+      assert.ok(fit.bottom>0&&fit.bottom+mediaSize(centralHearth.w).height<cm/100);
+      assert.equal(fit.fire,cm!==100);
+    }
+    front.select('plan',undefined,{centralTv:false,tvHeight:100});
+    assert.equal(gardenFront(g,'plan',undefined,{centralTv:false,tvHeight:100})[0].gaps.length,3);
   });
   it('centres the lounge on the fixed garden bay and keeps a real door beside the east dining set',async()=>{
     const page=register({namespace:'plan-central'});

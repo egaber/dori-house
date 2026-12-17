@@ -1,6 +1,6 @@
 import { Group,Mesh } from 'three';
 import { Batch } from './batch';
-import { fronts,frontIsland,fruitDish,induction,slab,spinPendant,top,wallRun,wineCooler,cup,tower,tallCabinets } from './kitchen';
+import { islandDrawers,frontIsland,fruitDish,hangingLight,induction,slab,spinPendant,top,wallRun,wineCooler,cup,tower,tallCabinets } from './kitchen';
 import { eastBank,withEastKitchen } from './eastKitchen';
 import { moves,pieceKey,shifted,type Arrangement } from './furniture';
 import type { HomeDesign } from './homeDesign';
@@ -132,7 +132,7 @@ export function buildGardenKitchen(l:Level,p:Palette,nodes=new Map<Item,Group>()
     const model=run.finish(swap?'Swapped coffee and appliance wall':'Original coffee and appliance wall');
     group.add(model);return model;
   });
-  const {hand,hob,cookEnd,start,deep,last,face,spine,back,wineW,wineX,displayEnd}=islandLayout(i);
+  const {hand,hob,cookEnd,start,deep,last,face,spine,back,wineW,wineX,displayEnd,drawers,pitch}=islandLayout(i);
   const body=new Group();body.scale.x=hand;base.add(body);
   const mid=(start+last)/2,short=(start+deep)/2,wide=(deep+last)/2;
   fixed.disc(mid,0,.008,last-start+.42,i.d*1.1,p.shadow);
@@ -141,20 +141,22 @@ export function buildGardenKitchen(l:Level,p:Palette,nodes=new Map<Item,Group>()
   fixed.box(mid,.016,0,last-start-.076,spine-face-.07,toe,p.coal);
   fixed.box(wide,(back+spine)/2,0,last-deep-.076,back-spine,toe,p.coal);
   const shelfBack=face+.205;
-  fixed.box((start+displayEnd)/2,(shelfBack+spine)/2,toe,displayEnd-start,spine-shelfBack,under-toe,p.brushedOak);
-  fixed.box((deep+displayEnd)/2,(spine+back)/2,toe,displayEnd-deep,back-spine,under-toe,p.brushedOak);
-  fixed.box(wineX,(face+.296+back)/2,toe,wineW,back-face-.296,under-toe,p.brushedOak);
+  fixed.box(short,(shelfBack+spine)/2,toe,deep-start,spine-shelfBack,under-toe,p.brushedOak);
   fixed.box(start+.008,(face+shelfBack)/2,toe,.016,shelfBack-face,under-toe,p.brushedOak);
-  for(const x of [displayEnd+.007,last-.007])fixed.box(x,(face+back)/2,toe,.014,back-face,under-toe,p.brushedOak);
+  fixed.box(displayEnd+.007,face+.148,toe,.014,.296,under-toe,p.brushedOak);
+  fixed.box(last-.007,(face+back)/2,toe,.014,back-face,under-toe,p.brushedOak);
+  fixed.box(deep+.007,(spine+back)/2,toe,.014,back-spine,under-toe,p.brushedOak);
   if(deep>start)fixed.box(short,spine+.008,toe,deep-start,.016,under-toe,p.brushedOak,.003);
-  const drawers=Math.round((last-deep)/.62),pitch=(last-deep)/drawers;
-  for(let j=0;j<drawers;j++)fronts(fixed,deep+(j+.5)*pitch,back+.022,pitch,toe,under,[.357,.623],p.brushedOak,p,1);
+  for(let j=0;j<drawers;j++){
+    const x=deep+(j+.5)*pitch;
+    islandDrawers(fixed,x,back+.022,pitch,toe,under,[.357,.623],face,x+pitch/2>displayEnd,p);
+  }
   // Cut from the same slab, with a grey vein crossing the fold on every island width.
   const stoneUV=(x:number,y:number,z:number):[number,number]=>[2.66+x-cookEnd+top-z,y];
   fixed.box(0,0,under,i.w,i.d,slab,p.paleQuartz,.003,stoneUV);
   induction(fixed,hand*hob.x,hob.y,top,hob.w,p,false,hob.d);
   fruitDish(fixed,-.19,p);
-  for(let j=-1;j<=1;j++)spinPendant(fixed,j*i.w*.31,l.clear,.16,p);
+  for(let j=-1;j<=1;j++)hangingLight(fixed,j*i.w*.31,0,light=>spinPendant(light,0,l.clear,.16,p));
   body.add(fixed.finish('Island worktop and domino hob'));
   const wine=new Batch();wineCooler(wine,wineX,face,wineW,p);body.add(wine.finish('Wine cooler'));
   const selectGarden=islandPanels(body,p,{start,displayEnd,last,face,back,cookEnd,d:i.d},stoneUV);

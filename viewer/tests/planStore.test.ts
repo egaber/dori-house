@@ -47,7 +47,10 @@ test('portable JSON retains presets and both inactive edit sets, never the view 
 
 test('base-specific defaults, color formats and v1 moves round-trip exactly',async()=>{
   for(const q of ['plan=sketch&southDining=west','plan=central&centralTv=on&mesh=white',
-    'plan=north-tv','plan=north-tv&northSeats=4&northChairs=diagonal&tvWall=stone',
+    'plan=central&light=solar&sunDate=2026-06-21&sunTime=12%3A42',
+    'plan=east&light=solar&sunDate=2028-02-29&sunTime=09%3A01&sunBearing=-3.5',
+    'plan=north-tv','plan=north-tv&northSeats=4&northChairs=diagonal&tvWall=stone&tvHeight=100',
+    'plan=central&centralTv=on&tvHeight=217',
     'plan=north&light=late&doorColor=abcdef&railing=glass','plan=kitchen&northSofa=glass',
     'plan=cinema&screen=down&projector=on&furniture=1~cinema~B~G-sofa:1:2:-5~G-sofa:4:5:90','plan=living&westWall=off']){
     const p=design(q);p.sort();
@@ -61,9 +64,19 @@ test('malformed options, ignored settings and clamping fail instead of changing 
     'plan=east&eastOffset=999','plan=east&doorHeight=999','plan=north&worktopWindow=300',
     'plan=sketch&northSeats=6','plan=central&northSofa=glass','plan=cinema&chairLayout=split',
     'plan=north-tv&centralTv=on','plan=north-tv&northSofa=glass','plan=north-tv&westWall=off',
+    'plan=north-tv&tvHeight=99','plan=central&tvHeight=301','plan=east&tvHeight=140',
     'plan=placement&railColor=abcdef&mesh=white','plan=east&stools=1,2,3,4,5,35',
     'plan=east&furniture=1~north~B~~','plan=east&pergolaAngle=86','plan=east&northTable=NaN,2'])
     assert.throws(()=>capturePlan(design(q)),{code:'invalid'},q);
+});
+
+test('saved solar lighting rejects invalid, ambiguous or unused fields',()=>{
+  const q='plan=central&light=solar&sunDate=2026-03-27&sunTime=';
+  for(const params of [q+'2:30',q+'02:30',q+'24:00',q+'08:60',q+'12:00&sunTime=12:01',
+    q+'12:00&sunBearing=90.1',q+'12:00&sunBearing=14.02',q+'12:00&sunBearing=14',
+    'plan=east&light=solar&sunDate=2026-02-29&sunTime=12:00','plan=east&light=solar',
+    'plan=east&light=night&sunTime=21:00','plan=east&sunBearing=10'])
+    assert.throws(()=>capturePlan(design(params)),{code:'invalid'},params);
 });
 
 test('strict import rejects invalid documents and opening edits before model validation',async()=>{

@@ -106,6 +106,7 @@ export class RealityFilm extends OutputPass {
   private indirect=target();
   private accumulation=target();
   private image=new T.Uniform<T.Texture|null>(null);
+  private depth=new T.Uniform<T.DepthTexture|null>(null);
   private middleGrey=new T.Uniform(.31);
   private metering:T.ShaderMaterial;
   private lighting:T.ShaderMaterial;
@@ -113,10 +114,10 @@ export class RealityFilm extends OutputPass {
   private quad=new FullScreenQuad();
   readonly frame=new T.Uniform(0);
   readonly moving=new T.Uniform(false);
-  constructor(camera:T.PerspectiveCamera,ao:GTAOPass){
+  constructor(camera:T.PerspectiveCamera,private ao:GTAOPass){
     super();
     const base={vertexShader,depthTest:false,depthWrite:false};
-    const scene={image:this.image,depth:{value:ao.depthTexture},inverseLens:{value:camera.projectionMatrixInverse},frame:this.frame};
+    const scene={image:this.image,depth:this.depth,inverseLens:{value:camera.projectionMatrixInverse},frame:this.frame};
     this.metering=new T.ShaderMaterial({...base,fragmentShader:meter,uniforms:{image:this.image,middleGrey:this.middleGrey}});
     this.lighting=new T.ShaderMaterial({...base,fragmentShader:bounce,uniforms:{...scene,normals:{value:ao.normalTexture}}});
     this.combine=new T.ShaderMaterial({...base,fragmentShader:develop,uniforms:{
@@ -131,6 +132,9 @@ export class RealityFilm extends OutputPass {
   }
   override render(r:T.WebGLRenderer,w:T.WebGLRenderTarget,b:T.WebGLRenderTarget,dt:number,mask:boolean){
     this.image.value=b.texture;
+    // During motion AO is skipped. Binding its depth texture after a resize
+    // would allocate immutable storage at the previous viewport size.
+    this.depth.value=this.moving.value?null:this.ao.depthTexture;
     this.quad.material=this.metering;r.setRenderTarget(this.halo);this.quad.render(r);
     if(!this.moving.value){
       this.quad.material=this.lighting;r.setRenderTarget(this.indirect);this.quad.render(r);

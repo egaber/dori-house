@@ -1,5 +1,5 @@
 import { decodeFurniture,encodeFurniture,validVariations,type Variations } from './edits';
-import { isCentralPlan } from './centralDesign';
+import { isCentralPlan,readTvHeight,writeTvHeight } from './centralDesign';
 import { readEastKitchen,writeEastKitchen } from './eastKitchen';
 import { frontDoorKeys,readFrontDoor,writeFrontDoor } from './frontDoor';
 import { readDesign,writeDesign } from './gardenDesign';
@@ -7,6 +7,7 @@ import { entryKeys,readEntry,writeEntry } from './homeDesign';
 import { livingKeys,readLiving,writeLiving } from './living';
 import { readNorthDining,writeNorthDining } from './northDining';
 import { pergolaKeys,readPergola,writePergola } from './pergolaDesign';
+import { lightingKeys,readLighting,writeLighting } from './solar';
 import { isEmpty,readModelEdits,writeModelEdits } from './structure';
 import type { planChoices } from './options';
 
@@ -32,15 +33,15 @@ function isBase(value:unknown):value is Base{
 
 // V1 stores the non-default wire values emitted by viewUrl, never a URL.
 const presets={
-  light:['late','night'],office:['bridge'],mesh:['white'],stairs:['steel'],railing:['bars','glass','iron'],
+  office:['bridge'],mesh:['white'],stairs:['steel'],railing:['bars','glass','iron'],
   chairs:['sling'],site:['study'],tvWall:['stone','concrete'],southTv:['stone','original'],
   stairWall:['concrete'],roofFloor:['travertine','basalt','teak','original'],
 };
 const fields=[
   'islandEnd','worktop','islandFront','glazing','southDining','southSetback','stools',
-  ...entryKeys,...frontDoorKeys,...livingKeys,...pergolaKeys,
+  ...entryKeys,...frontDoorKeys,...livingKeys,...pergolaKeys,...lightingKeys,
   'eastCabinets','eastOffset','worktopWindow','northTable','northSeats','northChairs',
-  'centralTv','westWall','railColor','screen','projector','model',
+  'centralTv','tvHeight','westWall','railColor','screen','projector','model',
 ] as const;
 type Setting=typeof fields[number]|keyof typeof presets;
 const allowed=new Set<string>([...fields,...Object.keys(presets)]);
@@ -59,11 +60,15 @@ function check(settings:URLSearchParams,plan:Base){
   writeFrontDoor(out,door);
   writeEastKitchen(out,readEastKitchen(settings,plan==='east',door));
   writePergola(out,readPergola(settings));
+  const light=readLighting(settings);
+  if(!light)invalid();
+  writeLighting(out,light);
   const living=readLiving(settings);
   if(!sketch&&!isCentralPlan(plan))writeLiving(out,living);
   writeNorthDining(out,{...living,...readNorthDining(settings,plan)},plan);
   if(switchback[plan]&&settings.get('westWall')==='off')out.set('westWall','off');
   if(plan==='central'&&settings.get('centralTv')==='on')out.set('centralTv','on');
+  if(isCentralPlan(plan))writeTvHeight(out,readTvHeight(settings));
   if(plan==='cinema'&&settings.get('screen')==='down'){
     out.set('screen','down');
     if(settings.get('projector')==='on')out.set('projector','on');

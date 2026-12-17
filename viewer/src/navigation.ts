@@ -239,6 +239,7 @@ export function floorTiles(l:Level,ceiling=false):Tile[] {
   put(ceiling?ceilingHoles(l):floorHoles(l),null);
   return tiles(rs);
 }
+export const ceilingSupport=(l:Level)=>l.id==='A'?l.floor:floorTiles(l,true).map(t=>t.r);
 export let floors=new Map<Id,Tile[]>(levels.map(l=>[l.id,floorTiles(l)]));
 interface Collider {r:Rect; low:number; high:number; turned?:ReturnType<typeof pieceBox>}
 function guardColliders(line:Point3[]){
@@ -261,7 +262,7 @@ function furnitureColliders(l:Level,items:Item[],entry:EntryDesign=defaultEntry)
   const result:Collider[]=[];
   const add=(r:Rect,b:number,h:number)=>result.push({r:shift(r,...l.offset), low:l.ffl+b,high:l.ffl+h});
   for(const {item:i,bench,unit,cubbies} of withEntry(l,entry,items)){
-    if(i.deleted||i.k==='rug'||i.k==='art')continue;
+    if(i.deleted||'mountCm' in i||i.k==='rug'||i.k==='art')continue;
     if(i.k==='wallTv'){
       const half=screenHeight(i.w)/2;
       add(footprint(i),wallTvCenter-half,wallTvCenter+half);

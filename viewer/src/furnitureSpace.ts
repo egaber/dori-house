@@ -58,7 +58,7 @@ export function placementTest(l:Level,d:Design,piece:Piece,pieces=piecesFor(l,d)
     for(const [x,y] of trees)add('tree',rect(x-.53,y-.53,x+.53,y+.53));
   }
   for(const {item:i} of withEntry(l,d,withFitOut(l,d,l.items.filter(i=>!movable(i))))){
-    if(i.k==='art'||i.k==='wallTv')continue;
+    if('mountCm' in i||i.k==='art'||i.k==='wallTv')continue;
     obstacles.push({shape:pieceBox(i),name:i.k==='island'?'island':i.k==='sofa'?'cinema sofa':'fixed furniture'});
     if(i.k==='island')for(const seat of islandSeats(i,isGardenIsland(i)?d.stools:undefined))add('stool',placedRect(i,seat.bounds));
   }

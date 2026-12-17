@@ -2,7 +2,7 @@ import { H,footprint,rect,sillOf,win } from './plan';
 import { openingEdits,openingKey,type Arrangement } from './edits';
 import { editedWall,glazedGap,wallOpenings,wallProblem } from './openings';
 import { eastFront } from './cinemaDesign';
-import { centralHearth,centralSlider,uncoveredGlass,withCentralWall,type CentralDesign } from './centralDesign';
+import { centralHearth,centralSlider,tvHeightRange,tvTransom,uncoveredGlass,withCentralWall,type CentralDesign } from './centralDesign';
 import { kitchenFront,withEastKitchen,withWorktopWindow,type EastKitchenDesign } from './eastKitchen';
 import { hasWestWall,westWallFor,type SwitchbackDesign } from './switchback';
 import type { FittedKitchen,Gap,Item,Level,Wall } from './plan';
@@ -79,8 +79,9 @@ export function islandLayout(i:Island){
   const face=-d/2+.38,spine=d/2-.38,back=d/2-.038;
   const wineW=.42,wineX=last-.014-wineW/2;
   const displayEnd=wineX-wineW/2-.014;
+  const drawers=Math.max(1,Math.round((last-deep)/.62)),pitch=(last-deep)/drawers;
   const hob={x:hand*(cookEnd-.365),y:d*.14,w:.30,d:.50};
-  return {hand,seatEnd,cookEnd,start,deep,last,face,spine,back,wineW,wineX,displayEnd,hob};
+  return {hand,seatEnd,cookEnd,start,deep,last,face,spine,back,wineW,wineX,displayEnd,hob,drawers,pitch};
 }
 export function frontBody(i:Island){
   const back=i.d/2-.026,front=-i.d/2+Math.min(.30,i.d*.275);
@@ -162,7 +163,14 @@ export function gardenFront(l:Level,glazing:Glazing,worktopWindow?:number,design
   const front=gardenGlazing(l,glazing,worktopWindow);
   // Set the outer jambs first. A narrow-pier preset must never widen a window back into the TV wall.
   const pier=gardenPier(l,design.centralTv);
-  return front.map(w=>editedWall(l,pier?{...w,gaps:w.gaps.flatMap(g=>uncoveredGlass(g,pier))}:w,design));
+  return front.map(w=>{
+    if(!pier)return editedWall(l,w,design);
+    const wall=editedWall(l,{...w,gaps:w.gaps.flatMap(g=>uncoveredGlass(g,pier))},design);
+    const sill=(design.tvHeight??tvHeightRange.max)/100,head=Math.min(w.height??l.clear,tvHeightRange.max/100);
+    if(sill>=head||pier.x<w.lo||pier.X>w.hi)return wall;
+    const glass=win(tvTransom,pier.x,pier.X-pier.x,head-sill,sill);
+    return {...wall,gaps:[...wall.gaps,glass].sort((a,b)=>a.at-b.at)};
+  });
 }
 export function gardenGapCm(l:Level){
   for(const w of gardenFront(l,'plan')){
@@ -179,7 +187,8 @@ export function visibleWalls(l:Level,glazing:Glazing,design:GroundOptions&Arrang
 }
 type WindowDesign=GroundOptions&Arrangement&{glazing:Glazing};
 function presetWalls(l:Level,d:WindowDesign){
-  return visibleWalls(l,d.glazing,{...d,furniture:undefined});
+  // The transom is controlled by TV height, not an independent editable opening.
+  return visibleWalls(l,d.glazing,{...d,furniture:undefined,tvHeight:undefined});
 }
 export function openingsFor(l:Level,d:WindowDesign){
   return presetWalls(l,d).flatMap(w=>wallOpenings(l,w,d));

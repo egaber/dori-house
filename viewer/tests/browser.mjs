@@ -18,25 +18,31 @@ const output=process.env.DORI_SCREENSHOTS;
 const loadTimeout=Number(process.env.DORI_LOAD_TIMEOUT_MS||100000);
 if(output)await mkdir(output,{recursive:true});
 const problems=[],requests=new Set();
-async function open(options={},fallback=false){
+async function open(options={},fallback=false,query=options.isMobile?'?clawpilotTheme=dark':''){
   const ctx=await browser.newContext({offline:true,viewport:{width:1152,height:780},...options});
   ctx.on('request',r=>{if(/^(https?:|file:)/i.test(r.url())&&r.url().split('?')[0]!==url)requests.add(r.url().slice(0,200));});
   const page=await ctx.newPage();page.setDefaultTimeout(40000);
   page.on('pageerror',e=>problems.push(e.message));
-  if(!fallback)page.on('console',m=>{if(m.type()==='error')problems.push(m.text().slice(0,500));});
+  if(!fallback)page.on('console',m=>{
+    if(m.type()==='error'||m.type()==='warning'&&/GL_INVALID_|GL_OUT_OF_MEMORY|Framebuffer is incomplete/.test(m.text()))problems.push(m.text().slice(0,500));
+  });
   if(fallback)await page.addInitScript(()=>{
     const get=HTMLCanvasElement.prototype.getContext;
     HTMLCanvasElement.prototype.getContext=function(name,...args){if(name==='webgl2'||name==='webgl')return null;return get.call(this,name,...args);};
   });
-  await page.goto(url+(options.isMobile?'?clawpilotTheme=dark':''),{timeout:loadTimeout});
+  await page.goto(url+query,{timeout:loadTimeout});
   const viewer=page.locator('main[data-ready]:not([data-ready="loading"])');
   await viewer.waitFor({timeout:loadTimeout});
   assert.equal(await viewer.getAttribute('data-ready'),fallback?'error':'yes',problems.join('\n')||'Unexpected 3D startup state');
   return {page,ctx};
 }
 async function renders(page,name){
+  await page.evaluate(()=>new Promise(done=>{
+    let frames=document.querySelector('main').dataset.quality==='insane'?8:2;
+    function next(){if(--frames)requestAnimationFrame(next);else done();}
+    requestAnimationFrame(next);
+  }));
   const clip=await page.locator('.scene').boundingBox();assert.ok(clip);
-  await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
   const image=await page.screenshot({clip,timeout:120000});
   const stats=await imageStats(page,image,name);
   if(output)await page.screenshot({path:join(output,name+'.png')});
@@ -75,6 +81,180 @@ const button=(p,name)=>p.getByRole('button',{name,exact:true});
 const setting=(p,key)=>new URL(p.url()).searchParams.get(key);
 const different=(a,b)=>a.sample.filter((v,i)=>Math.abs(v-b.sample[i])>10).length;
 const zoomAt=(p,value)=>p.waitForFunction(z=>document.querySelector('.zoomValue')?.textContent===`${z}%`,value);
+async function qualityReady(p,quality){
+  const toggle=p.locator(`main[data-ready=yes][data-quality=${quality}] .realityButton[aria-busy=false]`);
+  await toggle.waitFor({timeout:Math.max(loadTimeout,180000)});
+  assert.equal(await toggle.getAttribute('aria-pressed'),String(quality==='insane'));
+  assert.equal(setting(p,'quality'),quality==='insane'?'insane':null);
+}
+async function reachableButton(p,name){
+  const toggle=button(p,name);
+  // Focusing a clipped control can scroll it into view, hiding a broken initial layout.
+  assert.ok(await toggle.evaluate(el=>{
+    const r=el.getBoundingClientRect(),bounds=(el.closest('.viewport')??document.documentElement).getBoundingClientRect();
+    return r.left>=bounds.left-1&&r.right<=bounds.right+1&&r.top>=bounds.top-1&&r.bottom<=bounds.bottom+1&&
+      el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+  }),`${name} is covered or outside the ${p.viewportSize().width}×${p.viewportSize().height} viewport`);
+  return toggle;
+}
+async function checkStudio(p){
+  const main=p.locator('main'),view=p.locator('#viewpoint'),canvas=await p.locator('.scene').elementHandle();
+  const appearance=()=>main.getAttribute('data-appearance');
+  const click=async name=>(await reachableButton(p,name)).click();
+  const ready=()=>p.locator('main[data-ready=yes]').waitFor({timeout:loadTimeout});
+  const state=()=>p.evaluate(()=>({
+    url:location.href,draft:sessionStorage.getItem('dori:draft'),dirty:document.querySelector('.planLibraryButton').dataset.dirty,
+    pose:document.querySelector('[data-testid=pose]').textContent,view:document.querySelector('#viewpoint').value,
+    zoom:document.querySelector('.zoomValue').textContent,light:document.querySelector('main').dataset.light,
+    quality:document.querySelector('main').dataset.quality,
+  }));
+  assert.equal(await appearance(),'studio');
+  const clean=await state();
+  await click('Switch to Classic');assert.equal(await appearance(),'classic');assert.deepEqual(await state(),clean);
+  await click('Switch to Studio');
+  await click('Go to First floor');
+  const stops=await view.locator('optgroup[label="First floor"] option').allTextContents();
+  await view.selectOption(stops[0]);
+  await click('Previous viewpoint');assert.equal(await view.inputValue(),stops.at(-1));
+  await click('Next viewpoint');assert.equal(await view.inputValue(),stops[0]);
+  await view.selectOption('Upper staircase');
+  await click('Zoom out');await zoomAt(p,90);await click('Golden hour');
+  await click('Finishes');await button(p,'Natural stone').click();
+  const edited=await state();
+  assert.equal(edited.dirty,'true');assert.ok(edited.draft);assert.equal(setting(p,'tvWall'),'stone');
+  for(const target of ['Classic','Studio']){
+    await click(`Switch to ${target}`);assert.equal(await appearance(),target.toLowerCase());
+    assert.equal(await main.getAttribute('data-design'),'closed');
+    assert.deepEqual(await state(),edited);
+    assert.ok(await canvas.evaluate(el=>el===document.querySelector('.scene')));
+  }
+  await click('Finishes');assert.equal(await button(p,'Natural stone').getAttribute('aria-pressed'),'true');
+  await click('Site');assert.equal(await p.locator('#studio-finishes').count(),0);
+  await p.keyboard.press('Escape');assert.ok(await button(p,'Site').evaluate(b=>b===document.activeElement));
+  for(const exit of ['button','escape']){
+    await click('Finishes');await click('Enter focus mode');
+    assert.equal(await main.getAttribute('data-design'),'closed');
+    assert.equal(await p.locator('.mast:visible,.dock:visible,.floorStack:visible,.mini:visible,#viewpoint:visible').count(),0);
+    assert.deepEqual(await p.locator('.scene').boundingBox(),{x:0,y:0,...p.viewportSize()});
+    if(exit==='button')await click('Exit focus mode');else await p.keyboard.press('Escape');
+    await button(p,'Enter focus mode').waitFor();
+    assert.deepEqual(await state(),edited);
+  }
+  await click('Switch to Classic');await p.reload({timeout:loadTimeout});await ready();
+  assert.equal(await appearance(),'classic');
+  await p.getByLabel('Plan option').selectOption('living');
+  await p.waitForURL(u=>u.searchParams.get('plan')==='living',{timeout:loadTimeout});await ready();
+  assert.equal(await appearance(),'classic');
+  await click('Switch to Studio');await p.reload({timeout:loadTimeout});await ready();
+  assert.equal(await appearance(),'studio');
+  await p.addInitScript(()=>Object.defineProperty(window,'localStorage',{
+    get(){throw new DOMException('Storage disabled','SecurityError');},
+  }));
+  await p.reload({timeout:loadTimeout});await ready();
+  await click('Switch to Classic');assert.equal(await appearance(),'classic');
+  await p.getByRole('status').filter({hasText:'could not save your interface preference'}).waitFor();
+}
+async function checkStudioTouch(p){
+  await (await reachableButton(p,'Cabinets')).tap();
+  await (await reachableButton(p,'View drawers')).tap();
+  await p.locator('.scene').tap();
+  assert.equal(await p.locator('.cabinetBar output').textContent(),'Drawer · Full 50 cm');
+  for(const target of ['Classic','Studio']){
+    await (await reachableButton(p,`Switch to ${target}`)).tap();
+    for(const [width,height] of [[320,568],[568,320],[390,790]]){
+      await p.setViewportSize({width,height});
+      for(const name of ['View drawers','Close all','Exit cabinets','Go to Attic','Reset zoom'])await reachableButton(p,name);
+      await p.locator('.scene').tap({trial:true});
+    }
+  }
+  await button(p,'Close all').tap();
+  await button(p,'Exit cabinets').tap();
+  await p.locator('#viewpoint').selectOption('Welcome bench');
+  await button(p,'Sit on bench').tap();
+  const tools=p.locator('.viewTools');
+  for(const [width,height] of [[390,790],[320,568],[412,915],[568,320],[667,375]]){
+    await p.setViewportSize({width,height});
+    for(const name of ['Save image','Site','Next viewpoint','Dimensions','Insane Reality','Sun & shadow'])await reachableButton(p,name);
+    assert.ok(await tools.evaluate(e=>e.querySelector('.lightTools').getBoundingClientRect().right<=
+      e.querySelector('.measureTools').getBoundingClientRect().left),'Lighting and measuring controls overlap');
+    await (await reachableButton(p,'Finishes')).tap();
+    for(const name of ['Stand up','Daylight','Cabinets','Enter focus mode'])await reachableButton(p,name);
+    assert.ok(await tools.evaluate(e=>e.scrollWidth<=e.clientWidth+1&&e.scrollHeight<=e.clientHeight+1),'Editing strip overflows');
+    assert.ok(await tools.locator('button:visible').evaluateAll(buttons=>buttons.every(b=>b.offsetWidth>=32&&b.offsetHeight>=32)),
+      `Editing targets are too small at ${width}×${height}`);
+    await (await reachableButton(p,'Switch to Classic')).tap();
+    for(const name of ['Go to Basement','Stand up','Reset zoom','Save image'])await reachableButton(p,name);
+    await (await reachableButton(p,'Switch to Studio')).tap();
+  }
+  await button(p,'Stand up').tap();
+}
+async function checkReality(p){
+  const click=name=>button(p,name).click(),view=name=>p.locator('#viewpoint').selectOption(name);
+  const shot=name=>renders(p,`reality-${name}`);
+  await qualityReady(p,'standard');
+  const toggle=await reachableButton(p,'Insane Reality');
+  await click('Zoom out');await zoomAt(p,90);
+  const start=await pose(p),original=await shot('standard');
+  await toggle.press('Enter');
+  await p.getByRole('dialog',{name:'Preparing Insane Reality'}).waitFor();
+  await qualityReady(p,'insane');
+  assert.ok(await toggle.evaluate(el=>el===document.activeElement));
+  assert.equal(await pose(p),start);await zoomAt(p,90);
+  const enhanced=await shot('enhanced');
+  assert.ok(different(original,enhanced)>150,'Quality should change the room itself at the same framing');
+
+  await click('Walkthrough help');
+  const checkbox=name=>p.getByRole('checkbox',{name,exact:true});
+  for(const [name,quality] of [['Fast rendering','fast'],['Insane Reality','insane']]){
+    await checkbox(name).press('Space');await qualityReady(p,quality);
+    assert.equal(await p.locator('dialog[open]').count(),1);
+    assert.equal(await checkbox('Insane Reality').isChecked(),quality==='insane');
+    assert.equal(await checkbox('Fast rendering').isChecked(),quality==='fast');
+    assert.ok(await checkbox(name).evaluate(el=>el===document.activeElement));
+  }
+  await p.keyboard.press('Escape');
+  await toggle.click();await qualityReady(p,'standard');
+  assert.equal(await pose(p),start);await zoomAt(p,90);
+  assert.ok(different(original,await shot('restored'))<10,'Turning off Insane Reality should restore the original rendering');
+  await toggle.click();await qualityReady(p,'insane');
+  if(await p.locator('main').getAttribute('data-appearance')==='studio'){
+    await click('Switch to Classic');
+    await reachableButton(p,'Insane Reality');await qualityReady(p,'insane');
+    assert.equal(await pose(p),start);await zoomAt(p,90);
+  }
+  await click('Reset zoom');await zoomAt(p,100);
+  const day=await shot('day');
+  await click('Golden hour');
+  assert.ok(different(day,await shot('late'))>100);
+  await click('Daylight');await checkViewControls(p,day);
+
+  await view('Facing the garden');
+  const garden=await shot('garden');
+  await click('Plan editor');
+  await p.locator('[data-cad="gap|w:G:x:16050:0:11970/940"]').first().click();
+  const width=p.getByLabel('Width (cm)',{exact:true});
+  await width.fill('125');await width.press('Enter');await click('Back to 3D');
+  const changed=await shot('narrow');
+  assert.ok(setting(p,'model')&&different(garden,changed)>15,'The edited opening should change the rendered facade');
+  await p.keyboard.press('Control+z');assert.equal(setting(p,'model'),null);
+  await p.keyboard.press('Control+y');assert.ok(setting(p,'model'));
+  await p.keyboard.press('Control+z');assert.equal(setting(p,'model'),null);
+  await click('Kitchen');
+  for(const name of ['Veined marble','Glass display','Panorama','Close kitchen options'])await kitchen(p,name).click();
+  // The wall editor resizes the viewport while the camera is in motion.
+  await click('Windows');
+  await p.getByLabel('Window or glazed door').selectOption('G:Panorama');
+  const clear=await shot('clear');
+  await click('Frosted');const frosted=await shot('frosted');
+  await click('Reeded');const reeded=await shot('reeded');
+  assert.ok(different(clear,frosted)>15&&different(clear,reeded)>15&&different(frosted,reeded)>10,'Privacy glass must remain distinct');
+  await click('Clear');await click('Done');
+  await p.setViewportSize({width:950,height:680});await view('Living armchairs');
+  const upholstered=await shot('upholstered');
+  await click('Oak sling');assert.ok(different(upholstered,await shot('sling'))>15);
+  await qualityReady(p,'insane');
+  assert.equal(await p.locator('.scene').evaluate(c=>c.getContext('webgl2').getError()),0);
+}
 async function checkViewControls(p,original){
   const start=await pose(p);
   await button(p,'Zoom out').click();await zoomAt(p,90);
@@ -102,8 +282,12 @@ async function checkViewControls(p,original){
   const day=await renders(p,'garden-day'),outdoors=await pose(p);
   await button(p,'Night').click();const garden=await renders(p,'garden-night');
   assert.ok(mean(garden)<mean(day)*.75);assert.equal(await pose(p),outdoors);
+  const studio=await p.locator('main').getAttribute('data-appearance')==='studio';
+  if(studio)await button(p,'Site').click();
   await button(p,'Study').click();await renders(p,'garden-study-night');
-  await button(p,'Real site').click();await p.locator('#viewpoint').selectOption('Real site · garden panorama');
+  await button(p,'Real site').click();
+  if(studio)await button(p,'Close site').click();
+  await p.locator('#viewpoint').selectOption('Real site · garden panorama');
   await renders(p,'night-facade');
   await button(p,'Exterior').click();await button(p,'Zoom out').click();await zoomAt(p,87);
   await renders(p,'night-exterior');await p.keyboard.press('0');await zoomAt(p,100);
@@ -167,7 +351,7 @@ async function checkKitchen(p){
 async function checkSouth(p){
   const view=name=>p.selectOption('#viewpoint',{label:name});
   const choose=name=>button(p,name).click(),plan=p.getByRole('dialog');
-  await view('Front living');
+  await view('Front living');await choose('Finishes');
   assert.equal(await button(p,'Exposed concrete').getAttribute('aria-pressed'),'true');
   await renders(p,'south-living');
   await choose('View South dining');
@@ -387,7 +571,9 @@ async function checkLiving(p,mobile=false){
     assert.equal(await dlg.locator('[data-north-seat=armchair]').count(),2);
     assert.match(await sofa.getAttribute('transform'),/rotate\(0\)/);
     await button(dlg,'Garden view').click();assert.match(await sofa.getAttribute('transform'),/rotate\(180\)/);
-    await button(dlg,'North glass').click();await button(dlg,'Face TV').click();
+    await button(dlg,'North glass').click();
+    const faceTV=button(dlg,'Face TV');
+    await faceTV.evaluate(el=>el.scrollIntoView({block:'start'}));await faceTV.click();
     await mapClick(p,9.52,12.61);await dlg.waitFor({state:'hidden'});
     await choose('Garden view');await p.getByText(/Step clear of the furniture/).waitFor();
     assert.equal(setting(p,'northSofa'),'glass');await choose('Overview');
@@ -426,9 +612,10 @@ async function checkLiving(p,mobile=false){
 }
 const roofOnly=process.argv.includes('--roof-floor');
 async function checkRoofFloor(p){
+  await button(p,'Finishes').click();
   await button(p,'View Roof flooring').click();
   assert.equal(await p.locator('#viewpoint').inputValue(),'Roof flooring');
-  const menu=p.locator('.dock').getByRole('group',{name:'Roof flooring'}),start=await pose(p);
+  const menu=p.locator('#studio-finishes').getByRole('group',{name:'Roof flooring'}),start=await pose(p);
   assert.equal(await button(menu,'Silver stone').getAttribute('aria-pressed'),'true');
   const lighting=setting(p,'light'),frames=[];
   for(const [name,id] of [['Silver stone','silver'],['Travertine','travertine'],['Basalt','basalt'],['Teak deck','teak'],['Original','original']]){
@@ -457,9 +644,99 @@ async function checkRoofFloor(p){
 async function checkRoofTouch(p){
   await p.locator('#viewpoint').selectOption('East roof terrace');
   const start=await pose(p);
+  await button(p,'Finishes').tap();
   await button(p,'Basalt').tap();assert.equal(setting(p,'roofFloor'),'basalt');
-  assert.equal(await pose(p),start);assert.ok(await p.locator('.dock').evaluate(e=>e.scrollWidth<=e.clientWidth));
+  assert.equal(await pose(p),start);assert.ok(await p.locator('#studio-finishes').evaluate(e=>e.scrollWidth<=e.clientWidth));
   await renders(p,'mobile-roof-floor');
+}
+const solarOnly=process.argv.includes('--solar');
+async function checkSolar(p){
+  const main=p.locator('main'),panel=p.locator('#solar-options'),toggle=button(p,'Sun & shadow');
+  const date=panel.getByLabel('Solar date'),time=panel.getByLabel('Israel time'),bearing=panel.getByLabel('Garden bearing (°)');
+  const slider=panel.getByRole('slider',{name:'Time of day'}),click=name=>button(p,name).click();
+  const saved=value=>p.waitForURL(u=>u.searchParams.get('sunTime')===value);
+  const daylight=async name=>{
+    assert.equal(await main.getAttribute('data-light'),'day');
+    return renders(p,`solar-${name}`);
+  };
+  await click('Zoom out');await zoomAt(p,90);
+  const start=await pose(p);
+  await (await reachableButton(p,'Sun & shadow')).click();
+  assert.equal(await pose(p),start);await zoomAt(p,90);
+  assert.equal(setting(p,'light'),'solar');assert.equal(setting(p,'sunBearing'),null);
+  await click('Above');assert.equal(await p.inputValue('#viewpoint'),'Garden from above');
+  assert.equal(await main.getAttribute('data-mode'),'house');
+  const above=await pose(p),summer=await daylight('summer');
+  await click('Winter');assert.equal(setting(p,'sunDate'),'2026-12-21');
+  assert.equal(await time.inputValue(),'12:00');assert.match(await panel.innerText(),/UTC\+2/);
+  assert.deepEqual(await panel.locator('.sunTimes b').allTextContents(),['06:37','11:39','16:40']);
+  const winter=await daylight('winter');
+  assert.ok(summer.sample.filter((v,i)=>v-winter.sample[i]>10).length>200,'Winter shade should extend over the garden at noon');
+  await bearing.fill('91');assert.ok(await panel.getByRole('alert').isVisible());assert.equal(setting(p,'sunBearing'),null);
+  await bearing.fill('-30');
+  assert.ok(different(winter,await daylight('rotated'))>50,'Calibrating north should rotate the shadows');
+  await bearing.fill('12.5');await time.fill('10:15');
+  assert.equal(await pose(p),above);await zoomAt(p,100);
+  await p.keyboard.press('Escape');await panel.waitFor({state:'hidden'});
+  assert.ok(await toggle.evaluate(el=>document.activeElement===el));
+  assert.equal(await toggle.getAttribute('aria-pressed'),'true');assert.equal(setting(p,'sunBearing'),'12.5');
+  await p.reload({timeout:loadTimeout});await qualityReady(p,'standard');
+  assert.equal(await toggle.getAttribute('aria-pressed'),'true');await toggle.click();
+  assert.equal(await date.inputValue(),'2026-12-21');assert.equal(await time.inputValue(),'10:15');assert.equal(await bearing.inputValue(),'12.5');
+  await click('Reset garden bearing');assert.equal(setting(p,'sunBearing'),null);
+  await date.fill('2026-03-27');await time.fill('02:30');
+  assert.ok(await panel.getByRole('alert').isVisible());assert.equal(setting(p,'sunTime'),'10:15');
+  await time.fill('01:59');await slider.press('ArrowRight');await saved('03:00');
+  assert.match(await panel.innerText(),/UTC\+3/);
+  await slider.press('ArrowLeft');await saved('01:59');
+  await click('Spring');assert.equal(await date.inputValue(),'2026-03-20');
+  await click('Autumn');assert.equal(await date.inputValue(),'2026-09-22');
+  await click('Summer');await panel.getByRole('button',{name:/Solar noon/}).click();
+  assert.equal(await time.inputValue(),'12:42');assert.equal(setting(p,'sunDate'),'2026-06-21');
+  await click('Above');await click('Insane Reality');await qualityReady(p,'insane');
+  await time.fill('09:00');const morning=await daylight('morning');
+  await slider.fill('960');await saved('16:00');
+  assert.ok(different(morning,await daylight('afternoon'))>50,'Shadows should move between morning and afternoon in Insane Reality');
+  assert.equal(await pose(p),above);await zoomAt(p,100);
+  await click('Take a photo');
+  const photo=p.getByRole('link',{name:'Save PNG'});
+  await photo.waitFor({timeout:120000});
+  assert.match(await p.locator('.photoCaption').innerText(),/2026-06-21 · 16:00 Israel time/);
+  const [file]=await Promise.all([p.waitForEvent('download'),photo.click()]);
+  assert.equal(file.suggestedFilename(),'Dori-House-G-garden-from-above-solar-2026-06-21-1600.png');
+  await click('Close dialog');
+  await time.fill('19:15');assert.equal(await main.getAttribute('data-light'),'late');
+  await renders(p,'solar-evening');
+  await slider.press('End');await saved('23:59');
+  assert.equal(await main.getAttribute('data-light'),'night');assert.ok(await panel.getByText('No direct sun').isVisible());
+  await renders(p,'solar-night');
+  await click('Night');assert.equal(setting(p,'light'),'night');
+  assert.equal(await panel.count(),0);assert.equal(await toggle.getAttribute('aria-pressed'),'false');
+  for(const key of ['sunDate','sunTime','sunBearing'])assert.equal(setting(p,key),null);
+  await toggle.click();assert.equal(await time.inputValue(),'23:59');
+  await click('Inside');await time.fill('09:00');assert.equal(await p.inputValue('#viewpoint'),'Facing the garden');
+  await daylight('inside');await click('Daylight');assert.equal(setting(p,'light'),null);
+}
+async function checkSolarTouch(p){
+  const tap=async name=>(await reachableButton(p,name)).tap(),panel=p.locator('#solar-options');
+  for(const [width,height] of [[390,790],[320,568],[568,320],[667,375]]){
+    await p.setViewportSize({width,height});
+    for(const next of ['Classic','Studio']){
+      await tap('Sun & shadow');
+      // Avoid Playwright scrolling a moving season button to the top of the sheet.
+      await panel.evaluate(async el=>{await Promise.all(el.getAnimations().map(a=>a.finished));});
+      for(const el of [panel,p.locator('.viewTools')])assert.ok(await el.evaluate(e=>e.scrollWidth<=e.clientWidth+1),'Horizontal overflow');
+      assert.ok(await p.locator('.scene').evaluate(e=>e.clientHeight>140));
+      assert.ok(await panel.evaluate(el=>el.querySelector('[type=range]').getBoundingClientRect().bottom<=el.getBoundingClientRect().bottom));
+      await reachableButton(p,'Sun & shadow');await tap(next==='Classic'?'Winter':'Summer');await tap('Above');
+      assert.equal(await p.inputValue('#viewpoint'),'Garden from above');
+      if(output)await p.screenshot({path:join(output,`solar-${await p.locator('main').getAttribute('data-appearance')}-${width}.png`)});
+      await tap('Garden');assert.equal(await p.inputValue('#viewpoint'),'North pergola');
+      await tap('Close sun and shadow options');await tap(`Switch to ${next}`);
+      assert.equal(await button(p,'Sun & shadow').getAttribute('aria-pressed'),'true');
+      assert.equal(setting(p,'sunDate'),next==='Classic'?'2026-12-21':'2026-06-21');
+    }
+  }
 }
 const pergolaOnly=process.argv.includes('--pergola');
 async function checkPergola(p,mobile=false){
@@ -678,12 +955,17 @@ async function checkCentral(p,mobile=false){
   const ready=()=>p.locator('main[data-ready=yes]').waitFor({timeout:loadTimeout});
   const view=name=>p.locator('#viewpoint').selectOption(name);
   const shot=name=>renders(p,`central-${name}${mobile?'-phone':''}`);
-  const tv=name=>button(p.locator('footer [role=group][aria-label="TV wall"]'),name);
+  const finishes=p.locator('#studio-finishes');
+  const tv=name=>button(finishes.getByRole('group',{name:'TV wall',exact:true}),name);
+  const height=finishes.getByLabel('TV wall height (cm)',{exact:true});
+  const sliderHeight=finishes.getByRole('slider',{name:'TV wall height'});
+  const glazing=finishes.locator('.tvHeight > small');
   const toggle=where=>where.getByRole('switch',{name:'TV & fireplace'});
-  const dock=p.locator('footer'),switcher=toggle(dock);
+  const switcher=toggle(finishes);
   async function plan(id){
     await p.getByLabel('Plan option').selectOption(id);
     await p.waitForURL(u=>u.searchParams.get('plan')===id,{timeout:loadTimeout});await ready();
+    await press(button(p,'Finishes'));
   }
   async function northTv(){
     await plan('north-tv');
@@ -692,19 +974,27 @@ async function checkCentral(p,mobile=false){
     assert.equal(await p.locator('.mini [data-central-tv]').count(),1);
     assert.equal(await p.locator('.mini [data-north-dining]').getAttribute('data-north-dining'),'6');
     await shot('north-tv');
+    await height.fill('299');await height.press('Enter');
+    assert.equal(await glazing.innerText(),'1 cm glass above');
+    await sliderHeight.fill('180');
+    assert.equal(await height.inputValue(),'180');
+    assert.equal(await glazing.innerText(),'120 cm glass above');
+    assert.equal(setting(p,'tvHeight'),'180');
   }
   if(!mobile){
     await p.goto(url+'?plan=placement&tvWall=concrete&glazing=gap10&northSofa=glass&northTable=5.24,14.05',{timeout:loadTimeout});await ready();
-  }else await press(tv('Exposed concrete'));
+  }else{
+    await press(button(p,'Finishes'));await press(tv('Exposed concrete'));
+  }
   await plan('central');
   assert.equal(await p.inputValue('#viewpoint'),'Garden living');
   assert.equal(setting(p,'northTable'),null);assert.equal(setting(p,'northSofa'),null);
   assert.equal(await button(p,'View from sofa').count(),0);
   assert.equal(await switcher.getAttribute('aria-checked'),'false');
-  assert.ok(await dock.evaluate(e=>e.scrollWidth<=e.clientWidth),'TV switch exceeds the dock');
+  assert.ok(await finishes.evaluate(e=>e.scrollWidth<=e.clientWidth),'TV switch exceeds the inspector');
   await shot('room');
   await view('Entry dining');await shot('dining');
-  await press(button(dock,'View TV wall'));
+  await press(button(finishes,'View TV wall'));
   await p.waitForURL(u=>u.searchParams.get('view')==='wall');
   const point=await pose(p),glass=await shot('glass');
   await press(switcher);const concrete=await shot('concrete');
@@ -717,10 +1007,18 @@ async function checkCentral(p,mobile=false){
   await press(tv('Original'));const oak=await shot('original');
   assert.ok(different(stone,concrete)>10&&different(oak,stone)>10,'The surround must change');
   assert.equal(await pose(p),point);
+  await sliderHeight.fill('100');
+  assert.equal(await glazing.innerText(),'200 cm glass above · TV only');
+  assert.equal(setting(p,'tvHeight'),'100');
+  assert.ok(different(oak,await shot('low-wall'))>25,'The upper window must change the rendered facade');
   await press(switcher);assert.equal(setting(p,'centralTv'),null);
+  assert.equal(await height.count(),0);
   assert.equal(await pose(p),point);
   await press(tv('Exposed concrete'));
   assert.equal(await switcher.getAttribute('aria-checked'),'true');
+  assert.equal(await height.inputValue(),'100');
+  await sliderHeight.fill('300');
+  assert.equal(await glazing.innerText(),'Full height');assert.equal(setting(p,'tvHeight'),null);
   await press(switcher);await press(switcher);
   assert.equal(await tv('Exposed concrete').getAttribute('aria-pressed'),'true');
   if(mobile){await northTv();assert.equal(setting(p,'clawpilotTheme'),'dark');return;}
@@ -733,6 +1031,7 @@ async function checkCentral(p,mobile=false){
   await press(switcher);await view('TV & fireplace');
   await press(button(p,'Night'));await shot('night');
   await p.reload({timeout:loadTimeout});await ready();
+  await press(button(p,'Finishes'));
   assert.equal(await pose(p),point);assert.equal(setting(p,'glazing'),'gap10');
   assert.equal(await switcher.getAttribute('aria-checked'),'true');
   const [dl]=await Promise.all([p.waitForEvent('download',{timeout:120000}),press(button(p,'Save image'))]);
@@ -757,6 +1056,7 @@ async function checkCentral(p,mobile=false){
   assert.equal(setting(p,'northTable'),'9.98,14.03');
   await press(button(panel,'Reset table position'));assert.equal(setting(p,'northTable'),null);
   await press(button(panel,'Close dining options'));await view('Central living');
+  await press(button(p,'Finishes'));
   await press(switcher);await view('Front living');assert.equal(await switcher.count(),0);
   await press(tv('Natural stone'));assert.equal(setting(p,'southTv'),'stone');
   await view('Garden living');assert.equal(await tv('Exposed concrete').getAttribute('aria-pressed'),'true');
@@ -764,7 +1064,8 @@ async function checkCentral(p,mobile=false){
   await view('Seating from above');await shot('north-tv-layout');
   await press(button(p,'Floor plan'));
   assert.equal(await media.count(),1);assert.equal(await toggle(dialog).count(),0);
-  assert.deepEqual(await gardenWindows(),[[94,300],[447,50],[697,50],[802,300]]);
+  assert.match(await media.locator('title').textContent(),/180 cm high/);
+  assert.deepEqual(await gardenWindows(),[[94,300],[447,50],[497,200],[697,50],[802,300]]);
   assert.equal(await dialog.locator('[data-north-dining]').getAttribute('transform'),'translate(9.82 14.26)');
   await press(button(dialog,'Original PDF'));
   const drawing=await readFile(new URL('../src/assets/plan-5-G.webp',import.meta.url));
@@ -775,7 +1076,9 @@ async function checkCentral(p,mobile=false){
   await view('Entry dining');await shot('north-tv-dining');
   await view('TV & fireplace');await p.waitForURL(u=>u.searchParams.get('view')==='wall');
   await p.reload({timeout:loadTimeout});await ready();
+  await press(button(p,'Finishes'));
   assert.equal(await pose(p),point);
+  assert.equal(await height.inputValue(),'180');
   assert.ok((await shot('north-tv-wall')).flame>glass.flame+40,'Missing fixed fireplace after reload');
   await press(button(p,'Dining'));await press(button(panel,'4 chairs'));
   assert.equal(setting(p,'northSeats'),'4');
@@ -783,13 +1086,15 @@ async function checkCentral(p,mobile=false){
   await press(button(p,'My plans'));await dialog.getByLabel('Plan name').fill('Four by the entrance');
   await press(button(dialog,'Save plan'));await dialog.locator('.planSaved').waitFor();
   await press(button(dialog,'Close dialog'));await plan('central');
+  assert.equal(setting(p,'tvHeight'),null);
   assert.equal(setting(p,'northSeats'),null);assert.equal(await switcher.getAttribute('aria-checked'),'false');
   await press(button(p,'My plans'));await press(button(dialog,'Open Four by the entrance'));
   await p.waitForURL(u=>u.searchParams.get('plan')==='north-tv',{timeout:loadTimeout});await ready();
+  assert.equal(setting(p,'tvHeight'),'180');
   assert.equal(await p.locator('.mini [data-north-dining]').getAttribute('data-north-dining'),'4');
   assert.equal(await p.locator('.mini [data-central-tv]').count(),1);
   await plan('cinema');assert.equal(setting(p,'centralTv'),null);
-  await button(p,'Lower screen').waitFor();await plan('placement');await press(button(dock,'View TV wall'));
+  await button(p,'Lower screen').waitFor();await plan('placement');await press(button(finishes,'View TV wall'));
   assert.equal(await switcher.count(),0);assert.equal(await tv('Exposed concrete').getAttribute('aria-pressed'),'true');
 }
 const cinemaOnly=process.argv.includes('--cinema');
@@ -799,13 +1104,14 @@ async function checkCinema(p,mobile=false){
   async function plan(id){
     await p.getByLabel('Plan option').selectOption(id);
     await p.waitForURL(u=>u.searchParams.get('plan')===id,{timeout:loadTimeout});await ready();
+    await press('Finishes');
   }
-  const settled=()=>p.locator('footer [aria-label="North cinema"][aria-busy=false]').waitFor();
+  const settled=()=>p.locator('#studio-finishes [aria-label="North cinema"][aria-busy=false]').waitFor({timeout:loadTimeout});
   const shot=async name=>{await settled();return renders(p,`cinema-${name}${mobile?'-phone':''}`);};
-  await press('Natural stone');await plan('cinema');
+  await press('Finishes');await press('Natural stone');await plan('cinema');
   assert.equal(await p.inputValue('#viewpoint'),'Garden living');
   assert.equal(await button(p,'View TV wall').count(),0);
-  assert.ok(await p.locator('.dock').evaluate(e=>e.scrollWidth<=e.clientWidth));
+  assert.ok(await p.locator('#studio-finishes').evaluate(e=>e.scrollWidth<=e.clientWidth));
   await shot('room');await press('View from sofa');
   await p.waitForURL(u=>u.searchParams.get('view')==='sofa');
   assert.equal(await p.inputValue('#viewpoint'),'Cinema sofa');
@@ -817,7 +1123,7 @@ async function checkCinema(p,mobile=false){
   assert.ok(different(glass,blank)>70&&different(blank,lit)>45,'Screen and projected image must both change the seated view');
   await press('Night');await shot('night');
   if(!mobile){
-    await p.reload({timeout:loadTimeout});await ready();await settled();
+    await p.reload({timeout:loadTimeout});await ready();await press('Finishes');await settled();
     assert.equal(await pose(p),seated);assert.equal(await button(p,'Turn off projector').getAttribute('aria-pressed'),'true');
     assert.equal(await button(p,'Night').getAttribute('aria-pressed'),'true');
     const [dl]=await Promise.all([p.waitForEvent('download',{timeout:120000}),press('Save image')]);
@@ -965,8 +1271,31 @@ const entryOnly=process.argv.includes('--entry');
 const sketchOnly=process.argv.includes('--sketch');
 const furnitureOnly=process.argv.includes('--furniture');
 const editorOnly=process.argv.includes('--editor');
+const realityOnly=process.argv.includes('--reality');
+const studioOnly=process.argv.includes('--studio');
 async function run(){
+  if(solarOnly){
+    const desktop=await open({timezoneId:'America/Chicago'},false,'?plan=central&railing=glass&mesh=white&tvWall=concrete&centralTv=on');
+    await checkSolar(desktop.page);await desktop.ctx.close();
+    const phone=await open({viewport:{width:390,height:790},isMobile:true,hasTouch:true});
+    await checkSolarTouch(phone.page);await phone.ctx.close();return;
+  }
   const {page,ctx}=await open();
+  if(studioOnly){
+    await page.setViewportSize({width:904,height:696});await checkStudio(page);await ctx.close();
+    const phone=await open({viewport:{width:390,height:790},isMobile:true,hasTouch:true});
+    await checkStudioTouch(phone.page);await phone.ctx.close();return;
+  }
+  if(realityOnly){
+    await checkReality(page);await ctx.close();
+    const {page:phone,ctx:mobile}=await open({viewport:{width:667,height:375},isMobile:true,hasTouch:true,deviceScaleFactor:1});
+    for(const name of ['Dimensions','Measure'])await button(phone,name).tap();
+    await (await reachableButton(phone,'Insane Reality')).tap();
+    await qualityReady(phone,'insane');
+    if(await phone.locator('main').getAttribute('data-appearance')==='studio')await button(phone,'Site').tap();
+    await button(phone,'Study').tap();await button(phone,'Real site').tap();
+    await renders(phone,'reality-touch');await mobile.close();return;
+  }
   if(sketchOnly){
     const helpers={url,loadTimeout,renders,different};
     await checkSketch(page,helpers);await ctx.close();
@@ -1031,6 +1360,7 @@ async function run(){
     await page.waitForURL(u=>u.searchParams.get('plan')==='living',{timeout:loadTimeout});
     await page.locator('main[data-ready=yes]').waitFor({timeout:loadTimeout});
     assert.equal(await page.locator('#viewpoint').inputValue(),'Roof flooring');
+    await button(page,'Finishes').click();
     assert.equal(await button(page,'Basalt').getAttribute('aria-pressed'),'true');
     assert.equal(setting(page,'light'),'night');
     await ctx.close();
@@ -1046,6 +1376,7 @@ async function run(){
   await checkFrontDoor(page);
   await checkSouth(page);
   await checkViewControls(page,await renders(page,'ground-day'));
+  await button(page,'Finishes').click();
   const finish=(p,name)=>p.getByRole('group',{name:'Stair mesh'}).getByRole('button',{name,exact:true});
   const chair=(p,name)=>p.getByRole('group',{name:'Armchairs'}).getByRole('button',{name,exact:true});
   const wall=(p,label,name)=>p.getByRole('group',{name:label,exact:true}).getByRole('button',{name,exact:true});
@@ -1095,6 +1426,7 @@ async function run(){
   await checkKitchen(page);
   await checkDining(page);
   await checkStairOptions(page);
+  await button(page,'Finishes').click();
   assert.equal(await finish(page,'Black').getAttribute('aria-pressed'),'true');
   await page.getByLabel('VIEWPOINT',{exact:true}).selectOption('Oak staircase');
   const stairsPose=await pose(page),black=await renders(page,'stairs-black');
@@ -1111,10 +1443,12 @@ async function run(){
   assert.equal(await pose(page),landingPose);
   assert.equal(new URL(page.url()).searchParams.has('mesh'),false);
   assert.ok((await renders(page,'landing-black')).ink>upperWhite.ink+80,'Landing guards did not change back to black');
+  await button(page,'Close finishes').click();
   await page.locator('#viewpoint').selectOption('Primary suite doors');await renders(page,'suite-doors');
   await page.locator('.scene').focus();await page.keyboard.down('w');
   try{
-    await page.waitForFunction(()=>Number(document.querySelector('[data-testid="pose"]').textContent.split(' · ')[2].split(',')[0])<3.85);
+    // The first continuous movement can trigger a cold WebGL preview pass.
+    await page.waitForFunction(()=>Number(document.querySelector('[data-testid="pose"]').textContent.split(' · ')[2].split(',')[0])<3.85,null,{timeout:loadTimeout});
   }finally{await page.keyboard.up('w');}
   assert.equal(await page.locator('main').getAttribute('data-floor'),'F');
   for(const [view,file] of [['Family corner','family-corner'],['Family armchairs','family-armchairs'],['Garden suite','primary-bed'],['Pink armchair','pink-armchair'],['Ensuite wardrobe','ensuite-wardrobe']]){
@@ -1179,6 +1513,7 @@ async function run(){
     assert.equal(await page.locator('main').getAttribute('data-floor'),id);await renders(page,id+'-interior');
   }
   await checkRoofFloor(page);
+  await button(page,'Close finishes').click();
   await page.locator('#viewpoint').selectOption('Tiled roof');
   assert.equal(await page.locator('main').getAttribute('data-mode'),'house');
   const roof=await renders(page,'terracotta-roof');
@@ -1216,11 +1551,12 @@ async function run(){
   }
   await page.getByRole('button',{name:'Sit on bench',exact:true}).click();
   assert.equal(await page.locator('main').getAttribute('data-seated'),'yes');await renders(page,'seated-at-entry');
-  const seated=await pose(page);await chair(page,'Upholstered').click();
+  const seated=await pose(page);await button(page,'Finishes').click();await chair(page,'Upholstered').click();
   assert.equal(await pose(page),seated);assert.equal(await page.locator('main').getAttribute('data-seated'),'yes');
   assert.ok(!new URL(page.url()).searchParams.has('chairs'));
   assert.equal(await button(page,'Golden hour').getAttribute('aria-pressed'),'true');
   await page.getByRole('button',{name:'Stand up',exact:true}).click();assert.equal(await page.locator('main').getAttribute('data-seated'),'no');
+  await button(page,'Close finishes').click();
   await page.getByLabel('VIEWPOINT',{exact:true}).selectOption('Welcome bench');await page.locator('.scene').focus();
   await page.keyboard.press('e');assert.equal(await page.locator('main').getAttribute('data-seated'),'yes');
   await page.keyboard.press('e');assert.equal(await page.locator('main').getAttribute('data-seated'),'no');
@@ -1253,13 +1589,15 @@ async function run(){
   // rendering against both the painted panels and the transparent office front.
   await page.locator('#viewpoint').selectOption('Study landing');
   const beforeFast=await pose(page);
-  await page.getByRole('button',{name:'Walkthrough help'}).click();await dlg.getByRole('checkbox',{name:'Fast rendering'}).check();await page.keyboard.press('Escape');
+  await page.getByRole('button',{name:'Walkthrough help'}).click();await dlg.getByRole('checkbox',{name:'Fast rendering'}).check();
+  await qualityReady(page,'fast');await page.keyboard.press('Escape');
   assert.equal(await pose(page),beforeFast);
   await renders(page,'fast-rendering');
+  await button(page,'Finishes').click();
   await finish(page,'White').click();
   await chair(page,'Oak sling').click();
-  await button(page,'Stairs').click();
   await tv('Natural stone').click();await stair('Exposed concrete').click();
+  await button(page,'Stairs').click();
   for(const name of ['Steel & oak','Glass','Close stair options'])await stairOption(page,name).click();
   assert.equal(await pose(page),beforeFast,'Changing the stair design should not move the upstairs camera');
   await button(page,'Kitchen').click();
@@ -1272,6 +1610,7 @@ async function run(){
   await button(page,'Stairs').click();
   for(const name of ['Steel & oak','Glass','White'])assert.equal(await stairOption(page,name).getAttribute('aria-pressed'),'true');
   for(const name of ['Original','Mesh','Close stair options'])await stairOption(page,name).click();
+  await button(page,'Finishes').click();
   assert.equal(await finish(page,'White').getAttribute('aria-pressed'),'true');
   assert.equal(await chair(page,'Oak sling').getAttribute('aria-pressed'),'true');
   assert.equal(await page.getByLabel('Plan option').inputValue(),'living');
@@ -1281,6 +1620,7 @@ async function run(){
   for(const name of ['Veined marble','Fluted oak','Glass display','Panorama'])assert.equal(await kitchen(page,name).getAttribute('aria-pressed'),'true');
   await kitchen(page,'Stool 1').click();assert.equal(await page.locator('#stool-pull').inputValue(),'34');
   await kitchen(page,'Close kitchen options').click();
+  await button(page,'Finishes').click();
   await chair(page,'Upholstered').click();await checkPair(page,'living');
   assert.equal(await finish(page,'White').getAttribute('aria-pressed'),'true');
   await ctx.close();
@@ -1304,15 +1644,19 @@ async function run(){
   assert.equal(await pose(phone),initialPose);await zoomAt(phone,60);
   await button(phone,'Daylight').tap();await button(phone,'Reset zoom').tap();await zoomAt(phone,100);
   const thumb={x:pad.x+pad.width*.5,y:pad.y+pad.height*.23,id:1};before=await pose(phone);
-  await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[thumb]});await changed(phone,before);
-  const priorYaw=(await pose(phone)).split(' · ').at(-1);
-  await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[thumb,{x:165,y:295,id:2}]});
-  await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[thumb,{x:215,y:275,id:2}]});
-  await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
-  await phone.waitForFunction(a=>document.querySelector('[data-testid="pose"]').textContent.split(' · ').at(-1)!==a,priorYaw);
-  await renders(phone,'mobile');
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[thumb]});
+  try{
+    await changed(phone,before);
+    const priorYaw=(await pose(phone)).split(' · ').at(-1);
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[thumb,{x:165,y:295,id:2}]});
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[thumb,{x:215,y:275,id:2}]});
+    // Hold through the rendered turn. An instant fling can suppress the next tap in Chromium.
+    await phone.waitForFunction(a=>document.querySelector('[data-testid="pose"]').textContent.split(' · ').at(-1)!==a,priorYaw);
+    await renders(phone,'mobile');
+  }finally{await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});}
   await phone.getByLabel('VIEWPOINT',{exact:true}).selectOption('Basement stair landing');
   const mobilePose=await pose(phone);
+  await button(phone,'Finishes').tap();
   await finish(phone,'White').tap();
   assert.equal(await finish(phone,'White').getAttribute('aria-pressed'),'true');
   assert.equal(await pose(phone),mobilePose);
@@ -1347,7 +1691,8 @@ async function run(){
   assert.equal(setting(phone,'mesh'),null);
   assert.ok(await phone.locator('#stair-options').evaluate(e=>e.scrollWidth<=e.clientWidth));
   await stairOption(phone,'Close stair options').tap();
-  assert.equal(await phone.locator('.sceneChoices').getByLabel('Custom railing color').inputValue(),'#834529');
+  await button(phone,'Finishes').tap();
+  assert.equal(await phone.locator('#studio-finishes').getByLabel('Custom railing color').inputValue(),'#834529');
   await phone.locator('#viewpoint').selectOption('Front living');
   await button(phone,'View South dining').tap();
   const diningPose=await pose(phone);
@@ -1358,7 +1703,7 @@ async function run(){
   await slider.tap();
   const cm=Number(setting(phone,'southSetback'));
   assert.ok(cm>15&&cm<30);assert.equal(await pose(phone),diningPose);
-  assert.ok(await phone.locator('.dock').evaluate(e=>e.scrollWidth<=e.clientWidth));
+  assert.ok(await phone.locator('#studio-finishes').evaluate(e=>e.scrollWidth<=e.clientWidth));
   await renders(phone,'mobile-south-dining');
   await button(phone,'Kitchen').tap();await kitchen(phone,'West window').tap();
   assert.equal(setting(phone,'southDining'),null);
@@ -1386,7 +1731,10 @@ async function run(){
 try{
   await run();
   assert.deepEqual(problems,[]);assert.deepEqual([...requests],[]);
-  if(sketchOnly)console.log('Passed: offline recessed entry, measured footprint exchange, both homes, kitchen, dining, door, stair wall, four levels and touch.');
+  if(solarOnly)console.log('Passed: offline seasonal and hourly shadows, Israel time, north calibration, restoration, Insane Reality, photo export and touch controls.');
+  else if(studioOnly)console.log('Passed: default Studio, Classic preference, live canvas, camera and design preservation, focus mode, viewpoints, restricted storage and compact touch controls.');
+  else if(realityOnly)console.log('Passed: offline Insane Reality, matched views, lighting, cutaway, exterior, quality switching, focus, rebuilt openings, privacy glazing, armchairs and touch.');
+  else if(sketchOnly)console.log('Passed: offline recessed entry, measured footprint exchange, both homes, kitchen, dining, door, stair wall, four levels and touch.');
   else if(editorOnly)console.log('Passed: per-opening dimensions, privacy glass renderings, resize, delete/restore, layouts, named plans, drafts, offline JSON transfer, mobile plan-only editing.');
   else if(furnitureOnly)console.log('Passed: offline furniture editor, 2D and 3D dragging with mouse and touch, collision feedback, A/B, undo, walkthrough, save, reload, dining sync and no-WebGL plans. No external runtime requests.');
   else if(diningOnly)console.log('Passed: offline north dining table, 1 and 10 cm steps, clearances, chairs, arrangement, 3D drag, reset and touch.');

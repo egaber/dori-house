@@ -1,15 +1,17 @@
 import { useEffect,useLayoutEffect,useRef,useState } from 'react';
 import type { PointerEvent as ReactPointerEvent,ReactNode } from 'react';
-import { ArrowLeftRight,Box,Check,Copy,Focus,History,Layers,Magnet,Minus,MousePointer2,PenLine,Plus,Redo2,RotateCcw,RotateCw,Scan,Trash2,Undo2 } from 'lucide-react';
-import { Drawing } from './PlanView';
+import { Armchair,ArrowLeftRight,Box,Check,Copy,Focus,History,LampCeiling,Layers,Leaf,Magnet,Minus,MousePointer2,PenLine,Plus,Redo2,RotateCcw,RotateCw,Scan,Trash2,Undo2 } from 'lucide-react';
+import { DeviceMarks,Drawing } from './PlanView';
 import { NorthDiningMark } from './DiningPanel';
 import { layouts,levels } from './levels';
 import type { Id,Item,Level,Pt,Rect } from './plan';
-import { footprint,placedPoint,sillOf,wallRect } from './plan';
+import { footprint,installed,inside,placedPoint,sillOf,wallRect } from './plan';
 import type { State } from './engine';
-import { stairs,type Stair } from './navigation';
+import { ceilingSupport,stairs,type Stair } from './navigation';
+import { catalog,catalogIds,isCatalogId,mountRange,outletPose,type CatalogId } from './catalog';
+import { visibleWalls } from './gardenDesign';
 import { anchorNames,stairKey } from './stairEdits';
-import { addWall,currentEdits,fixedHeight,homeItem,resetEntry,structureRevision } from './structure';
+import { addWall,changeNewItem,currentEdits,fixedHeight,homeItem,resetEntry,structureRevision,validModelEdits } from './structure';
 import type { Anchor,GapRef,ItemRef,ModelEdits,SlabKind,SlabRef,WallRef } from './structure';
 import { NumberField } from './ElementControls';
 import { claimTouches } from './furnitureDrag';
@@ -19,7 +21,7 @@ import { withEastKitchen } from './eastKitchen';
 import type { DesignState } from './modelHistory';
 import type { PlanVersion } from './planVersions';
 import {
-  addFloor,alignLine,box,canCopy,cm,copyItem,deleteGap,deleteItem,deleteWall,drawnWall,editGap,editItem,editSlab,editStair,editWall,
+  addCatalogItem,addFloor,alignLine,box,canCopy,cm,copyItem,deleteGap,deleteItem,deleteWall,drawnWall,editGap,editItem,editSlab,editStair,editWall,
   elementsOf,findGap,findItem,findSlab,findWall,followers,gapBox,gapKind,gapName,gapWarning,itemName,levelStairs,managed,moveWall,
   newOpening,pruneFurniture,restoreItem,slabNames,snap,snapPoint,stairRect,wallBox,type Follower,type Selection,
 } from './cadEdit';
@@ -33,7 +35,7 @@ const frames:Record<Id,Frame>={
 const tag=(id:Id)=>({B:'B1',G:'G',F:'01',A:'02'})[id];
 const steps=[{label:'1 cm',value:.01},{label:'5 cm',value:.05},{label:'10 cm',value:.10},{label:'Off',value:0}];
 const arrows:Record<string,Pt>={ArrowUp:[0,1],ArrowDown:[0,-1],ArrowLeft:[-1,0],ArrowRight:[1,0]};
-type Tool='select'|'wall'|'floor';
+type Tool='select'|'wall'|'floor'|'place';
 type Handle='move'|'lo'|'hi'|'rotate'|'w'|'d'|'x'|'X'|'y'|'Y'|'gapLo'|'gapHi';
 interface Origin {
   x:number;y:number;a:number;w:number;d:number;lo:number;hi:number;line:number;at:number;gw:number;
@@ -60,13 +62,14 @@ export function PlanEditor({design,initialId,hasTour,commit,undo,redo,canUndo,ca
   const [step,setStep]=useState(.05);
   const [floorKind,setFloorKind]=useState<SlabKind>('floor');
   const [notice,setNotice]=useState({text:'',bad:false});
-  const [panel,setPanel]=useState<'properties'|'versions'>('properties');
+  const [panel,setPanel]=useState<'properties'|'catalog'|'versions'>('properties');
+  const [product,setProduct]=useState<CatalogId>('downlight');
   const [draft,setDraft]=useState<{a:Pt;b:Pt}|null>(null);
   const [cursor,setCursor]=useState<Pt|null>(null);
   const map=useRef<SVGGElement>(null),svg=useRef<SVGSVGElement>(null);
   // Gestures live in refs: pointerup and lostpointercapture arrive back to back.
   const drag=useRef<Drag|null>(null),drawing=useRef<{pointer:number;a:Pt;b:Pt}|null>(null);
-  const pan=useRef<{pointer:number;x:number;y:number;scale:number;frame:Frame}|null>(null);
+  const pan=useRef<{pointer:number;x:number;y:number;scale:number;frame:Frame;tap?:Selection}|null>(null);
   const lastPoint=useRef<Pt|null>(null);
   const level:Level=layouts[design.office][id];
   const rev=structureRevision();
@@ -83,6 +86,28 @@ export function PlanEditor({design,initialId,hasTour,commit,undo,redo,canUndo,ca
   },[]);
   function status(text='',bad=false){setNotice({text,bad});}
   function apply(model:ModelEdits,note:string,furniture:Variations=design.furniture,options:CommitOptions={}){
+    const reject=(why:string)=>{
+      if(options.before)commit(options.before,'',{preview:true});
+      status(why,true);return false;
+    };
+    if(model.newItems!==doc.newItems&&model.newItems){
+      for(const n of model.newItems){
+        if(n.level!==id||doc.newItems?.includes(n)||!isCatalogId(n.from))continue;
+        const piece=catalog[n.from].piece;
+        if(!installed(piece))continue;
+        const range=mountRange(piece);
+        if(range&&n.mountCm!==undefined&&(!Number.isInteger(n.mountCm)||n.mountCm<range.min||n.mountCm>range.max))
+          return reject(`${range.label}: choose ${range.min}–${range.max} whole cm.`);
+        if(piece.k==='outlet'){
+          const pose=outletPose(level,visibleWalls(level,design.glazing,design),n.x,n.y,n.mountCm??piece.mountCm);
+          if(!pose)return reject('Place the outlet beside a solid wall at this height.');
+          model=changeNewItem(model,n.id,pose);
+        }else if(!ceilingSupport(level).some(r=>piece.k==='gypsum'?
+          n.x+n.w/2>r.x&&n.x-n.w/2<r.X&&n.y+n.d/2>r.y&&n.y-n.d/2<r.Y:inside(r,n.x,n.y)))
+          return reject('Choose a point under the ceiling, away from openings and stairs.');
+      }
+      if(!validModelEdits(model))return reject('The dimensions, position or number of objects exceed the plan limits.');
+    }
     const problem=commit({model,furniture},note,options);
     if(problem){status(problem,true);return false;}
     if(!options.preview){
@@ -106,13 +131,15 @@ export function PlanEditor({design,initialId,hasTour,commit,undo,redo,canUndo,ca
   {
     const base=elements.items.map(r=>{
       const p=r.added?r.item:homeItem(r.item);
-      return {r,name:level.id==='G'?`${itemName(r.item)} · ${groundWing(p)}`:itemName(r.item)};
+      const from=r.added&&doc.newItems?.find(n=>n.id===r.key)?.from;
+      const product=from&&isCatalogId(from)?catalog[from].name:undefined,label=product??itemName(r.item);
+      return {r,product,name:level.id==='G'?`${label} · ${groundWing(p)}`:label};
     });
     const counts=new Map<string,number>(),seen=new Map<string,number>();
     for(const {name} of base)counts.set(name,(counts.get(name)??0)+1);
-    for(const {r,name} of base){
+    for(const {r,name,product} of base){
       const n=(seen.get(name)??0)+1;seen.set(name,n);
-      names.set(r.key,`${name}${counts.get(name)!>1?` ${n}`:''}${r.added?' (copy)':''}`);
+      names.set(r.key,`${name}${counts.get(name)!>1?` ${n}`:''}${r.added&&!product?' (copy)':''}`);
     }
   }
   const nameOf=(r:ItemRef)=>names.get(r.key)??itemName(r.item);
@@ -136,6 +163,7 @@ export function PlanEditor({design,initialId,hasTour,commit,undo,redo,canUndo,ca
   }
   function go(next:Id){
     cancel();setId(next);setSel(null);setFrame(frames[next]);status();
+    if(tool==='place')setTool('select');
   }
   function changeTool(next:Tool){
     cancel();setTool(next);setSel(null);status();
@@ -157,15 +185,18 @@ export function PlanEditor({design,initialId,hasTour,commit,undo,redo,canUndo,ca
     const at=toPlan(e.clientX,e.clientY),m=map.current?.getScreenCTM();if(!at||!m)return;
     e.preventDefault();e.currentTarget.focus({preventScroll:true});e.currentTarget.setPointerCapture(e.pointerId);
     lastPoint.current=at;
-    const target=e.button===0?pick(e.target):undefined;
+    const target=e.button===0&&tool!=='place'?pick(e.target):undefined;
     if(e.button===0&&!target&&tool!=='select'){
       const a=tool==='wall'?snapPoint(level,at,step,tolerance):[snap(at[0],step),snap(at[1],step)] as Pt;
       drawing.current={pointer:e.pointerId,a,b:a};setDraft({a,b:a});
       return;
     }
-    if(!target){
-      if(e.button===0)select(null);
-      pan.current={pointer:e.pointerId,x:e.clientX,y:e.clientY,scale:m.a,frame};
+    // Keep a full-floor ceiling pannable. A tap selects it, and its 8 px rim moves it.
+    const piece=target?.sel.kind==='item'&&target.handle==='move'?findItem(level,target.sel.key)?.item:undefined;
+    const rim=8/m.a;
+    if(!target||piece?.k==='gypsum'&&Math.abs(at[0]-piece.x)<piece.w/2-rim&&Math.abs(at[1]-piece.y)<piece.d/2-rim){
+      if(e.button===0&&!target)select(null);
+      pan.current={pointer:e.pointerId,x:e.clientX,y:e.clientY,scale:m.a,frame,tap:target?.sel};
       return;
     }
     select(target.sel);
@@ -240,7 +271,7 @@ export function PlanEditor({design,initialId,hasTour,commit,undo,redo,canUndo,ca
           const w=Math.max(.05,grid(o.w+u)),shift=(w-o.w)*o.scale/2;
           model=editItem(base,r,{w,x:o.x+shift*c,y:o.y+shift*sn});
         }else{
-          const depth=Math.max(.05,grid(o.d+v)),shift=(depth-o.d)*o.scale/2;
+          const depth=Math.max(.05,grid(o.d-v)),shift=(o.d-depth)*o.scale/2;
           model=editItem(base,r,{d:depth,x:o.x-shift*sn,y:o.y+shift*c});
         }
         note=`Resized ${name}`;
@@ -276,6 +307,8 @@ export function PlanEditor({design,initialId,hasTour,commit,undo,redo,canUndo,ca
     const p=pan.current;
     if(p&&p.pointer===e.pointerId){
       const {x,y,scale,frame:f}=p;
+      if(p.tap&&Math.hypot(e.clientX-x,e.clientY-y)<=6)return;
+      p.tap=undefined;
       setFrame({...f,center:[f.center[0]-(e.clientX-x)/scale,f.center[1]+(e.clientY-y)/scale]});
       return;
     }
@@ -288,7 +321,12 @@ export function PlanEditor({design,initialId,hasTour,commit,undo,redo,canUndo,ca
       if(e.type==='pointerup')finishDrawing(d.a,d.b);
       return;
     }
-    if(pan.current?.pointer===e.pointerId){pan.current=null;return;}
+    const p=pan.current;
+    if(p?.pointer===e.pointerId){
+      pan.current=null;
+      if(p.tap&&e.type==='pointerup')select(p.tap);
+      return;
+    }
     const g=drag.current;
     if(!g||g.pointer!==e.pointerId)return;
     drag.current=null;
@@ -298,7 +336,14 @@ export function PlanEditor({design,initialId,hasTour,commit,undo,redo,canUndo,ca
     else revert(g);
   }
   function finishDrawing(a:Pt,b:Pt){
-    if(tool==='wall'){
+    if(tool==='place'){
+      const area=product==='gypsum'&&Math.abs(a[0]-b[0])>=.2&&Math.abs(a[1]-b[1])>=.2?
+        {x:Math.min(a[0],b[0]),y:Math.min(a[1],b[1]),X:Math.max(a[0],b[0]),Y:Math.max(a[1],b[1])}:undefined;
+      const [model,key]=addCatalogItem(currentEdits(),id,product,b,area);
+      if(apply(model,`Added ${catalog[product].name.toLowerCase()}`)){
+        setTool('select');setPanel('properties');setSel({kind:'item',key});
+      }
+    }else if(tool==='wall'){
       if(Math.hypot(b[0]-a[0],b[1]-a[1])<.2){status('Drag farther to draw a wall.');return;}
       const span=drawnWall(a,b,.10);
       const [model,key]=addWall(currentEdits(),{level:id,...span});
@@ -367,7 +412,7 @@ export function PlanEditor({design,initialId,hasTour,commit,undo,redo,canUndo,ca
     }
   }
   function rotate(turn:number){
-    if(lock)return;
+    if(lock||itemSel&&installed(itemSel.item))return;
     if(itemSel&&!looks(itemSel).deleted)
       apply(editItem(currentEdits(),itemSel,{a:turnAngle(itemSel.item.a+turn)}),`Rotated ${itemName(itemSel.item).toLowerCase()}`);
     else if(setKey){
@@ -446,12 +491,26 @@ export function PlanEditor({design,initialId,hasTour,commit,undo,redo,canUndo,ca
     return dimension(p(lo),p(hi),text,axis==='x'?[0,gap]:[-gap,0]);
   }
   const draftWall=draft&&tool==='wall'?drawnWall(draft.a,draft.b,.10):undefined;
-  const draftRect=draft&&tool==='floor'?{x:Math.min(draft.a[0],draft.b[0]),y:Math.min(draft.a[1],draft.b[1]),
+  const draftRect=draft&&(tool==='floor'||tool==='place'&&product==='gypsum')?{x:Math.min(draft.a[0],draft.b[0]),y:Math.min(draft.a[1],draft.b[1]),
     X:Math.max(draft.a[0],draft.b[0]),Y:Math.max(draft.a[1],draft.b[1])}:undefined;
-  const itemOrder=[...elements.items].sort((a,b)=>Number(b.item.k==='rug')-Number(a.item.k==='rug'));
+  const order=(i:Item)=>i.k==='gypsum'?-2:i.k==='rug'?-1:installed(i)?1:0;
+  const itemOrder=[...elements.items].sort((a,b)=>order(a.item)-order(b.item));
+  const itemHit=(r:ItemRef)=>{
+    const i=looks(r);if(i.deleted)return null;
+    const size=order(i)===1?unit*2:0,w=Math.max(i.w,size),d=Math.max(i.d,size);
+    return <g key={r.key} data-cad={`item|${r.key}`} data-item={r.item.k} className={`cadItem${sel?.key===r.key?' selected':''}`}
+      transform={`translate(${i.x} ${i.y}) rotate(${i.a}) scale(${i.editScale??1})`}>
+      <rect x={-w/2} y={-d/2} width={w} height={d} rx=".03"/>
+      <title>{nameOf(r)} · {cm(i.w*(i.editScale??1))} × {cm(i.d*(i.editScale??1))} cm</title>
+    </g>;
+  };
   const selectedShown=itemSel&&looks(itemSel);
-  const hint=tool==='wall'?'Drag to draw a 10 cm wall. Ends snap to other walls and the grid. Esc ends drawing.':
+  const hint=tool==='place'?(product==='gypsum'?'Drag a rectangle, or tap for a 3 × 3 m panel. Set the drop in Properties.':
+    product==='outlet'?'Tap beside a solid wall, on the side facing the room.':`Tap the plan to place: ${catalog[product].name}`):
+    tool==='wall'?'Drag to draw a 10 cm wall. Ends snap to other walls and the grid. Esc ends drawing.':
     tool==='floor'?'Select a floor area to move it or drag its edges, or drag on empty space to add one.':
+    selectedShown?.k==='gypsum'?'Drag the outline to move · handles resize · drag inside to pan.':
+    selectedShown&&installed(selectedShown)?'Drag to move · arrows nudge · Delete removes · Ctrl+D copies.':
     sel?'Drag to move · handles resize · arrows nudge · R rotates · Delete removes · Ctrl+D copies.':
     'Click anything to select it. Drag empty space to pan, scroll to zoom.';
 
@@ -492,23 +551,18 @@ export function PlanEditor({design,initialId,hasTour,commit,undo,redo,canUndo,ca
           <Drawing l={level} mini={false} rev={rev} {...design}/>
           {north&&<NorthDiningMark design={north}/>}
           <CadGrid frame={frame} step={step}/>
+          <DeviceMarks l={level}/>
           <g className="cadLayer">
             {elements.slabs.map(r=><rect key={r.key} data-cad={`slab|${r.key}`} {...box(r.rect)}
               className={`cadSlab ${r.kind}${sel?.key===r.key?' selected':''}`}>
               <title>{slabNames[r.kind]} · {cm(r.rect.X-r.rect.x)} × {cm(r.rect.Y-r.rect.y)} cm</title></rect>)}
+            {itemOrder.filter(r=>r.item.k==='gypsum').map(itemHit)}
             {flights.map(s=>{
               const key=stairKey(s)!;
               return <rect key={key} data-cad={`stair|${key}`} {...box(stairRect(level,s))} className={`cadStair${sel?.key===key?' selected':''}`}>
                 <title>Stair {s.lower}–{s.upper} · {cm(s.w)} cm wide</title></rect>;
             })}
-            {itemOrder.map(r=>{
-              const i=looks(r);if(i.deleted)return null;
-              return <g key={r.key} data-cad={`item|${r.key}`} data-item={r.item.k} className={`cadItem${sel?.key===r.key?' selected':''}`}
-                transform={`translate(${i.x} ${i.y}) rotate(${i.a}) scale(${i.editScale??1})`}>
-                <rect x={-i.w/2} y={-i.d/2} width={i.w} height={i.d} rx=".03"/>
-                <title>{itemName(r.item)} · {cm(i.w*(i.editScale??1))} × {cm(i.d*(i.editScale??1))} cm</title>
-              </g>;
-            })}
+            {itemOrder.filter(r=>!installed(r.item)).map(itemHit)}
             {sets.map(([key,[x,y]])=><circle key={key} data-cad={`set|${key}`} cx={x} cy={y} r=".62" className={`cadSet${sel?.key===key?' selected':''}`}>
               <title>{key===northSet?'North':'South'} dining set</title></circle>)}
             {elements.walls.map(r=>{
@@ -521,6 +575,7 @@ export function PlanEditor({design,initialId,hasTour,commit,undo,redo,canUndo,ca
             {elements.gaps.map(r=><rect key={r.key} data-cad={`gap|${r.key}`} {...box(gapBox(r.wall,r.gap))}
               className={`cadGap ${gapKind(r.gap)}${sel?.key===r.key?' selected':''}`}>
               <title>{gapName(r.gap)} · {cm(r.gap.w)} × {cm(r.gap.h)} cm</title></rect>)}
+            {itemOrder.filter(r=>order(r.item)>0).map(itemHit)}
           </g>
           <g className="cadOverlay">
             {wallSel&&<>
@@ -531,12 +586,12 @@ export function PlanEditor({design,initialId,hasTour,commit,undo,redo,canUndo,ca
               {along(gapSel.wall.axis,gapSel.wall.line,gapSel.gap.at,gapSel.gap.at+gapSel.gap.w,gapSel.wall.t,`${cm(gapSel.gap.w)} cm`)}
               {!lock&&[gapSel.gap.at,gapSel.gap.at+gapSel.gap.w].map((v,j)=>handle('gap',gapSel.key,j?'gapHi':'gapLo',gapSel.wall.axis==='x'?[v,gapSel.wall.line]:[gapSel.wall.line,v]))}
             </>}
-            {itemSel&&selectedShown&&!selectedShown.deleted&&!lock&&(()=>{
+            {itemSel&&selectedShown&&!selectedShown.deleted&&!lock&&(!installed(selectedShown)||selectedShown.k==='gypsum')&&(()=>{
               const i=selectedShown,reach=i.d/2+Math.max(.30,unit*3.5)/(i.editScale??1);
               const top=placedPoint(i,0,i.d/2),knob=placedPoint(i,0,reach);
               return <g>
-                <line className="cadGuide" x1={top[0]} y1={top[1]} x2={knob[0]} y2={knob[1]}/>
-                {handle('item',itemSel.key,'rotate',knob,true)}
+                {i.k!=='gypsum'&&<><line className="cadGuide" x1={top[0]} y1={top[1]} x2={knob[0]} y2={knob[1]}/>
+                  {handle('item',itemSel.key,'rotate',knob,true)}</>}
                 {handle('item',itemSel.key,'w',placedPoint(i,i.w/2,0))}
                 {handle('item',itemSel.key,'d',placedPoint(i,0,-i.d/2))}
               </g>;
@@ -569,10 +624,23 @@ export function PlanEditor({design,initialId,hasTour,commit,undo,redo,canUndo,ca
     </section>
     <aside className="editPanel cadPanel" aria-label="Plan editor properties">
       <div className="seg elementType" role="group" aria-label="Panel">
-        <button aria-pressed={panel==='properties'} onClick={()=>setPanel('properties')}><Layers/>Properties</button>
-        <button aria-pressed={panel==='versions'} onClick={()=>setPanel('versions')}><History/>Versions</button>
+        <button aria-pressed={panel==='properties'} onClick={()=>{if(tool==='place')changeTool('select');setPanel('properties');}}><Layers/>Properties</button>
+        <button aria-pressed={panel==='catalog'} onClick={()=>{changeTool('select');setPanel('catalog');}}><Plus/>Catalog</button>
+        <button aria-pressed={panel==='versions'} onClick={()=>{if(tool==='place')changeTool('select');setPanel('versions');}}><History/>Versions</button>
       </div>
-      {panel==='versions'?<VersionList versions={versions} restore={restore} planName={planName}/>:<>
+      {panel==='catalog'?<section className="cadProps cadCatalog">
+        <p>Choose an object, then tap the plan. Drag to draw a gypsum ceiling.</p>
+        {(['Ceiling & electrical','Plants & decor','Furniture'] as const).map((group,j)=><div key={group}>
+          <h3>{j===0?<LampCeiling/>:j===1?<Leaf/>:<Armchair/>}{group}</h3>
+          {catalogIds.filter(id=>catalog[id].group===group).map(key=>{
+            const {name,piece:i}=catalog[key];
+            return <button key={key} aria-label={name} aria-pressed={tool==='place'&&product===key} disabled={key==='gypsum'&&id==='A'}
+              onClick={()=>{changeTool(tool==='place'&&product===key?'select':'place');setProduct(key);}}>
+              {name}<small>{key==='gypsum'&&id==='A'?'Sloped roof':`${cm(i.w)} × ${cm(i.d)} cm`}</small>
+            </button>;
+          })}
+        </div>)}
+      </section>:panel==='versions'?<VersionList versions={versions} restore={restore} planName={planName}/>:<>
         <div className="pieceChoice">
           <select aria-label="Find object" value={itemSel?.key??''} onChange={e=>{
             const r=objects.find(o=>o.key===e.currentTarget.value);
@@ -585,7 +653,7 @@ export function PlanEditor({design,initialId,hasTour,commit,undo,redo,canUndo,ca
         {lock&&<p className="cadLock" role="note">{lock}</p>}
         {wallSel&&<WallPanel key={wallSel.key} r={wallSel} level={level} locked={!!lock} doc={doc} apply={apply} remove={remove} addOpening={addOpening}/>}
         {gapSel&&<GapPanel key={gapSel.key} r={gapSel} level={level} locked={!!lock} doc={doc} apply={apply} remove={remove}/>}
-        {itemSel&&<ItemPanel key={itemSel.key} r={itemSel} name={nameOf(itemSel)} shown={looks(itemSel)} locked={!!lock} doc={doc} apply={apply} remove={remove}
+        {itemSel&&<ItemPanel key={itemSel.key} level={level} r={itemSel} name={nameOf(itemSel)} shown={looks(itemSel)} locked={!!lock} doc={doc} apply={apply} remove={remove}
           rotate={rotate} duplicate={duplicate}/>}
         {slabSel&&<SlabPanel key={slabSel.key} r={slabSel} doc={doc} apply={apply} remove={remove}/>}
         {stairSel&&<StairPanel key={stairKey(stairSel)} s={stairSel} doc={doc} apply={apply} remove={remove}/>}
@@ -698,30 +766,41 @@ function GapPanel({r,level,locked,doc,apply,remove}:{r:GapRef;level:Level;locked
   </section>;
 }
 
-function ItemPanel({r,name:title,shown,locked,doc,apply,remove,rotate,duplicate}:{r:ItemRef;name:string;shown:Item;locked:boolean;doc:ModelEdits;apply:Apply;remove:()=>void;rotate:(t:number)=>void;duplicate:()=>void}){
+function ItemPanel({r,level,name:title,shown,locked,doc,apply,remove,rotate,duplicate}:{r:ItemRef;level:Level;name:string;shown:Item;locked:boolean;doc:ModelEdits;apply:Apply;remove:()=>void;rotate:(t:number)=>void;duplicate:()=>void}){
   const i=r.item,name=itemName(i),lower=name.toLowerCase(),scale=shown.editScale??1;
   const set=(change:Parameters<typeof editItem>[2],note:string)=>apply(editItem(doc,r,change),note);
   if(i.deleted)return <section className="cadProps">
     <h3>{title}</h3><p>This object is deleted.</p>
     <button className="bringBack" disabled={locked} onClick={()=>apply(restoreItem(doc,r.key),`Restored ${lower}`)}><RotateCcw/>Restore</button>
   </section>;
-  const f=footprint(shown);
+  const f=footprint(shown),mounted=installed(i),range=mounted&&mountRange(i);
+  const fixed=locked||mounted&&i.k!=='gypsum';
   return <section className="cadProps">
     <h3>{title}</h3>
     <div className="apertureSizes">
-      <NumberField label="Width" value={cm(i.w)} disabled={locked} update={v=>{if(v>=2)set({w:m(v)},`${name} width ${v} cm`);}}/>
-      <NumberField label="Depth" value={cm(i.d)} disabled={locked} update={v=>{if(v>=2)set({d:m(v)},`${name} depth ${v} cm`);}}/>
+      <NumberField label="Width" value={cm(i.w)} disabled={fixed} update={v=>{if(v>=2)set({w:m(v)},`${name} width ${v} cm`);}}/>
+      <NumberField label="Depth" value={cm(i.d)} disabled={fixed} update={v=>{if(v>=2)set({d:m(v)},`${name} depth ${v} cm`);}}/>
       <NumberField label="X" value={cm(shown.x)} disabled={locked} update={v=>set({x:i.x+m(v)-shown.x},`Moved ${lower}`)}/>
       <NumberField label="Y" value={cm(shown.y)} disabled={locked} update={v=>set({y:i.y+m(v)-shown.y},`Moved ${lower}`)}/>
-      <NumberField label="Angle" unit="°" value={Math.round(turnAngle(shown.a))} disabled={locked}
-        update={v=>set({a:turnAngle(i.a+v-shown.a)},`Rotated ${lower}`)}/>
+      {!mounted&&<NumberField label="Angle" unit="°" value={Math.round(turnAngle(shown.a))} disabled={locked}
+        update={v=>set({a:turnAngle(i.a+v-shown.a)},`Rotated ${lower}`)}/>}
+      {mounted&&range&&<NumberField label={range.label} value={i.mountCm} disabled={locked}
+        update={v=>set({mountCm:v},`${name} · ${range.label} ${v} cm`)}/>}
     </div>
+    {range&&<p>{range.label}: {range.min}–{range.max} cm.
+      {i.k==='gypsum'&&` Clear height ${(level.clear-i.mountCm/100).toFixed(2)} m. Voids stay open; the deepest overlapping drop wins.`}
+      {i.k==='outlet'&&' Drag beside a wall to snap to its face.'}</p>}
+    {i.k==='gypsum'&&<button disabled={!level.floor.length} onClick={()=>{
+      const lo=Math.min(...level.floor.map(r=>r.x)),hi=Math.max(...level.floor.map(r=>r.X));
+      const bottom=Math.min(...level.floor.map(r=>r.y)),top=Math.max(...level.floor.map(r=>r.Y));
+      set({x:(lo+hi)/2,y:(bottom+top)/2,w:hi-lo,d:top-bottom},'Extended gypsum across floor');
+    }}>Cover entire floor</button>}
     <p className="cadMeta">Takes {cm(f.X-f.x)} × {cm(f.Y-f.y)} cm{scale!==1?` · ${Math.round(scale*100)}% in this layout`:''}</p>
-    <div className="editPair rotation">
+    {!mounted&&<div className="editPair rotation">
       <button disabled={locked} onClick={()=>rotate(15)} aria-label="Rotate left 15 degrees"><RotateCcw/>15°</button>
       <button disabled={locked} onClick={()=>rotate(-15)} aria-label="Rotate right 15 degrees"><RotateCw/>15°</button>
       <button disabled={locked} onClick={()=>rotate(-90)} aria-label="Rotate right 90 degrees"><RotateCw/>90°</button>
-    </div>
+    </div>}
     {canCopy(i)&&<button disabled={locked} onClick={duplicate}><Copy/>Copy (Ctrl+D)</button>}
     <Actions thing="object" locked={locked} changed={!r.added&&!!doc.items?.[r.key]} remove={remove}
       reset={()=>apply(resetEntry(doc,'items',r.key),`Reset ${lower}`)}/>

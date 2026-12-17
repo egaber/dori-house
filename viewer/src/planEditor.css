@@ -10,13 +10,13 @@
 /* Viewpoint pins belong to the walkthrough, not to drawing. */
 .cadPlan .pin,.cadPlan .pinText{display:none}
 .cadVersions h3 bdi{text-transform:none;letter-spacing:0;font-size:12.5px;color:var(--cp-text)}
-.cadPlan[data-tool=wall],.cadPlan[data-tool=floor]{cursor:crosshair}
+.cadPlan[data-tool=wall],.cadPlan[data-tool=floor],.cadPlan[data-tool=place]{cursor:crosshair}
 .cadPlan:active{cursor:grabbing}
 .cadGrid line{stroke:var(--cp-border);stroke-width:.5px;vector-effect:non-scaling-stroke;opacity:.55;pointer-events:none}
 .cadGrid line.major{stroke:var(--cp-border-strong);opacity:.6}
 .cadLayer [data-cad]{cursor:move}
 .cadLayer rect,.cadLayer circle{vector-effect:non-scaling-stroke}
-.cadPlan[data-tool=wall] .cadLayer *,.cadPlan[data-tool=floor] .cadLayer :not(.cadSlab),.cadPlan[data-tool=select] .cadSlab{pointer-events:none}
+.cadPlan:is([data-tool=wall],[data-tool=place]) .cadLayer *,.cadPlan[data-tool=floor] .cadLayer :not(.cadSlab),.cadPlan[data-tool=select] .cadSlab{pointer-events:none}
 .cadSlab{fill:transparent;stroke:none}
 .cadPlan[data-tool=floor] .cadSlab{fill:var(--cp-accent-soft);fill-opacity:.35;stroke:var(--cp-accent);stroke-width:1px;stroke-dasharray:5 3}
 .cadPlan[data-tool=floor] .cadSlab:hover{fill-opacity:.6}
@@ -48,6 +48,15 @@
 .cadDraft{fill:var(--cp-accent);fill-opacity:.35;stroke:var(--cp-accent);stroke-width:1.5px;vector-effect:non-scaling-stroke}
 .cadCursor{fill:none;stroke:var(--cp-accent);stroke-width:1.5px;vector-effect:non-scaling-stroke}
 .cadPanel .pieceChoice select{width:100%}
+.cadPanel .elementType{position:sticky;top:0;z-index:1}
+.cadPanel .elementType button{padding-inline:3px;gap:4px;font-size:12px}
+.cadPanel .elementType button:not([aria-pressed=true]) svg.lucide{display:none}
+.cadCatalog>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.cadPanel .cadCatalog h3{grid-column:1/-1;display:flex;align-items:center;gap:6px;margin:6px 0 2px}
+.cadCatalog h3 svg{width:16px;height:16px}
+.cadPanel .cadCatalog button{min-height:60px;flex-direction:column;line-height:1.2;font-size:12px;gap:4px}
+.cadCatalog small{font-size:11px;font-weight:400;color:var(--cp-text-muted);font-variant-numeric:tabular-nums}
+.cadCatalog button[aria-pressed=true]{color:var(--cp-accent);border-color:var(--cp-accent);background:var(--cp-accent-soft)}
 .cadProps{display:flex;flex-direction:column;gap:10px}
 .cadProps p,.cadSaved{font-size:12px;color:var(--cp-text-muted)}
 .cadProps .cadMeta{margin-top:-4px;font-variant-numeric:tabular-nums}

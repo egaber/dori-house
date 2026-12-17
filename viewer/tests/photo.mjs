@@ -6,18 +6,24 @@ import { pathToFileURL,fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 
 const exe=process.env.CHROME_PATH||chromium.executablePath(),format=process.env.DORI_PHOTO_FORMAT??'proof';
+const reality=process.argv.includes('--reality');
 const spec={proof:[768,16],gallery:[1600,72],print:[2160,192]}[format];assert.ok(spec);
 const output=process.env.DORI_SCREENSHOTS;if(output)await mkdir(output,{recursive:true});
 const browser=await chromium.launch({...(existsSync(exe)?{executablePath:exe}:{channel:'chrome'}),headless:true,args:['--enable-webgl','--enable-unsafe-swiftshader']});
 try{
   const errors=[],requests=[],page=await browser.newPage({offline:true,viewport:{width:1280,height:840}});page.setDefaultTimeout(75000);
-  page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,400));});
+  page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{
+    if(m.type()==='error'||m.type()==='warning'&&/GL_INVALID_|GL_OUT_OF_MEMORY|Framebuffer is incomplete/.test(m.text()))errors.push(m.text().slice(0,400));
+  });
   page.on('request',r=>{if(/^https?:/.test(r.url()))requests.push(r.url());});
-  await page.goto(pathToFileURL(fileURLToPath(new URL('../../Dori House.html',import.meta.url))).href);
+  const url=pathToFileURL(fileURLToPath(new URL('../../Dori House.html',import.meta.url)));
+  if(reality)url.searchParams.set('quality','insane');
+  await page.goto(url.href);
   // Cold WebGL shader compilation on software renderers can outlast a normal interaction.
   const viewer=page.locator('main[data-ready]:not([data-ready="loading"])');
   await viewer.waitFor({timeout:180000});
   assert.equal(await viewer.getAttribute('data-ready'),'yes',errors.join('\n')||'The 3D viewer could not start');
+  assert.equal(await viewer.getAttribute('data-quality'),reality?'insane':'standard');
   for(const [name,file] of [['Welcome bench','garden-entry'],['Front entry bench','front-entry'],['Front suite','bedroom'],['Garden living','living'],['Garden kitchen','garden-kitchen']]){
     await page.getByLabel('VIEWPOINT',{exact:true}).selectOption(name);
     if(output)await page.screenshot({path:join(output,file+'.jpg'),quality:90});
@@ -50,27 +56,46 @@ try{
   assert.equal(await page.locator('dialog[open]').count(),0);
   assert.equal(await page.getByTestId('pose').textContent(),pose);
   assert.equal(page.url(),design);
+  await page.context().grantPermissions(['clipboard-read','clipboard-write']);
+  await page.getByRole('button',{name:'Copy image',exact:true}).click();
+  await page.locator('.copyImage .lucide-copy-check').waitFor();
+  const copied=Buffer.from(await page.evaluate(async()=>{
+    const [item]=await navigator.clipboard.read(),bytes=new Uint8Array(await (await item.getType('image/png')).arrayBuffer());
+    let text='';for(let i=0;i<bytes.length;i+=0x8000)text+=String.fromCharCode(...bytes.subarray(i,i+0x8000));
+    return btoa(text);
+  }),'base64');
+  assert.deepEqual([copied.readUInt32BE(16),copied.readUInt32BE(20)],[1920,expectedHeight],'Copy image should put the 1920 px view on the clipboard');
+  assert.equal(await page.getByTestId('pose').textContent(),pose);
   await page.getByRole('button',{name:'Take a photo'}).click();await page.getByRole('link',{name:'Save PNG'}).waitFor();
   const snapshot=await save(1920,'snapshot');
-  if(!direct.equals(snapshot)){
-    // Re-rendered WebGL edges can round a few channels differently on software GPUs.
-    assert.equal(snapshot.readUInt32BE(20),expectedHeight);
-    const drift=await page.evaluate(async images=>{
-      const decoded=[];
-      for(const image of images){
-        const bitmap=await createImageBitmap(new Blob([Uint8Array.from(atob(image),c=>c.charCodeAt(0))],{type:'image/png'}));
-        const c=document.createElement('canvas');c.width=bitmap.width;c.height=bitmap.height;
-        const g=c.getContext('2d');g.drawImage(bitmap,0,0);bitmap.close();
-        decoded.push(g.getImageData(0,0,c.width,c.height).data);
-      }
-      const [a,b]=decoded;
+  assert.equal(snapshot.readUInt32BE(20),expectedHeight);
+  // The clipboard re-encodes the PNG, so compare decoded pixels rather than bytes.
+  const captures=[direct,...[snapshot,copied].filter(png=>!png.equals(direct))];
+  const drift=await page.evaluate(async images=>{
+    const decoded=[];
+    for(const image of images){
+      const bitmap=await createImageBitmap(new Blob([Uint8Array.from(atob(image),c=>c.charCodeAt(0))],{type:'image/png'}));
+      const c=document.createElement('canvas');c.width=bitmap.width;c.height=bitmap.height;
+      const g=c.getContext('2d');g.drawImage(bitmap,0,0);bitmap.close();
+      const pixels=g.getImageData(0,0,c.width,c.height).data;
+      for(let i=3;i<pixels.length;i+=4)if(pixels[i]!==255)throw new Error('Live PNG contains a transparent pixel');
+      decoded.push(pixels);
+    }
+    const [a,...others]=decoded,tones=new Set();
+    for(let i=0;i<a.length;i+=4)tones.add(Math.floor((a[i]+a[i+1]+a[i+2])/24));
+    let peak=0,changed=0;
+    for(const b of others){
       if(a.length!==b.length)throw new Error('Inconsistent capture dimensions');
-      let peak=0,changed=0;
-      for(let i=0;i<a.length;i++)if(a[i]!==b[i]){changed++;peak=Math.max(peak,Math.abs(a[i]-b[i]));}
-      return {peak,changed};
-    },[direct.toString('base64'),snapshot.toString('base64')]);
-    assert.ok(drift.peak<=2&&drift.changed<=200,`One-click save differs from the clean studio snapshot: ${JSON.stringify(drift)}`);
-  }
+      let count=0;
+      for(let i=0;i<a.length;i++)if(a[i]!==b[i]){count++;peak=Math.max(peak,Math.abs(a[i]-b[i]));}
+      changed=Math.max(changed,count);
+    }
+    return {peak,changed,tones:tones.size};
+  },captures.map(png=>png.toString('base64')));
+  assert.ok(drift.tones>18,'Live PNG is blank or lacks tonal range');
+  // Re-rendered WebGL edges can round a few channels differently on software GPUs.
+  assert.ok(drift.peak<=2&&drift.changed<=200,`Save image, Copy image and the clean studio snapshot differ: ${JSON.stringify(drift)}`);
+  assert.equal(await page.locator('.scene').evaluate(c=>c.getContext('webgl2').getError()),0);
   await page.getByLabel('Photo quality').selectOption(format);
   if(night){
     assert.match(await page.locator('.photoCaption').innerText(),/Night/);
@@ -101,6 +126,8 @@ try{
     return png;
   }
   const chair=name=>page.getByRole('group',{name:'Armchairs'}).getByRole('button',{name,exact:true});
+  const studio=await viewer.getAttribute('data-appearance')==='studio';
+  if(studio)await page.getByRole('button',{name:'Finishes',exact:true}).click();
   const upholstered=await finish(chair('Upholstered'),'photo-upholstered'),sling=await finish(chair('Oak sling'),'photo-sling');
   assert.ok(!upholstered.equals(sling),'Saved photos should show different chair designs');
   await page.getByRole('button',{name:'Kitchen',exact:true}).click();
@@ -122,6 +149,7 @@ try{
     stairs.push(picture);
   }
   await step('Original').click();await step('Mesh').click();await step('Close stair options').click();
+  if(studio)await page.getByRole('button',{name:'Finishes',exact:true}).click();
   for(const [wall,choices] of [['TV wall',['Original','Natural stone','Exposed concrete']],['Stair wall',['Plaster','Exposed concrete']]]){
     await page.getByRole('button',{name:`View ${wall}`}).click();
     const pictures=[];

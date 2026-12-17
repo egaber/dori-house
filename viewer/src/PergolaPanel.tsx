@@ -54,6 +54,14 @@ function Finish({name,material,finish,onMaterial,onColor}:{
   </div>;
 }
 
+export function GardenViews({visit,above=pergolaAbove.name}:{visit:(name:string)=>void;above?:string}){
+  return <div className="stairViews">
+    <button onClick={()=>visit(northPergola.name)}>Garden<ArrowUpRight/></button>
+    <button onClick={()=>visit(above)} title={above}>Above<ArrowUpRight/></button>
+    <button onClick={()=>visit('Facing the garden')}>Inside<ArrowUpRight/></button>
+  </div>;
+}
+
 export function PergolaPanel({design:d,select,visit,close}:{
   design:PergolaDesign;select:Select;visit:(name:string)=>void;close:()=>void;
 }){
@@ -76,11 +84,7 @@ export function PergolaPanel({design:d,select,visit,close}:{
       <p>Add shade outside the north windows. Compare fixed slats, tilting louvers and retractable fabric.</p>
       <button className="primary" onClick={()=>select({pergola:true})}><Plus/>Add pergola</button>
     </div>}
-    <div className="stairViews">
-      <button onClick={()=>visit(northPergola.name)}>Garden<ArrowUpRight/></button>
-      <button onClick={()=>visit(pergolaAbove.name)}>Above<ArrowUpRight/></button>
-      <button onClick={()=>visit('Facing the garden')}>Inside<ArrowUpRight/></button>
-    </div>
+    <GardenViews visit={visit}/>
     {d.pergola&&<>
       <div className="seg compactTabs" role="group" aria-label="Pergola settings">
         {['Roof','Materials','Size'].map(name=><button key={name} aria-pressed={name===section} onClick={()=>setSection(name)}>{name}</button>)}

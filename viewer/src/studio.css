@@ -1,0 +1,628 @@
+/* The same brass detail reads as bronze on paper and champagne on graphite. */
+.app{
+  --cp-accent:color-mix(in oklab,var(--cp-warning) 38%,var(--cp-text));
+  --cp-accent-hover:var(--cp-text);
+  --cp-accent-soft:color-mix(in srgb,var(--cp-accent) 10%,transparent);
+  --cp-highlight:color-mix(in srgb,var(--cp-accent) 14%,transparent);
+  accent-color:var(--cp-accent);
+}
+html[data-theme=dark] .app{--cp-text-muted:var(--cp-text-soft)}
+
+/* The frame and the controls over a photograph have different contrast needs. */
+.app[data-appearance=studio]{
+  --paper:var(--cp-bg-elevated);
+  --shade:var(--cp-text);
+  --print:var(--cp-surface);
+  --rim:clamp(12px,1.4vw,24px);
+  --hairline:color-mix(in srgb,var(--cp-text) 14%,transparent);
+  background:var(--paper);
+}
+html[data-theme=dark] .app[data-appearance=studio]{
+  --paper:color-mix(in srgb,var(--cp-accent-fg) 64%,var(--cp-surface));
+  --shade:var(--cp-accent-fg);
+  --print:color-mix(in srgb,var(--cp-text) 96%,var(--cp-accent));
+}
+.studioMark{
+  flex:none;display:block;width:36px;height:36px;background:var(--cp-accent);
+  mask:url('./assets/dori.svg') center/contain no-repeat;
+}
+.app .studioMast,.app .studioDock{min-width:0;background:var(--paper);gap:12px;border:0;padding:0 var(--rim)}
+.app .studioMast{height:72px;justify-content:flex-start}
+.studioProject,.studioProject h1,.planPicker,.studioModes,.studioCapture,.studioPreferences{
+  display:flex;align-items:center;white-space:nowrap;
+}
+.studioProject{min-width:0;gap:6px}
+.studioProject h1{gap:9px;font-size:23px;letter-spacing:-1.25px;font-weight:650}
+.studioProject h1::after{content:"";height:24px;border-right:1px solid var(--hairline);margin-inline:12px 4px}
+.planPicker,.locationPicker{position:relative;display:flex;align-items:center;min-width:0;gap:6px}
+.planPicker{font-size:14px;letter-spacing:-.2px;font-weight:500;padding:8px 0;color:var(--cp-text-muted)}
+.planPicker span,.locationPicker span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.planPicker select,.locationPicker select{
+  cursor:pointer;position:absolute;inset:0;opacity:0;width:100%;height:100%;line-height:normal;
+  font-size:14px;color:var(--cp-text);background:var(--cp-surface);
+}
+.planPicker:focus-within,.locationPicker:focus-within{outline:2px solid var(--cp-accent);outline-offset:3px;border-radius:5px}
+.planPicker:hover{color:var(--cp-text)}
+.planPicker svg.lucide,.studioShelf .sampleTool>svg.lucide{width:14px;height:14px}
+.studioMast button,.studioDock button,.appearance{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  border:none;padding:0 10px;min-height:38px;background:none;color:var(--cp-text);font-size:14px;
+  font-weight:550;white-space:nowrap;touch-action:manipulation;
+}
+.studioMast .planLibraryButton,.studioMast .iconButton{width:36px;min-width:36px;padding:0;color:var(--cp-text-muted)}
+.studioMast .planLibraryButton i,.studioMast .planLibraryButton b{right:3px;top:5px;border-color:var(--paper)}
+.studioMast .planLibraryButton span,.studioMast .photoButton span,.studioCapture .copyImage span{display:none}
+.studioModes{margin-inline:auto;gap:4px}
+.studioModes button{position:relative;color:var(--cp-text-muted);padding-inline:14px}
+.studioModes button[aria-pressed=true]{background:none;color:var(--cp-text);font-weight:650}
+.studioModes button[aria-pressed=true]::after{
+  content:"";position:absolute;bottom:-2px;left:14px;right:14px;height:2px;background:var(--cp-accent);border-radius:2px;
+}
+.studioMast .appearance{font-size:13px;color:var(--cp-text-muted);font-weight:500}
+.studioCapture{gap:6px}
+.studioCapture .photoButton{order:-1}
+.studioCapture .saveImage{order:1;background:var(--cp-text);color:var(--paper);padding-inline:16px;font-size:13px;font-weight:600}
+.studioCapture .saveImage:hover:enabled{background:var(--cp-accent);color:var(--cp-accent-fg)}
+.studioMast button:not(.saveImage):enabled:hover,.studioDock button:enabled:hover{background:var(--cp-accent-soft);color:var(--cp-accent)}
+.app[data-appearance=classic] .appearance{font-size:12px;color:var(--cp-accent);border:1px solid var(--cp-border);padding:0 7px}
+@media(max-width:620px){
+  .app[data-appearance=classic] .mast{padding-inline:8px;gap:4px}
+  .app[data-appearance=classic] .mast .identity{display:none}
+  .app[data-appearance=classic] .topActions{grid-column:1/-1;justify-content:space-between;gap:2px}
+  .app[data-appearance=classic] .topActions .planButton{padding-inline:3px;font-size:12px}
+  .app[data-appearance=classic] .topActions .iconButton{width:30px}
+  .app[data-appearance=classic] .lightTools .copyImage span{display:none}
+}
+@media(max-width:370px){
+  .app[data-appearance=classic] .topActions .kitchenButton span{display:none}
+  .app[data-appearance=classic] .topActions .kitchenButton svg{display:block}
+  .app[data-appearance=classic] .lightTools button{padding-inline:4px;min-width:29px}
+}
+@media(max-height:700px) and (max-width:620px),(max-height:350px) and (max-width:940px){
+  .app[data-appearance=classic] .viewport .mini{display:none!important}
+}
+@media(max-height:700px) and (max-width:620px) and (orientation:portrait){
+  .app[data-appearance=classic][data-design=closed] .viewTools:has(.contextTools){display:grid;grid-template-columns:1fr auto;justify-items:end}
+  .app[data-appearance=classic] :is(.zoomTools,.lightTools){grid-column:1/-1}
+}
+@media(min-width:621px) and (max-width:940px) and (min-height:351px) and (max-height:420px){
+  /* Leave the floor rail and location map clear even when the tools wrap. */
+  .app[data-appearance=classic][data-design=closed] .viewTools{margin-right:78px;max-width:calc(100% - 280px)}
+}
+@media(max-width:620px) and (orientation:landscape){
+  .app[data-appearance=classic] .mast{padding-block:4px}
+  .app[data-appearance=classic] .modes button{padding:4px 0;font-size:12px}
+  .app[data-appearance=classic] .modes svg,.app[data-appearance=classic] .hint{display:none}
+  .app[data-appearance=classic] .dock{flex-wrap:nowrap}
+  .app[data-appearance=classic] .wallChoices{flex:1}
+  .app[data-appearance=classic] .sceneChoices{display:flex;max-width:none;top:6px}
+  .app[data-appearance=classic] .siteControls{top:66px}
+}
+@media(max-width:620px) and (orientation:landscape),(max-height:350px) and (max-width:940px){
+  .app[data-appearance=classic] .rail{top:6px;right:10px;padding:4px;gap:1px}
+  .app[data-appearance=classic] .rail button{height:28px}
+  .app[data-appearance=classic] .viewDock{bottom:4px}
+  .app[data-appearance=classic] .viewTools{flex-direction:row;gap:3px;margin-right:56px}
+  .app[data-appearance=classic] .viewTools span{display:none}
+  .app[data-appearance=classic] .viewTools button{padding:4px;min-width:28px;min-height:30px}
+  .app[data-appearance=classic] .joystick{width:54px;height:54px;bottom:4px;left:4px;padding:2px}
+}
+@container (max-width:720px){
+  .app[data-appearance=classic][data-design=open] .viewport .joystick{bottom:56px}
+  .app[data-appearance=classic]:has(.solarPanel) .viewTools{
+    --key:min(38px,calc((100cqw - 68px)/15));flex-flow:row nowrap;margin:0 4px;gap:2px;
+  }
+  .app[data-appearance=classic]:has(.solarPanel) .viewTools button{min-width:var(--key);min-height:34px;padding-inline:0}
+  .app[data-appearance=classic]:has(.solarPanel) .viewTools span{display:none}
+}
+@container (max-width:479px){
+  .app[data-appearance=classic]:has(.solarPanel) .viewport .joystick{bottom:88px}
+  .app[data-appearance=classic]:has(.solarPanel) .scene{height:calc(100% - 80px)}
+  .app[data-appearance=classic]:has(.solarPanel) .marks{bottom:80px}
+  .app[data-appearance=classic]:has(.solarPanel) .viewTools{--key:min(38px,calc((100cqw - 12px)/9));flex-wrap:wrap}
+  .app[data-appearance=classic]:has(.solarPanel) .lightTools{flex-basis:100%;justify-content:center}
+}
+@media(max-height:420px) and (orientation:landscape){
+  .app[data-appearance=classic]:has(.solarPanel) .mast .modes{display:none}
+  .app[data-appearance=classic]:has(.solarPanel) .dock{min-height:0;padding-block:4px}
+}
+@media(max-width:850px),(max-height:670px){
+  .app[data-appearance=classic]:has(.cabinetBar) :is(.sceneChoices,.siteControls,.dock>.wallChoices,.dock>.wallChoice,.dock>.setback){display:none}
+  .app[data-appearance=classic] .viewDock:has(.cabinetBar){top:8px;justify-content:space-between}
+  .app[data-appearance=classic] .measureDock:has(.cabinetBar){align-self:center;align-items:center;max-width:calc(100% - 84px);margin:0 64px 0 0}
+}
+@media(max-width:480px) and (orientation:portrait){
+  .app[data-appearance=classic][data-design=closed] .viewport .joystick{bottom:60px}
+  .app[data-appearance=classic] .viewport .mini{bottom:172px}
+}
+
+/* The model is a single, uninterrupted image plane, including in the editors. */
+.app[data-appearance=studio]:not([data-editor])>.viewport{
+  --edge:clamp(16px,2vw,32px);
+  --strip:0px;
+  --tool:40px;
+  --photo-edge:color-mix(in srgb,var(--print) 40%,transparent);
+  container:stage / size;min-width:0;overflow:hidden;margin-inline:var(--rim);border-radius:16px;
+}
+.app[data-appearance=studio]:not([data-editor]) .viewport .scene{height:calc(100% - var(--strip))}
+.app[data-appearance=studio]:not([data-editor]) .viewport .marks{bottom:var(--strip)}
+.app[data-appearance=studio][data-ready=yes]:not([data-editor],[data-focus])>.viewport::before{
+  content:"";position:absolute;inset:0 0 var(--strip);pointer-events:none;
+  background:linear-gradient(to top,color-mix(in srgb,var(--shade) 84%,transparent),
+    color-mix(in srgb,var(--shade) 48%,transparent) 40%,transparent) bottom/100% min(42%,190px) no-repeat;
+}
+.app[data-appearance=studio] .splash{background:var(--cp-surface-soft)}
+.app[data-appearance=studio] .splash .studioMark{width:68px;height:68px}
+.app[data-appearance=studio] .splash h2{font-size:clamp(22px,2.4vw,34px);letter-spacing:-.05em}
+.app[data-appearance=studio] .splash progress{height:4px;margin-top:8px}
+.app[data-appearance=studio] .toast{
+  z-index:3;bottom:auto;top:calc(2 * var(--edge) + var(--tool));width:max-content;
+  max-width:min(460px,80%);background:var(--cp-panel-strong);text-align:center;
+}
+.app[data-appearance=studio] .viewport .viewDock{
+  inset:0;display:block;pointer-events:none;
+}
+.app[data-appearance=studio] .viewport .viewTools{
+  position:absolute;inset:0;display:block;align-self:stretch;margin:0;overflow:visible;max-width:none;pointer-events:none;
+}
+.app[data-appearance=studio] .viewport .sceneTools,.focusMode,.floorStack{
+  position:absolute;background:var(--cp-panel-strong);border:0;border-radius:12px;
+  padding:3px;pointer-events:auto;box-shadow:0 1px 4px color-mix(in srgb,var(--shade) 10%,transparent);
+}
+.app[data-appearance=studio] .viewTools .sceneTools button,.focusMode{
+  border:0;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;
+  min-width:var(--tool);min-height:var(--tool);padding:0 10px;background:none;
+  color:var(--cp-text);font-size:13px;gap:7px;touch-action:manipulation;
+}
+.app[data-appearance=studio] .sceneTools button svg.lucide,.focusMode svg{width:19px;height:19px}
+.app[data-appearance=studio] .viewTools button:hover:enabled{background:var(--cp-accent-soft);color:var(--cp-accent)}
+.app[data-appearance=studio] .viewTools button[aria-pressed=true]{background:var(--cp-highlight);color:var(--cp-accent)}
+.app[data-appearance=studio] .viewTools button:focus-visible{outline-color:var(--cp-accent)}
+.app[data-appearance=studio] .viewport .lightTools{inset:var(--edge) auto auto var(--edge);gap:4px}
+.app[data-appearance=studio] .lightChoices button:not([aria-pressed=true]) span{display:none}
+.app[data-appearance=studio] .lightTools button[aria-pressed=true] span{display:inline}
+@container stage (min-width:640px){
+  .app[data-appearance=studio] .viewTools:not(:has(.contextTools)) .lightChoices .solarButton span{display:inline}
+}
+.app[data-appearance=studio] .lightTools .realityButton{order:1}
+.app[data-appearance=studio] .lightTools::before{content:"";order:1;height:18px;width:1px;background:var(--hairline)}
+.app[data-appearance=studio] .lightTools .realityButton[aria-pressed=true]{background:var(--cp-text);color:var(--paper)}
+.app[data-appearance=studio] .lightTools .realityButton[aria-pressed=true]:focus-visible{outline-color:var(--paper)}
+.app[data-appearance=studio] .viewport .measureTools{inset:var(--edge) calc(var(--edge) + var(--tool) + 16px) auto auto}
+.app[data-appearance=studio] .viewTools .focusMode{
+  background:var(--cp-panel-strong);top:var(--edge);right:var(--edge);
+  width:calc(var(--tool) + 6px);height:calc(var(--tool) + 6px);border-radius:12px;
+}
+.app[data-appearance=studio] .viewTools .focusMode:hover:enabled{background:var(--cp-surface);color:var(--cp-accent)}
+.app[data-appearance=studio] .viewport .zoomTools{
+  inset:auto var(--edge) calc(var(--strip) + var(--edge) + 5px) auto;
+  background:none;padding:0;box-shadow:none;overflow:visible;
+}
+.app[data-appearance=studio] .viewTools .zoomTools button{color:var(--print);padding:0 6px}
+.app[data-appearance=studio] .viewTools .zoomValue{font:600 15px "Segoe UI",Aptos,Calibri,sans-serif;min-width:54px;font-variant-numeric:tabular-nums}
+.app[data-appearance=studio] .viewTools .zoomTools button:hover:enabled,.stepView button:hover:enabled{color:var(--print);background:color-mix(in srgb,var(--print) 18%,transparent)}
+.app[data-appearance=studio] .zoomTools button:focus-visible,.stepView button:focus-visible,.app[data-appearance=studio] .mini:focus-visible,.locationPicker:focus-within{outline-color:var(--print)}
+.app[data-appearance=studio] .zoomTools .reset{margin:0 12px 0 0}
+.app[data-appearance=studio] .zoomTools .immersive{margin-left:12px}
+.app[data-appearance=studio] .zoomTools :is(.reset,.immersive){position:relative}
+.app[data-appearance=studio] .zoomTools :is(.reset,.immersive)::after{content:"";position:absolute;right:-6px;height:17px;width:1px;background:var(--photo-edge)}
+.app[data-appearance=studio] .zoomTools .immersive::after{left:-6px}
+.app[data-appearance=studio] .viewport .contextTools{
+  inset:var(--edge) auto auto 52%;translate:-50% 0;background:var(--cp-text);
+}
+.app[data-appearance=studio] .viewTools .contextTools button{color:var(--paper);padding-inline:16px}
+.app[data-appearance=studio] .viewTools .contextTools button:hover{background:var(--cp-accent);color:var(--cp-accent-fg)}
+.app[data-appearance=studio] .measureDock{
+  position:absolute;top:calc(var(--edge) + var(--tool) + 12px);left:50%;translate:-50% 0;
+  max-width:calc(100% - 24px);width:max-content;align-items:center;margin:0;
+}
+.floorStack{
+  top:calc((100% - var(--strip)) / 2);right:var(--edge);translate:0 -50%;
+  display:grid;gap:2px;padding:5px;
+}
+.floorStack button{
+  display:flex;align-items:center;justify-content:flex-end;gap:6px;
+  font:600 13px Consolas,"Courier New",Courier,monospace;font-variant-numeric:tabular-nums;
+  padding:0 10px 0 7px;height:40px;border:0;background:none;color:var(--cp-text-muted);
+}
+.floorStack button svg{width:27px;margin-right:auto}
+.floorStack button[aria-pressed=true]{color:var(--cp-accent-fg);background:var(--cp-accent)}
+.floorStack button[aria-pressed=false]:hover:enabled{color:var(--cp-accent);background:var(--cp-highlight)}
+.floorStack button[aria-pressed=true] path:first-child{fill:currentColor}
+.app:has(.diningPanel) .floorStack{display:none}
+
+/* Plate caption: live plan, level datum and the camera stops on this floor. */
+.locationTitle{
+  position:absolute;bottom:calc(var(--strip) + var(--edge));left:calc(var(--edge) + 96px);
+  max-width:calc(100% - 2 * var(--edge) - 350px);display:flex;align-items:center;
+  gap:clamp(16px,2.4vw,40px);color:var(--print);
+}
+.locationTitle>div:first-child{min-width:0}
+.app[data-design=open] .locationTitle{left:var(--edge)}
+.floorDatum{display:flex;align-items:center;gap:12px;letter-spacing:.17em;font-size:11px;font-weight:600;text-transform:uppercase}
+.floorDatum span{font:13px Consolas,"Courier New",Courier,monospace;text-transform:none;letter-spacing:.02em}
+.floorDatum span::before{content:"";display:inline-block;width:24px;height:1px;vertical-align:middle;margin-right:12px;background:var(--photo-edge)}
+.locationPicker{font-size:clamp(28px,3.4cqw,52px);line-height:1.15;font-weight:500;letter-spacing:-.055em;gap:12px;margin:4px 0}
+.locationPicker svg.lucide{width:22px;height:22px;stroke-width:2}
+.stepView{display:flex;gap:8px;padding-top:16px}
+.stepView button{
+  width:38px;height:38px;background:transparent;color:inherit;border-radius:50%;
+  display:grid;place-items:center;border-color:var(--photo-edge);
+}
+.app[data-appearance=studio] .viewport button.mini{
+  width:76px;height:88px;left:var(--edge);bottom:calc(var(--strip) + var(--edge));padding:4px;
+  color:var(--print);background:color-mix(in srgb,var(--shade) 32%,transparent);border-color:var(--photo-edge);
+}
+.app[data-appearance=studio] .miniHead{display:none}
+.app[data-appearance=studio] .mini .miniDrawing{height:100%!important;margin:0}
+.app[data-appearance=studio] .mini:hover:enabled{border-color:var(--print);background:color-mix(in srgb,var(--shade) 70%,transparent)}
+.app[data-appearance=studio] .mini :is(.plot,.slab,.wet,.fixture,.tread,.diningTop){fill:none}
+.app[data-appearance=studio] .mini :is(.wall,.lowWall,.window){fill:var(--print)}
+.app[data-appearance=studio] .mini :is(.fixture,.tread){stroke:var(--photo-edge);stroke-width:.06}
+.app[data-appearance=studio] .mini .you{stroke:var(--print);stroke-width:.26;r:.7px}
+.app[data-appearance=studio] .mini .heading{fill:var(--cp-accent)}
+
+/* Tool shelf. Room elevations and the editing tools remain one action away. */
+.app .studioDock{min-height:88px;justify-content:center;padding-block:10px calc(10px + env(safe-area-inset-bottom))}
+.studioShelf,.shelfRooms,.shelfEditors{display:flex;justify-content:center;align-items:stretch}
+.studioShelf{width:min(100%,1350px);align-items:center;gap:clamp(10px,1.6vw,32px)}
+.shelfRooms{flex:6}.shelfEditors{flex:3.3}
+.shelfRooms,.shelfEditors{position:relative;min-width:0;gap:4px}
+.shelfEditors::before,.shelfRooms::before,.shelfEditors::after{
+  content:"";position:absolute;left:calc(clamp(10px,1.6vw,32px) / -2);width:1px;top:18%;bottom:18%;background:var(--hairline);
+}
+.shelfEditors::after{left:auto;right:calc(clamp(10px,1.6vw,32px) / -2)}
+.studioDock button{
+  flex:1;min-width:0;flex-direction:column;gap:6px;padding:8px 2px;
+  font-size:13px;line-height:1.2;letter-spacing:-.15px;font-weight:500;
+}
+.studioDock .shelfRooms svg{height:24px;width:28px}
+.studioDock .shelfEditors svg{width:21px;height:24px}
+.studioDock .sampleTool{flex:none;padding-inline:12px;flex-direction:row;gap:10px;font-size:14px;min-height:52px}
+.studioDock .sampleTool[aria-pressed=false]>svg{rotate:180deg}
+.studioDock button[aria-pressed=true]{color:var(--cp-accent);background:var(--cp-accent-soft);font-weight:600}
+.sampleStack{display:flex;padding:0 1px}
+.sampleStack i{
+  width:29px;height:29px;border-radius:50%;background:var(--cp-bg) url('./assets/wall-samples.webp') 0 50%/300% 100%;
+  box-shadow:0 0 0 2px var(--paper);
+}
+.sampleStack i+i{margin-left:-13px;background-position:center}
+.sampleStack i:last-child{background-position:right}
+.sitePrint,.siteOptions button.siteReference::before{background:var(--cp-bg) url('./assets/site/reference-11.webp') center/cover}
+.sitePrint{display:block;width:42px;height:30px;border-radius:7px}
+
+/* The inspectors use the same material and plan actions as Classic. */
+.app[data-appearance=studio] :is(.studioPanel,.kitchenPanel){
+  background:var(--paper);border:0;scrollbar-width:thin;scrollbar-color:var(--cp-border) transparent;
+}
+.studioPanel{
+  display:flex;flex-direction:column;align-items:stretch;gap:16px;min-height:0;
+  overflow:auto;overscroll-behavior:contain;padding:0 20px 16px 6px;scroll-padding-top:72px;
+}
+.studioPanel>*{flex:none}
+.studioPanel .kitchenTitle{position:sticky;top:0;z-index:1;background:var(--paper);padding-block:8px}
+.studioPanel .kitchenTitle>div:first-child{display:block}
+.app[data-appearance=studio] .kitchenTitle h2,.app[data-appearance=studio] .editTitle h2{letter-spacing:-.045em;font-weight:600}
+.app[data-appearance=studio] .kitchenTitle .iconButton,.app[data-appearance=studio] .dialogTitle button{
+  border:0;background:var(--cp-surface-soft);border-radius:50%;flex:none;
+}
+.app[data-appearance=studio] :is(.kitchenTitle,.dialogTitle) button.iconButton:hover:enabled{background:var(--cp-accent-soft);color:var(--cp-accent)}
+.app[data-appearance=studio] :is(.kitchenPanel,.studioPanel,.dialogBody,.editHeader,.editPanel) .seg{border-color:transparent}
+.app[data-appearance=studio] :is(.kitchenPanel,.studioPanel,.dialogBody,.editHeader,.editPanel) .seg button{
+  border-color:transparent;color:var(--cp-text-soft);font-weight:550;
+}
+.app[data-appearance=studio] :is(.kitchenPanel,.studioPanel,.dialogBody,.editHeader,.editPanel) .seg button[aria-pressed=true]{
+  color:var(--cp-text);background:var(--cp-surface);border-color:color-mix(in srgb,var(--cp-accent) 60%,var(--cp-surface));
+  box-shadow:0 1px 2px color-mix(in srgb,var(--shade) 12%,transparent);
+}
+.app[data-appearance=studio] :is(.kitchenPanel,.studioPanel,.dialogBody,.editHeader,.editPanel) .seg button:hover:enabled{color:var(--cp-accent)}
+.app[data-appearance=studio] :is(.studioPanel,.kitchenPanel) .wallJump{background:none;color:var(--cp-text)}
+.app[data-appearance=studio] .studioPanel .kitchenTitle h2{font-size:24px}
+.app[data-appearance=studio] .studioPanel .wallChoices,.studioPanel .fittingOptions,.siteOptions{
+  display:grid;align-items:start;gap:16px;margin:0;flex:none;order:0;
+}
+.studioPanel .wallChoice,.studioPanel .setback{min-width:0}
+.studioPanel .wallJump,.studioPanel .eyebrow{
+  font-size:13px;letter-spacing:0;padding:0;text-transform:none;font-weight:600;min-height:28px;color:var(--cp-text);
+}
+.studioPanel .wallHeading [role=switch]{background:none}
+.studioPanel .seg{width:100%}
+.studioPanel .seg .shortName{display:inline}
+.studioPanel .seg .longName{display:none}
+.studioPanel .seg button{flex:1;min-width:0;padding-inline:3px;font-size:12px}
+.studioPanel .wallChoice:has(.samples) .finishDetail{margin-left:0}
+.studioPanel .samples{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.app[data-appearance=studio] .studioPanel .wallChoice:has(.samples,[aria-label$="wall"]) .seg{
+  background:none;padding:0;gap:6px;
+}
+.app[data-appearance=studio] .studioPanel .wallChoice:has(.samples,[aria-label$="wall"]) .seg button{
+  flex-direction:column;padding:3px 3px 7px;gap:5px;box-shadow:none;border-radius:10px;
+  background:none;min-width:0;color:var(--cp-text-muted);
+}
+.app[data-appearance=studio] .studioPanel .wallChoice:has(.samples,[aria-label$="wall"]) button[aria-pressed=true]{
+  color:var(--cp-accent);background:var(--cp-accent-soft);border-color:var(--cp-accent);
+}
+.studioPanel .wallChoice .seg:not(.samples)[aria-label$="wall"] button::before,.studioPanel .samples img{
+  display:block;width:100%;height:clamp(42px,7dvh,76px);border-radius:7px;
+}
+.studioPanel .wallChoice .seg [data-finish=plaster]::before{background:var(--print)}
+.studioPanel .fittingOptions{padding-top:16px;border-top:1px solid var(--hairline)}
+.app[data-appearance=studio] .studioPanel :is(.fittingOptions,.siteOptions) .seg{border:0;flex-wrap:wrap;padding:0;gap:4px;background:none}
+.studioPanel :is(.fittingOptions,.siteOptions) .seg>.eyebrow{width:100%;min-height:0}
+.studioPanel .railColor{padding-inline:8px}
+.siteOptions .siteReference{display:flex;justify-content:center;font-size:13px;gap:8px;background:none;font-weight:600}
+.siteOptions button.siteReference{flex-wrap:wrap;overflow:hidden;padding:0 0 10px;order:-1}
+.siteOptions button.siteReference::before{content:"";width:100%;aspect-ratio:16/10;margin-bottom:2px}
+.siteOptions .siteNotice{display:block;border:0;font-weight:500;padding:0;background:none;line-height:1.5;letter-spacing:.025em}
+.app[data-appearance=studio] dialog::backdrop{background:color-mix(in srgb,var(--shade) 52%,transparent)}
+.app[data-appearance=studio] .dialogTitle .eyebrow{color:var(--cp-accent);font-size:10px;letter-spacing:.15em}
+.app[data-appearance=studio] .dialogTitle h2{font-weight:550;font-size:clamp(22px,3vw,32px);letter-spacing:-.045em}
+@media(min-width:621px) and (min-height:420px){
+  .app[data-appearance=studio] .mapPanel{position:sticky;top:16px;align-self:start}
+}
+.app[data-appearance=studio] .editHeader .finishEditing{color:var(--paper);background:var(--cp-text);border:0}
+.app[data-appearance=studio] .editHeader .finishEditing:hover{background:var(--cp-accent);color:var(--cp-accent-fg)}
+.app[data-appearance=studio] .editPanel h3{color:var(--cp-text-soft);font-size:10px;letter-spacing:.14em}
+.app[data-appearance=studio] .editHeader,.app[data-appearance=studio] .editPanel{background:var(--paper)}
+@media(min-height:671px) and (min-width:950px){
+  .app[data-appearance=studio][data-design=open]{grid-template-columns:minmax(0,1fr) clamp(320px,25vw,380px)}
+  .app[data-appearance=studio] .kitchenPanel{padding:8px var(--rim) 12px 6px}
+  .app[data-appearance=studio] .kitchenTitle h2{font-size:21px}
+}
+
+@media(max-width:1210px){
+  .studioModes button{padding-inline:10px}
+  .studioModes button[aria-pressed=true]::after{left:10px;right:10px}
+  .studioModes button:not(.planButton) svg,.studioDock .sampleTool>svg.lucide{display:none}
+  .studioDock .sampleTool{flex-direction:column;gap:4px;font-size:13px}
+  .studioDock .sampleStack i{width:23px;height:23px}
+  .studioDock .sitePrint{width:36px;height:24px}
+}
+@media(max-width:1080px){
+  .app .studioMast{height:64px;gap:8px}
+  .studioProject h1{font-size:21px;gap:6px}
+  .studioProject h1::after{margin-inline:6px 2px;height:20px}
+  .studioMast .planButton span,.studioCapture .saveImage span{display:none}
+  .studioCapture :is(.saveImage,.copyImage,.photoButton){padding:0;width:38px}
+  .studioModes,.studioCapture{gap:2px}
+  .studioDock .sampleTool{padding-inline:8px}
+  .studioDock button{font-size:12px}
+  .app .studioDock{min-height:80px}
+}
+@media(max-width:900px){
+  .studioMark{width:30px;height:30px}
+  .planPicker{font-size:13px;gap:3px}
+  .planPicker span{white-space:normal;line-height:1.15;text-wrap:balance}
+  .studioModes button{font-size:13px;padding-inline:8px}
+  .studioMast .appearance{padding-inline:5px}
+  .studioDock .sampleTool{padding-inline:5px;font-size:12px}
+  .studioDock button{font-size:11px}
+  .shelfRooms,.shelfEditors{gap:1px}
+  .app[data-appearance=studio]:not([data-editor])>.viewport{--edge:14px;--tool:36px}
+}
+@media(max-width:750px){
+  .app .studioMast{
+    display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;
+    gap:0 4px;height:auto;padding-block:6px 10px;row-gap:4px;
+  }
+  .studioMast .studioProject h1{font-size:19px}
+  .planPicker{font-size:12px;gap:2px}
+  .studioProject{grid-area:1/1/2/-1;gap:2px;margin-right:60px}
+  .studioPreferences{display:contents}
+  .studioPreferences .appearance{grid-area:1/3;justify-self:end}
+  .studioPreferences .iconButton{grid-area:2/2}
+  .studioModes{grid-area:2/1;justify-self:start;margin:0}
+  .studioCapture{grid-area:2/3;justify-self:end}
+  .studioModes button{font-size:13px;min-height:34px}
+  .studioModes button[aria-pressed=true]::after{left:8px;right:8px;bottom:0}
+  .studioModes .planButton span{display:inline}
+  .studioCapture :is(.saveImage,.copyImage,.photoButton){min-height:36px}
+  .app[data-appearance=studio]:not([data-editor])>.viewport{--edge:12px;--tool:36px;border-radius:12px}
+  .app[data-appearance=studio]{--rim:8px}
+  .studioShelf{display:grid;grid-template-columns:1fr 3fr 1fr;gap:4px;width:100%}
+  .shelfRooms{grid-area:1/1/2/-1;padding-bottom:4px;border-bottom:1px solid var(--hairline)}
+  .shelfRooms::before,.shelfEditors::before,.shelfEditors::after{display:none}
+  .studioDock .sampleTool,.studioDock button{padding:5px 0;gap:4px;min-height:48px;font-size:12px}
+  .studioDock .shelfRooms svg{height:21px}
+  .studioDock .shelfEditors svg{width:20px;height:21px}
+  .app .studioDock{min-height:0;padding-block:4px calc(4px + env(safe-area-inset-bottom))}
+}
+@media(max-width:470px){
+  .studioModes .planButton span{display:none}
+  .studioProject h1::after{margin-inline:2px 4px}
+  .studioProject .studioMark{width:26px;height:26px}
+}
+@media(max-width:389px){
+  .studioDock button,.studioDock .sampleTool{font-size:11px}
+  .studioMast .studioProject h1{font-size:17px}
+  .studioMast .studioMark{width:22px;height:22px}
+  .studioModes button{padding-inline:3px;font-size:12px}
+  .studioModes,.studioCapture{gap:0}
+  .studioModes button[aria-pressed=true]::after{left:3px;right:3px}
+  .studioCapture :is(.saveImage,.copyImage,.photoButton),.studioPreferences .iconButton{width:33px;min-width:33px}
+  .studioMast .appearance{font-size:12px}
+  .app[data-appearance=studio]:not([data-editor])>.viewport{--tool:33px;--edge:8px}
+}
+@media(max-height:520px) and (orientation:landscape){
+  .app .studioMast{height:48px;display:flex;gap:4px;padding-block:0}
+  .studioPreferences{display:flex}
+  .studioProject{margin-right:0}
+  .studioModes{margin-inline:auto;gap:0}
+  .studioModes button{padding-inline:6px}
+  .studioModes button[aria-pressed=true]::after{left:6px;right:6px}
+  .studioModes .planButton span{display:none}
+  .app .studioDock{min-height:0;padding-block:4px}
+  .studioDock .sampleTool,.studioDock button{padding:2px 0;gap:3px;min-height:40px;font-size:11px}
+  .studioDock .shelfRooms svg,.studioDock .shelfEditors svg{height:18px}
+  .studioDock .sampleStack i{height:18px;width:18px}
+  .studioDock .sampleStack i+i{margin-left:-9px}
+  .studioDock .sitePrint{height:18px;width:28px}
+  .studioShelf{display:flex;gap:10px}
+  .shelfRooms{padding:0;border:0}
+}
+@media(max-height:520px) and (orientation:landscape) and (max-width:750px){
+  .studioMast .studioProject h1{font-size:0;gap:0}
+  .studioProject h1::after{margin-inline:8px 4px}
+  .studioModes button{font-size:12px;padding-inline:4px}
+  .studioCapture :is(.saveImage,.copyImage,.photoButton),.studioPreferences .iconButton{width:32px;min-width:32px}
+  .studioShelf{gap:4px}
+  .studioDock button,.studioDock .sampleTool{font-size:10px}
+}
+@media(max-height:520px) and (orientation:landscape) and (max-width:620px){
+  .app[data-appearance=studio][data-design=open]{grid-template-columns:minmax(0,1fr) 44vw}
+  .app[data-appearance=studio] .studioPanel{padding-inline:4px 8px}
+}
+@media(max-width:850px) and (orientation:portrait){
+  .app[data-appearance=studio] .studioPanel{
+    max-height:40dvh;padding:0 16px 12px;gap:10px;scroll-padding-top:48px;
+    border-bottom:1px solid var(--hairline);
+  }
+  .studioPanel .kitchenTitle{padding-block:4px;border-bottom:1px solid var(--hairline)}
+  .studioPanel .kitchenTitle>div:first-child{display:flex;align-items:baseline;gap:8px}
+  .app[data-appearance=studio] .studioPanel .kitchenTitle h2{font-size:18px}
+  .app[data-appearance=studio] .studioPanel .wallChoices,.studioPanel .fittingOptions,.siteOptions{gap:8px}
+  .studioPanel .fittingOptions{padding-top:8px}
+  .studioPanel .wallChoice .seg:not(.samples)[aria-label$="wall"] button::before,.studioPanel .samples img{height:34px}
+  .studioPanel .samples{grid-template-columns:repeat(5,minmax(0,1fr))}
+  .studioPanel .siteOptions button.siteReference::before{aspect-ratio:3}
+}
+@media(max-height:720px) and (orientation:portrait){
+  .app[data-design=open] .studioDock :is(svg,.sampleStack,.sitePrint){display:none}
+  .app[data-design=open] .studioDock button{min-height:32px}
+  .app[data-appearance=studio] .studioPanel{max-height:34dvh}
+}
+@media(max-height:650px) and (orientation:portrait){
+  .app:has(.solarPanel) .studioDock{display:none}
+}
+@container stage (max-width:1000px){
+  .app[data-appearance=studio] .measureTools span,.app[data-appearance=studio] .realityButton:not([aria-pressed=true]) span{display:none}
+  .locationTitle{left:calc(var(--edge) + 80px);max-width:calc(100% - 2 * var(--edge) - 318px)}
+  .app[data-appearance=studio] .viewport button.mini{width:64px;height:76px}
+}
+@container stage (max-width:820px){
+  .app[data-appearance=studio] .lightTools .realityButton[aria-pressed=true] span{display:none}
+  .app[data-appearance=studio] .viewport button.mini{display:none!important}
+  .locationTitle{left:var(--edge);max-width:calc(100% - 2 * var(--edge) - 238px);gap:12px}
+  .floorStack button{height:35px;padding-inline:6px}
+  .floorStack svg{display:none}
+  .floorStack button{justify-content:center;min-width:32px}
+  .app[data-appearance=studio] .viewport .contextTools{top:calc(2 * var(--edge) + var(--tool))}
+  .app[data-appearance=studio] .viewport:has(.measureDock) .contextTools{top:auto;bottom:calc(var(--strip) + var(--edge) + 136px)}
+}
+@container stage (max-width:628px){
+  .locationTitle{right:var(--edge);max-width:none;justify-content:space-between}
+  .locationPicker{font-size:clamp(21px,7cqw,28px);gap:4px}
+  .floorDatum{font-size:10px;gap:8px}
+  .floorDatum span{font-size:11px}
+  .floorDatum span::before{width:12px;margin-right:8px}
+  .app[data-appearance=studio] .viewport .zoomTools{
+    bottom:calc(var(--strip) + var(--edge) + 80px);background:var(--cp-panel-strong);padding:2px;
+  }
+  .app[data-appearance=studio] .viewTools .zoomTools button{color:var(--cp-text)}
+  .app[data-appearance=studio] .viewTools .zoomTools button:hover:enabled{color:var(--cp-accent);background:var(--cp-accent-soft)}
+  .app[data-appearance=studio] .zoomTools :is(.reset,.immersive)::after{background:var(--hairline)}
+  .app[data-appearance=studio] .zoomTools button:focus-visible{outline-color:var(--cp-accent)}
+  .app[data-appearance=studio] .viewTools .zoomValue{font-size:13px;min-width:42px}
+  .app[data-appearance=studio] .viewTools .sceneTools button{padding-inline:6px}
+}
+@container stage (max-width:500px){
+  .app[data-appearance=studio] .lightTools .lightChoices button[aria-pressed=true] span{display:none}
+  .app[data-appearance=studio] .viewport .viewTools{--tool:clamp(26px,calc((100cqw - 68px)/9),36px)}
+}
+@container stage (max-width:350px){
+  .app[data-appearance=studio] .viewTools .sceneTools button{padding-inline:3px}
+}
+@container stage (max-width:450px){
+  .app[data-appearance=studio] .floorStack{top:43%}
+  .stepView{gap:4px}
+}
+@container stage (max-width:450px) and (max-height:480px){
+  .app[data-appearance=studio] .measureDock:has(.cabinetBar){left:calc(50% - 24px);max-width:calc(100% - 72px)}
+}
+@media(pointer:coarse){
+  .app[data-appearance=studio] .viewport .joystick{
+    width:88px;height:88px;left:var(--edge);bottom:calc(var(--strip) + var(--edge) + 104px);
+    border-color:var(--photo-edge);color:var(--print);background:color-mix(in srgb,var(--shade) 55%,transparent);
+  }
+  @container stage (max-width:820px){
+    .app[data-appearance=studio] .viewport .joystick{bottom:calc(var(--strip) + var(--edge) + 80px)}
+  }
+}
+
+/* With a sheet open, keep tools below the image, never on top
+   of the handles that edit the room. */
+@media(max-width:850px) and (orientation:portrait),(max-height:670px) and (orientation:landscape){
+  .app[data-appearance=studio][data-design=open]>.viewport{
+    --strip:46px;--edge:10px;background:var(--paper);border-bottom-left-radius:0;border-bottom-right-radius:0;
+  }
+  .app[data-appearance=studio][data-design=open] .viewport .viewTools{
+    display:flex;flex-flow:row nowrap;align-items:center;justify-content:safe center;
+    --tool:min(36px,calc((100cqw - 40px)/var(--slots,13)));inset:auto 0 0;height:var(--strip);gap:2px;pointer-events:auto;overflow-x:auto;scrollbar-width:thin;
+  }
+  .app[data-appearance=studio][data-design=open] .viewport .viewTools:has(.contextTools){--slots:14;gap:0}
+  .app[data-appearance=studio][data-design=open] .viewport .viewTools :is(.sceneTools,.focusMode){
+    position:static;translate:none;background:none;box-shadow:none;padding:0;gap:0;flex:none;
+  }
+  .app[data-appearance=studio][data-design=open] .viewport .viewTools .sceneTools button{
+    min-width:var(--tool);width:auto;padding:0;min-height:36px;color:var(--cp-text);
+  }
+  .app[data-appearance=studio][data-design=open] .viewTools .sceneTools button[aria-pressed=true]{color:var(--cp-accent);background:var(--cp-accent-soft)}
+  .app[data-appearance=studio][data-design=open] .viewTools .sceneTools span,.app[data-appearance=studio][data-design=open] .floorStack{display:none}
+  .app[data-appearance=studio][data-design=open] .zoomTools :is(.reset,.immersive){margin:0}
+  .app[data-appearance=studio][data-design=open] .zoomTools :is(.reset,.immersive)::after{display:none}
+  .app[data-appearance=studio][data-design=open] .viewTools .focusMode{order:2;width:var(--tool);height:36px;min-height:0}
+  .app[data-appearance=studio][data-design=open] .viewTools .lightTools{order:-2}
+  .app[data-appearance=studio][data-design=open] .viewTools .measureTools{order:-1}
+  .app[data-appearance=studio][data-design=open] .viewTools .lightTools::before{display:none}
+  .app[data-appearance=studio][data-design=open] .locationTitle{right:var(--edge);max-width:none}
+  .app[data-appearance=studio][data-design=open] .viewport .measureDock{bottom:auto;top:6px}
+}
+@media(max-width:520px) and (orientation:portrait),(max-width:840px) and (max-height:670px) and (orientation:landscape){
+  /* Keep lighting and measuring together; navigation wraps instead of shrinking the tap targets. */
+  .app[data-appearance=studio][data-design=open]>.viewport{--strip:80px}
+  .app[data-appearance=studio][data-design=open] .viewport .viewTools{
+    --tool:calc((100cqw - 12px)/8);flex-wrap:wrap;align-content:center;gap:0;
+  }
+}
+@container stage (max-height:390px){
+  .app[data-appearance=studio] .viewport button.mini{display:none!important}
+  .app[data-appearance=studio]:has(.solarPanel) .locationTitle,.app[data-appearance=studio]:has(.solarPanel)>.viewport::before{display:none}
+  .locationTitle{left:var(--edge)}
+  .locationPicker{font-size:22px;margin-bottom:0}
+  .floorStack{padding:2px;gap:0}
+  .floorStack button{height:30px;padding-inline:8px}
+  .floorStack svg{display:none}
+  .app[data-appearance=studio] .viewport .joystick{left:var(--edge);bottom:calc(var(--edge) + 70px);width:72px;height:72px;padding:5px}
+}
+@container stage (max-height:240px){
+  .floorDatum,.floorStack{display:none}
+  .stepView{padding:0}
+  .locationPicker{font-size:19px}
+}
+@container stage (max-width:499px) and (max-height:240px){
+  .app[data-appearance=studio][data-design=closed] .viewDock:has(.cabinetBar) .zoomTools{bottom:calc(var(--edge) + 52px)}
+}
+@container stage (min-width:500px) and (min-height:200px) and (max-height:320px){
+  /* Share a baseline with the viewpoint so zoom clears both the floor rail and drawer actions. */
+  .app[data-appearance=studio][data-design=closed] .floorStack{display:grid;top:max(50%,calc(var(--edge) + var(--tool) + 74px))}
+  .app[data-appearance=studio][data-design=closed] .viewport .zoomTools{right:calc(var(--edge) + 44px);bottom:var(--edge)}
+  .app[data-appearance=studio][data-design=closed] .locationTitle{right:calc(var(--edge) + 224px)}
+}
+.app[data-appearance=studio][data-focus]{grid-template-rows:minmax(0,1fr);--rim:0px}
+.app[data-appearance=studio][data-focus]:not([data-editor])>.viewport{border-radius:0}
+.app[data-appearance=studio][data-focus] :is(.mast,.dock,.mini,.locationTitle,.floorStack,.zoomTools,.lightTools,.measureTools){display:none!important}
+.app[data-appearance=studio][data-focus] .viewport .joystick{bottom:var(--edge)}
+.app[data-appearance=studio][data-focus] .viewTools .focusMode{opacity:.7}
+.app[data-appearance=studio][data-focus] .viewTools .focusMode:is(:focus-visible,:hover){opacity:1}
+@media(prefers-reduced-motion:no-preference){
+  .app[data-appearance=studio] button,.studioDock svg,.sampleStack i,.sitePrint,.floorStack button svg{
+    transition:background-color .16s,color .16s,translate .18s ease-out,opacity .18s,border-color .16s;
+  }
+  .app[data-appearance=studio] :is(.studioPanel,.kitchenPanel,dialog[open]),.locationPicker span{animation:studioReveal .2s ease-out}
+  @keyframes studioReveal{from{opacity:0;translate:0 5px}}
+}
+@media(prefers-reduced-motion:no-preference) and (hover:hover) and (min-height:521px){
+  .studioDock button:hover :is(svg,.sitePrint),.floorStack button:hover svg{translate:0 -2px}
+  .studioDock button:hover .sampleStack i:first-child{translate:-4px 0}
+  .studioDock button:hover .sampleStack i:last-child{translate:4px 0}
+}

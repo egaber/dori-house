@@ -23,6 +23,7 @@ try{
   const page=await context.newPage();page.setDefaultTimeout(90000);
   page.on('pageerror',e=>errors.push(e.message));
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+  const button=name=>page.getByRole('button',{name,exact:true});
   const field=name=>page.getByLabel(name,{exact:true});
   const enter=async(name,value)=>{await field(name).fill(String(value));await field(name).press('Enter');};
   const value=async name=>+await field(name).inputValue();
@@ -45,6 +46,17 @@ try{
   async function drag(selector,dx,dy){
     const [x,y]=await point(selector);
     await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x+dx,y+dy,{steps:6});await page.mouse.up();
+  }
+  async function planPoint(x,y){
+    return page.locator('svg.cadPlan > g').evaluate((g,[x,y])=>{
+      const p=new DOMPoint(x,y).matrixTransform(g.getScreenCTM());
+      return [Math.round(p.x),Math.round(p.y)];
+    },[x,y]);
+  }
+  async function place(name,x,y){
+    await button('Catalog').click();await button(name).click();
+    await page.mouse.click(...await planPoint(x,y));
+    assert.equal(await button('Properties').getAttribute('aria-pressed'),'true',`${name}: ${await page.locator('.editStatus').innerText()}`);
   }
   async function snap(name){if(output)await page.screenshot({path:join(output,`plan-editor-${name}.png`)});}
   const editor=()=>page.locator('main[data-plan-editor="open"]');
@@ -105,6 +117,46 @@ try{
   assert.equal(await value('Height (cm)'),240);
   await page.keyboard.press('Escape');
 
+  // A stepped ceiling, fittings over the island and a snapped outlet.
+  await button('Catalog').click();
+  const floors=page.getByRole('group',{name:'Floor',exact:true});
+  await floors.getByRole('button',{name:/^02/}).click();
+  assert.ok(await button('Gypsum ceiling').isDisabled());
+  assert.ok(await button('Ceiling speaker').isEnabled());
+  await floors.getByRole('button',{name:/^G/}).click();
+  await button('Gypsum ceiling').click();
+  await page.mouse.move(...await planPoint(2,12));await page.mouse.down();
+  await page.mouse.move(...await planPoint(5,15.5),{steps:5});await page.mouse.up();
+  assert.deepEqual([await value('Width (cm)'),await value('Depth (cm)')],[300,350]);
+  await page.locator('.cadHandle[data-handle=d]').hover();await page.mouse.down();
+  await page.mouse.move(...await planPoint(3.5,11.5),{steps:5});await page.mouse.up();
+  assert.deepEqual([await value('Depth (cm)'),await value('Y (cm)')],[400,1350],'The north edge stays fixed when extending south');
+  await button('Cover entire floor').click();
+  assert.ok(await value('Width (cm)')>1100);
+  const frame=()=>page.locator('svg.cadPlan').getAttribute('viewBox');
+  const beforePan=await frame(),sheet=model();
+  await drag('.cadItem[data-item=gypsum]',48,20);
+  assert.notEqual(await frame(),beforePan,'A full-floor panel still allows panning');
+  assert.equal(model(),sheet,'Panning must not move the ceiling');
+  await button('Fit floor').click();
+  await point('[data-cad^="stair|s:GF"]');
+  await place('Brass pendant',2.5,13);await enter('Pendant drop (cm)',72);
+  await place('Ceiling speaker',2.5,14);
+  await place('Recessed light',3.5,14);
+  await button('Catalog').click();await button('Wall outlet').click();
+  await page.mouse.click(...await planPoint(6.5,14));
+  assert.match(await page.locator('.editStatus').innerText(),/solid wall/);
+  await page.mouse.click(...await planPoint(4.25,15.8));await enter('Height above floor (cm)',115);
+  assert.equal(await value('Y (cm)'),1593);
+  await place('Fiddle-leaf fig',6.2,15.1);
+  await page.keyboard.press('Control+d');await button('Delete object').click();
+  await button('Undo').click();assert.equal(JSON.parse(model()).newItems.filter(i=>i.from==='fig').length,2);
+  await button('Redo').click();
+  await place('Wardrobe',6.1,3.6);
+  // The table just clips the corner of the middle drawer without hiding its handle.
+  await place('Oak bedside table',1.55,14.25);
+  await snap('catalog');
+
   // A narrower stair, on the first floor.
   await page.getByRole('group',{name:'Floor',exact:true}).getByRole('button',{name:/^01/}).click();
   await click('[data-cad^="stair|s:GF"]');
@@ -130,9 +182,27 @@ try{
   await page.keyboard.press('Control+y');
   await page.waitForFunction(()=>new URL(location.href).searchParams.get('model')?.includes('"width":0.75'));
 
-  // Reloading reopens the edited plan; the first version restores the drawing.
+  // Reload during the save delay. The next restore must stay in this plan's history.
+  await button('Plan editor').click();await editor().waitFor();
+  await click('.cadItem[data-item=gypsum]');
+  await enter('Ceiling drop (cm)',23);
   await page.reload({waitUntil:'domcontentloaded'});await ready(page);
+  const products=JSON.parse(model()).newItems;
+  assert.equal(products.filter(i=>i.from==='fig').length,1);
+  assert.deepEqual(['gypsum','pendant','outlet'].map(k=>products.find(i=>i.from===k).mountCm),[23,72,115]);
+  await page.locator('#viewpoint').selectOption('Garden kitchen');await button('Dimensions').click();
+  const size=page.getByTestId('room-size').filter({hasText:'ceiling'});
+  await size.waitFor();assert.match(await size.innerText(),/ceiling 2\.93 m/);
+  await button('Dimensions').click();
+  await page.keyboard.press('c');await button('View drawers').click();
+  const front=page.locator('.scene'),clearance=page.locator('.cabinetBar output');
+  await front.click();
+  assert.match(await clearance.textContent(),/^Drawer · Blocked 15\.[56] \/ 50 cm$/);
+  assert.equal(await clearance.getAttribute('data-blocked'),'true');
+  await snap('obstructed');await page.keyboard.press('Escape');
   await page.getByRole('button',{name:'Plan editor'}).click();await editor().waitFor();
+  assert.equal(await page.locator('.cadPlan [data-device]').count(),4);
+  assert.equal(await page.locator('.cadPlan [data-gypsum="23"]').count(),1);
   assert.equal(await page.locator(party).count(),0);
   await click(partition);
   assert.equal(await value('Position X (cm)'),dragged-50);
@@ -141,11 +211,20 @@ try{
   await page.keyboard.press('Escape');
   await page.getByRole('button',{name:'Versions'}).click();
   const count=await versions().count();
+  assert.match(await versions().first().locator('b').innerText(),/Ceiling drop 23 cm/);
   await versions().last().getByRole('button',{name:'Restore'}).click();
   await page.locator(party).waitFor();
-  await page.waitForFunction(n=>document.querySelectorAll('.cadVersions li').length===n,count+1);
+  await versions().first().locator('b').filter({hasText:/^Restored/}).waitFor();
+  assert.equal(await versions().count(),count+1,'Restoring after a quick reload must not fork the plan');
   await back();
   assert.equal(model(),'','The drawing is back to its original form');
+  await button('Cabinets').click();await button('View drawers').click();
+  await front.click();assert.equal(await clearance.textContent(),'Drawer · Full 50 cm');
+  await button('Close all').click();
+  await page.locator('#viewpoint').selectOption('Garden entry closets');
+  await front.click();assert.equal(await clearance.textContent(),'Door · Full 90°');
+  await button('Measure').click();assert.equal(await clearance.count(),0);
+  assert.equal(model(),'','Inspection must not change the design');
   assert.deepEqual(errors,[]);
   console.log('Plan editor checks passed.');
 }finally{

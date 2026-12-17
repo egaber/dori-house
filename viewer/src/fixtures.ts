@@ -1,18 +1,21 @@
 import type { Batch } from './batch';
 import type { Palette } from './materials';
 import type { Id, Item, Level, Pt } from './plan';
-import { centralHearth,withCentralWall,type CentralDesign } from './centralDesign';
+import { centralHearth,tvTop,withCentralWall,type CentralDesign } from './centralDesign';
+import { screenFit } from './media';
 import { eastBankFace } from './eastKitchen';
 import { inside,placedPoint } from './plan';
 import { withEntry } from './entry';
 import { withFurniture,type Poses } from './furniture';
-import { ceilingDrop } from './homeDesign';
+import { ceilingDrop,gypsumZones } from './homeDesign';
+import { spinPendant } from './kitchen';
+import { ceilingSupport } from './navigation';
 import type { HomeDesign,EntryDesign } from './homeDesign';
 import { bridgeDeck } from './levels';
 import { vault } from './roof';
 import { activePlan } from './options';
 
-interface Spot {at:Pt; aim:Pt; height:number; intensity:number; mount?:number}
+interface Spot {at:Pt; aim:Pt; height:number; intensity:number; mount?:number; fixture?:'downlight'|'pendant'}
 interface Slot {at:Pt; length:number; angle:number; mount?:number}
 interface Wash extends Slot {height:number; source:'hearth'|'niche'|'slot'|'globe'}
 
@@ -49,12 +52,38 @@ function hearthSpots(i:Item):Spot[]{
   const offset=i===centralHearth?-1.90:-.92;
   return [-.64,.64].map(x=>({at:placedPoint(i,x,offset),aim:placedPoint(i,x,-.13),height:1.44,intensity:3.45}));
 }
-export function fixtures(l:Level,swap=false,entry?:EntryDesign&Poses&Partial<CentralDesign>){
+// A linear light crossing the edge of a lowered panel follows both ceiling planes.
+function mountedSlots(l:Level,slots:Slot[],mode:HomeDesign['ceiling']){
+  const zones=gypsumZones(l,mode);
+  if(!zones.length)return slots;
+  return slots.flatMap(slot=>{
+    const {at:[x,y],angle,length}=slot,a=angle*Math.PI/180,u=Math.cos(a),v=Math.sin(a);
+    const at=(t:number):Pt=>[x+u*t,y+v*t];
+    const cuts=new Set([-length/2,length/2]);
+    for(const {r} of zones){
+      if(Math.abs(u)>.0001)for(const edge of [r.x,r.X]){
+        const t=(edge-x)/u;
+        if(Math.abs(t)<length/2&&at(t)[1]>=r.y&&at(t)[1]<=r.Y)cuts.add(t);
+      }
+      if(Math.abs(v)>.0001)for(const edge of [r.y,r.Y]){
+        const t=(edge-y)/v;
+        if(Math.abs(t)<length/2&&at(t)[0]>=r.x&&at(t)[0]<=r.X)cuts.add(t);
+      }
+    }
+    const points=[...cuts].sort((a,b)=>a-b);
+    return points.slice(1).flatMap((end,j)=>{
+      const start=points[j],center=at((start+end)/2);
+      return end-start<.015?[]:[{at:center,length:end-start,angle,mount:l.clear-ceilingDrop(l,center,mode)}];
+    });
+  });
+}
+export function fixtures(l:Level,swap=false,entry?:EntryDesign&Poses&Partial<CentralDesign>,mode:HomeDesign['ceiling']='none'){
   // The comparison sheets' basement adds two washrooms beside the switchback shaft.
   const extra:Pt[]=l.id==='B'&&activePlan.id!=='placement'?[[1.62,10.25],[3.70,10.30]]:[];
   const points=l.sketch?studyCeiling[l.id]??ceiling[l.id]:ceiling[l.id];
   const spots:Spot[]=[...points,...extra].map(at=>({at,aim:at,height:0,intensity:l.id==='B'?11:5.6}));
-  const slots:Slot[]=[],washes:Wash[]=[];
+  const slots:Slot[]=[],washes:Wash[]=[],speakers:{at:Pt;mount:number}[]=[];
+  let support:ReturnType<typeof ceilingSupport>|undefined;
   if(l.id==='G'){
     slots.push(l.sketch?{at:[10.01,11.22],length:1.74,angle:0}:{at:[9.4,11.61],length:3.65,angle:0});
     slots.push(l.openAbove
@@ -74,13 +103,20 @@ export function fixtures(l:Level,swap=false,entry?:EntryDesign&Poses&Partial<Cen
   const items=withCentralWall(l,entry,entry?.furniture?withFurniture(l,entry):l.items);
   for(const {unit:i,bench,cubbies} of withEntry(l,entry,items)){
     if(i.deleted)continue;
-    if(bench){
+    if(i.k==='downlight'||i.k==='pendant'||i.k==='speaker'){
+      support??=ceilingSupport(l);
+      if(!support.some(r=>inside(r,i.x,i.y)))continue;
+      const at:Pt=[i.x,i.y],mount=l.id==='A'?vault(l).soffit(i.x)-.133:l.clear-ceilingDrop(l,at,mode);
+      if(i.k==='speaker')speakers.push({at,mount});
+      else spots.push({at,aim:at,height:0,intensity:i.k==='pendant'?4.2:6.2,mount:mount-i.mountCm/100,fixture:i.k});
+    }else if(bench){
       const {seat,soffit,opening}=bench;
       washes.push({source:'niche',at:placedPoint(i,(seat.x+seat.X)/2,-i.d*.28),angle:i.a,length:opening-.074,height:soffit-.035});
     }else if(cubbies){
       washes.push({source:'niche',at:placedPoint(i,0,cubbies.front+.065),angle:i.a,length:i.w-.09,height:cubbies.light});
     }else if(i.k==='media'&&i.style===1){
-      washes.push({source:'hearth',at:placedPoint(i,0,-i.d/2-.014),angle:i.a,length:i.w*.68,height:.39});
+      if(i!==centralHearth||screenFit(i.w,tvTop(l,entry?.tvHeight)).fire)
+        washes.push({source:'hearth',at:placedPoint(i,0,-i.d/2-.014),angle:i.a,length:i.w*.68,height:.39});
       spots.push(...hearthSpots(i));
     }else if(i.k==='lamp'&&i.style===1){
       const scale=i.editScale??1;
@@ -104,15 +140,25 @@ export function fixtures(l:Level,swap=false,entry?:EntryDesign&Poses&Partial<Cen
       if(i.fit==='appliance-wall')washes.push({source:'niche',at:placedPoint(i,-i.w/2+1.27-(swap?1.475:0),-.12),height:1.94,length:1.12,angle:i.a});
     }
   }
-  for(const slot of slots)washes.push({...slot,source:'slot',height:(slot.mount??l.clear)-.026});
-  return {spots,slots,washes};
+  for(const s of spots)if(s.mount===undefined){
+    const drop=ceilingDrop(l,s.at,mode);
+    if(drop)s.mount=l.clear-drop;
+  }
+  const mounted=mountedSlots(l,slots,mode);
+  for(const slot of mounted)washes.push({...slot,source:'slot',height:(slot.mount??l.clear)-.026});
+  return {spots,slots:mounted,washes,speakers};
 }
 
 function spotFittings(l:Level,b:Batch,p:Palette,spots:Spot[],ceiling:HomeDesign['ceiling']){
-  for(const {at:[x,y],height,mount} of spots){
+  for(const {at:[x,y],height,mount,fixture} of spots){
     const z=mount??(l.clear-ceilingDrop(l,[x,y],ceiling));
-    if(mount!==undefined)b.cyl(x,y,z-.008,.058,.058,.177,p.white,32);
-    const pair=height===0&&l.id==='G'&&y>10;
+    if(fixture==='pendant'){
+      const top=l.id==='A'?vault(l).soffit(x):l.clear-ceilingDrop(l,[x,y],ceiling);
+      b.at(x,y,0,0,()=>spinPendant(b,0,top,.18,p,p.brass,z));
+      continue;
+    }
+    if(l.id==='A')b.cyl(x,y,z-.008,.058,.058,.177,p.white,32);
+    const pair=!fixture&&height===0&&l.id==='G'&&y>10;
     for(const u of pair?[-.113,.113]:[0]){
       b.cyl(x+u,y,z-.008,.061,.059,.008,p.trim,32);
       b.cyl(x+u,y,z-.011,.049,.048,.006,p.black,32);
@@ -126,8 +172,16 @@ export function centralFittings(l:Level,b:Batch,p:Palette){
   spotFittings(l,b,p,hearthSpots(centralHearth),'none');
 }
 export function downlights(l:Level,b:Batch,p:Palette,ceiling:HomeDesign['ceiling']='none'){
-  const {spots,slots}=fixtures(l);
+  const {spots,slots,speakers}=fixtures(l,false,undefined,ceiling);
   spotFittings(l,b,p,spots,ceiling);
+  for(const {at:[x,y],mount} of speakers){
+    b.cyl(x,y,mount-.012,.12,.12,l.id==='A'?.20:.012,p.white,40);
+    b.cyl(x,y,mount-.014,.106,.106,.003,p.gunmetal,40);
+    for(let n=0;n<9;n++){
+      const r=.01+n*.011;
+      b.turned(x,y,mount-.015,[[r-.003,0],[r+.003,0],[r+.003,.002]],p.trim,40);
+    }
+  }
   for(const {at:[x,y],angle,length,mount} of slots)b.at(x,y,mount??(l.clear-ceilingDrop(l,[x,y],ceiling)),angle,()=>{
     b.box(0,0,-.011,length,.046,.011,p.gunmetal,.002);
     b.box(0,0,-.013,length-.014,.029,.005,p.led,.002);

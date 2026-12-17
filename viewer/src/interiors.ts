@@ -8,7 +8,7 @@ import { linenSofa,caneChair,closedCloset,cushion } from './atelier';
 import { welcomeBench,paneledCloset,type cubbyLayout } from './entry';
 import { upholstered } from './seating';
 import { primaryBed,oakNightstand } from './bedroom';
-import { kitchen,trailingPlant } from './kitchen';
+import { hangingLight,kitchen,trailingPlant } from './kitchen';
 import { mediaFixtures,wallScreen } from './media';
 import { opalFloorLamp } from './fixtures';
 import { diningChairs,diningLocations,shoeBench,tableDiameter } from './south';
@@ -175,12 +175,14 @@ export function buildSouthDining(p:Palette,ceil:number){
       return [rad*Math.sin(a),rad*Math.cos(a),.677+.09*Math.sin(t)+.035*Math.cos(a)];
     },p.sand,.54,.45,true);
   });
-  b.cyl(0,0,ceil-.026,.204,.204,.026,p.black,48);
-  for(const [x,y,z,d] of [[-.12,.04,1.86,.16],[.07,.10,2.03,.14],[.063,-.115,1.77,.18]]){
-    b.rod(x,y,ceil-.026,x,y,z+d,.003,p.coal);
-    b.cyl(x,y,z+d-.008,.013,.022,.046,p.brass,24);
-    b.ball(x,y,z,d,d,d,p.opal,32);
-  }
+  hangingLight(b,0,0,light=>{
+    light.cyl(0,0,ceil-.026,.204,.204,.026,p.black,48);
+    for(const [x,y,z,d] of [[-.12,.04,1.86,.16],[.07,.10,2.03,.14],[.063,-.115,1.77,.18]]){
+      light.rod(x,y,ceil-.026,x,y,z+d,.003,p.coal);
+      light.cyl(x,y,z+d-.008,.013,.022,.046,p.brass,24);
+      light.ball(x,y,z,d,d,d,p.opal,32);
+    }
+  });
   const group=b.finish('South dining · round travertine and oak');
   function select(choice:SouthDining){
     const [x,y]=diningLocations[choice];group.position.set(x,0,-y);
@@ -286,8 +288,16 @@ function fiddleFig(b:Batch,w:number,p:Palette){
 export function furnish(b:Batch,i:Item,p:Palette,ceil:number){
   const {w,d,k,style}=i;
   b.at(i.x,i.y,0,i.a,()=>{
-    if(!['rug','art','wallTv','shower'].includes(k))b.disc(0,0,.019,w*1.29,d*1.38,p.shadow);
+    if(!('mountCm' in i)&&!['rug','art','wallTv','shower'].includes(k))b.disc(0,0,.019,w*1.29,d*1.38,p.shadow);
     switch(k){
+      case 'outlet':{
+        const z=i.mountCm/100;
+        b.box(0,0,z-w/2,w,d,w,p.white,.006);
+        b.box(0,-d/2,z-.031,.062,.005,.062,p.trim,.004);
+        for(const [x,h] of [[-.01,.006],[.01,.006],[0,-.011]])
+          b.rod(x,-d/2,z+h,x,-d/2-.003,z+h,.003,p.coal);
+        break;
+      }
       case 'rug':{
         if(style){
           b.cyl(0,0,.003,w/2,w/2,.014,style===2?p.braid:p.rug,72,d/w);
@@ -358,7 +368,8 @@ export function furnish(b:Batch,i:Item,p:Palette,ceil:number){
         b.cyl(0,0,.72,w/2,w/2-.009,.055,p.oak,48,d/w);
         for(const side of [-1,1])for(let j=0;j<(style?1:2);j++)b.at(style?0:(j-.5)*w*.45,side*(d/2+.22),0,side===1?0:180,()=>chair(b,p));
         if(style)for(const s of [-1,1])b.at(s*(w/2+.19),0,0,s===1?-90:90,()=>chair(b,p));
-        vase(b,0,0,.775,.82,p,true);paperPendant(b,0,0,ceil,1.93,style?.23:.33,p);break;
+        vase(b,0,0,.775,.82,p,true);
+        hangingLight(b,0,0,light=>paperPendant(light,0,0,ceil,1.93,style?.23:.33,p));break;
       }
       case 'media':mediaFixtures(b,w,d,ceil,style===1,p);break;
       case 'shelf':{

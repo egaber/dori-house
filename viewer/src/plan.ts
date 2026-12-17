@@ -56,7 +56,8 @@ export function wallParts(w: Wall, clear: number): Part[] {
 type LooseKind = 'sofa'|'lounge'|'entryArmchair'|'armchair'|'coffee'|'hamper'|'bed'|'nightstand'|'desk'|'closet'|'entryCloset'|'dining'|'rug'|'media'|'wallTv'|'vanity'|'shower'|'toilet'|'plant'|'art'|'shelf'|'lamp'
   |'shoeBench'|'patioSeat'|'patioTable'|'outdoorKitchen';
 export type KitchenSpec = {k:'kitchen';fit:'appliance-wall'|'sink-niche'|'window-run'|'return';integratedFridge?:boolean} | {k:'island';fit:'oak'|'pine';row?:boolean;sourceAngle?:number} | {k:'fridge';fit:'tower'|'recess'|'bank'};
-export type Kind = LooseKind | KitchenSpec['k'];
+export type InstallationKind='gypsum'|'downlight'|'pendant'|'speaker'|'outlet';
+export type Kind = LooseKind | KitchenSpec['k'] | InstallationKind;
 export const wardrobeHeight=(ceiling:number)=>ceiling-.015;
 export const wardrobeDepth=.60;
 export const wardrobeFront=(w:Wall,depth=wardrobeDepth)=>w.line+w.t/2+depth;
@@ -65,7 +66,9 @@ export const screenHeight=(width:number)=>width*9/16;
 // Dimensions and child offsets remain in model units. Apply the edit once at the pivot.
 interface Placement {x:number;y:number;w:number;d:number;a:number;style:number;editScale?:number;deleted?:boolean}
 export type FittedKitchen = Placement & KitchenSpec;
-export type Item = (Placement & {k:LooseKind}) | FittedKitchen;
+export type Installation = Placement & {k:InstallationKind;mountCm:number};
+export type Item = (Placement & {k:LooseKind}) | FittedKitchen | Installation;
+export const installed=(i:Item):i is Installation=>'mountCm' in i;
 // Leave a walk-in at the end of a short shower screen beside a wall.
 export function showerScreen(d:number,style:number){
   const gap=style===1||style===2?Math.min(.70,d*.56):0;

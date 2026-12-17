@@ -1,4 +1,5 @@
 import { Batch } from './batch';
+import { drawer,hinged,wardrobeCase } from './cabinets';
 import type { M } from './batch';
 import { cushion } from './atelier';
 import type { Palette } from './materials';
@@ -9,7 +10,7 @@ import type { EntryDesign } from './homeDesign';
 
 type BenchPalette=Pick<Palette,'lacquer'|'inset'|'brushedOak'|'black'|'whiteLinen'|'throwFlax'|'glow'|'leaf'|'leafLight'|'chalk'|'bark'>;
 type FrontPalette=Pick<BenchPalette,'lacquer'|'inset'|'black'>;
-interface Part {r:Rect;low:number;high:number;finish:'lacquer'|'brushedOak'|'inset'}
+interface Part {r:Rect;low:number;high:number;finish:'lacquer'|'brushedOak'|'inset';storage?:boolean}
 export function benchLayout(w:number,d:number,ceil:number,reverse=false,design:EntryDesign=defaultEntry){
   const {entryStorage:storage,entryBench}=design;
   const h=wardrobeHeight(ceil),side=.022,seatTop=.45,soffit=Math.min(2.16,h-.47);
@@ -28,14 +29,14 @@ export function benchLayout(w:number,d:number,ceil:number,reverse=false,design:E
   if(doors>before)towers.push({r:rect(z+side,-d/2+.025,right,d/2),doors:doors-before});
   const parts:Part[]=[
     {r:rect(left+.012,-d/2+.044,right-.012,d/2-.01),low:0,high:.066,finish:'inset'},
-    {r:rect(a,-d/2+.024,z,d/2),low:.066,high:seatTop-.034,finish:'lacquer'},
+    {r:rect(a,-d/2+.024,z,d/2),low:.066,high:seatTop-.034,finish:'lacquer',storage:true},
     {r:seat,low:seatTop-.034,high:seatTop,finish:'brushedOak'},
     {r:rect(a,d/2-.027,z,d/2),low:seatTop,high:soffit,finish:'brushedOak'},
-    {r:rect(a,-d/2+.024,z,d/2),low:soffit,high:h,finish:'lacquer'},
+    {r:rect(a,-d/2+.024,z,d/2),low:soffit,high:h,finish:'lacquer',storage:true},
     {r:rect(a-side,-d/2,a,d/2),low:.065,high:h,finish:'lacquer'},
     {r:rect(z,-d/2,z+side,d/2),low:.065,high:h,finish:'lacquer'},
   ];
-  for(const {r} of towers)parts.push({r,low:.066,high:h,finish:'lacquer'});
+  for(const {r} of towers)parts.push({r,low:.066,high:h,finish:'lacquer',storage:true});
   return {h,seatTop,soffit,opening,seat,towers,parts,end,reverse,doors,left,right};
 }
 
@@ -112,29 +113,39 @@ export function wardrobePanels(w:number){
 }
 export function paneledCloset(b:Batch,w:number,d:number,ceil:number,p:FrontPalette){
   const h=wardrobeHeight(ceil);
-  b.box(0,.014,.066,w,d-.028,h-.066,p.lacquer);
+  wardrobeCase(b,w,d,h,p.lacquer,p.inset);
   b.box(0,.024,0,w-.016,d-.048,.066,p.inset);
-  for(const {center,span,hand} of wardrobePanels(w))wardrobeFace(b,center,-d/2,span,h,hand,p);
+  for(const {center,span,hand} of wardrobePanels(w)){
+    hinged(b,center,-d/2,span,hand,(leaf,x)=>wardrobeFace(leaf,x,0,span,h,hand,p));
+  }
 }
 export function welcomeBench(b:Batch,w:number,d:number,ceil:number,p:BenchPalette,reverse=false,v=benchLayout(w,d,ceil,reverse)){
-  const front=-d/2+.013;
-  for(const s of v.parts)b.block(s.r,s.low,s.high-s.low,p[s.finish]);
+  const cx=(v.seat.x+v.seat.X)/2,height=v.soffit-v.seatTop;
+  for(const s of v.parts)if(!s.storage)b.block(s.r,s.low,s.high-s.low,p[s.finish]);
   for(const {r,doors} of v.towers){
+    b.at((r.x+r.X)/2,0,0,0,()=>wardrobeCase(b,r.X-r.x,d,v.h,p.lacquer,p.inset));
     const dw=(r.X-r.x-.018)/doors;
     for(let j=0;j<doors;j++){
-      const x=r.x+.009+(j+.5)*dw;
-      wardrobeFace(b,x,-d/2,dw,v.h,j%2?-1:1,p);
+      const x=r.x+.009+(j+.5)*dw,hand=j%2?-1:1;
+      hinged(b,x,-d/2,dw,hand,(leaf,u)=>wardrobeFace(leaf,u,0,dw,v.h,hand,p));
     }
   }
+  b.box(cx,d/2-.009,.066,v.opening,.018,v.seatTop-.10,p.inset);
+  b.box(cx,d/2-.009,v.soffit,v.opening,.018,v.h-v.soffit,p.inset);
+  for(const z of [.066,v.soffit,v.h-.018])b.box(cx,.009,z,v.opening,d-.054,.018,p.lacquer);
   const drawers=v.opening>.95?2:1,sw=v.opening/drawers;
   for(let j=0;j<drawers;j++){
     const x=v.seat.x+(j+.5)*sw;
-    panel(b,x,front,.075,sw-.005,v.seatTop-.114,p);
-    pull(b,x,front-.014,v.seatTop-.117,Math.min(.235,sw*.48),false,p.black);
-    panel(b,x,front,v.soffit+.004,sw-.005,v.h-v.soffit-.025,p);
-    pull(b,x,front-.014,v.soffit+.083,Math.min(.18,sw*.42),false,p.black);
+    drawer(b,x,-d/2,-1,sw,.075,v.seatTop-.039,d-.065,p.brushedOak,face=>{
+      panel(face,0,.013,.075,sw-.005,v.seatTop-.114,p);
+      pull(face,0,-.001,v.seatTop-.117,Math.min(.235,sw*.48),false,p.black);
+    });
+    hinged(b,x,-d/2,sw,j?-1:1,(leaf,u)=>{
+      panel(leaf,u,.013,v.soffit+.004,sw-.005,v.h-v.soffit-.025,p);
+      pull(leaf,u,-.001,v.soffit+.083,Math.min(.18,sw*.42),false,p.black);
+    });
   }
-  const cx=(v.seat.x+v.seat.X)/2,height=v.soffit-v.seatTop,boards=Math.round(v.opening/.144);
+  const boards=Math.round(v.opening/.144);
   for(let j=0;j<boards;j++){
     const dx=v.opening/boards;
     b.box(v.seat.x+(j+.5)*dx,d/2-.035,v.seatTop,dx-.002,.016,height,p.brushedOak,.002);

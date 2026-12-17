@@ -7,7 +7,9 @@ import { clearAt,landingGuards,stairs,standing,gardenUp,walkLimits } from '../sr
 import { applyModelEdits,addGap,addWall,isEmpty,levelElements,noEdits,readModelEdits,setGapEdit,setItemEdit,setSlabEdit,setWallEdit,writeModelEdits } from '../src/structure';
 import type { ModelEdits } from '../src/structure';
 import { gardenFront } from '../src/gardenDesign';
-import { followers,moveWall,editStair,pruneFurniture } from '../src/cadEdit';
+import { addCatalogItem,copyItem,deleteItem,editItem,findItem,followers,moveWall,editStair,pruneFurniture } from '../src/cadEdit';
+import { outletPose } from '../src/catalog';
+import { H,V,win } from '../src/plan';
 import { emptyVariations,encodeFurniture,pieceKey } from '../src/furniture';
 import { readFurniture } from '../src/furnitureSpace';
 import { exportJSON,importJSON } from '../src/planStore';
@@ -21,6 +23,41 @@ const wallAt=(axis:'x'|'y',line:number,lo?:number)=>levelElements(G).walls.find(
 afterEach(()=>applyModelEdits(noEdits));
 
 describe('plan editor model',()=>{
+  it('saves catalog items, including the height and source of an edited copy, in both floor variants and portable plans',async()=>{
+    let [doc,key]=addCatalogItem(noEdits,'G','pendant',[11.19,11.75]);
+    applyModelEdits(doc);
+    doc=editItem(doc,findItem(G,key)!,{mountCm:115});
+    applyModelEdits(doc);
+    const [copies,copy]=copyItem(doc,G,findItem(G,key)!);
+    applyModelEdits(copies);
+    doc=deleteItem(copies,findItem(G,key)!);
+    doc=editItem(doc,findItem(G,copy)!,{x:11.19,y:11.75});
+    [doc,key]=addCatalogItem(doc,'G','fig',[3.3,4.1]);
+    const raw=writeModelEdits(doc);
+    const loaded=await importJSON(exportJSON('Lighting',new URLSearchParams({model:raw,plan:'placement'})));
+    applyModelEdits(readModelEdits(loaded.params.get('model'))!);
+    const fixture=findItem(G,copy)!.item,tree=findItem(G,key)!.item;
+    assert.ok(fixture.k==='pendant'&&fixture.mountCm===115);
+    assert.equal(fixture,findItem(layouts.bridge.G,copy)!.item);
+    assert.equal(pieceKey(G,tree),`G-plant-${key}`);
+    assert.ok(tree.k==='plant'&&tree.style===2);
+    assert.ok(standing(G,11.19,11.75,walkLimits(design)));
+    assert.equal(G.items.filter(i=>i.k==='pendant').length,1);
+    for(const invalid of [{from:'unknown'},{from:'toString'},{mountCm:160},{mountCm:20.5},{w:.48},{a:34},{from:'pot'}]){
+      assert.equal(readModelEdits(JSON.stringify({newItems:[{...doc.newItems![0],...invalid}]})),null);
+    }
+    assert.equal(readModelEdits(writeModelEdits(addCatalogItem(noEdits,'A','gypsum',[2,3])[0])),null);
+  });
+
+  it('snaps a socket to the room side and respects raised sills and wall ends',()=>{
+    const walls=[H(3,1,6,.12,[win('test',2,2,1.2,.8)]),V(6,3,8,.12)];
+    assert.deepEqual(outletPose(G,walls,3,2.84,30),{x:3,y:2.93,a:0});
+    assert.equal(outletPose(G,walls,3,2.84,90),undefined);
+    assert.equal(outletPose(G,walls,5.9,4,30)?.a,-90);
+    assert.equal(outletPose(G,walls,6.1,4,30)?.a,90);
+    assert.equal(outletPose(G,walls,5.9,9,30),undefined);
+  });
+
   it('writes one canonical, millimetre form and rejects damaged documents',()=>{
     const doc:ModelEdits={items:{'G-sofa-1-2':{y:2,x:1.23449}},newWalls:[{id:'n1',level:'G',axis:'y',line:3,lo:1,hi:2.5,t:.1}]};
     const raw=writeModelEdits(doc);

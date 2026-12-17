@@ -21,10 +21,10 @@ export function SwitchHeading({label,on,toggle,children}:Visibility&{children:Re
   </div>;
 }
 
-export function FinishSwitch<T extends string|number>({label,options,value,select,view,samples,detail,children,visibility}:{
+export function FinishSwitch<T extends string|number>({label,options,value,select,view,samples,detail,children,visibility,below}:{
   label:string; options:[T,string,string?][]; value:T; select:(choice:T)=>void; view?:()=>void; children?:React.ReactNode;
   samples?:ReadonlyMap<T,string>; detail?:string;
-  visibility?:Visibility;
+  visibility?:Visibility;below?:React.ReactNode;
 }){
   const choices=<div className={samples?'seg samples':'seg'} role="group" aria-label={label}>
     {!view&&<span className="eyebrow">{label}</span>}
@@ -41,7 +41,7 @@ export function FinishSwitch<T extends string|number>({label,options,value,selec
   </button>;
   return <div className="wallChoice">
     {visibility?<SwitchHeading {...visibility}>{jump}</SwitchHeading>:jump}
-    {choices}
+    {choices}{below}
   </div>;
 }
 

@@ -25,6 +25,7 @@ try{
   page.on('request',r=>{if(/^(https?:|file:)/.test(r.url())&&r.url().split('?')[0]!==pathToFileURL(file).href)external.push(r.url());});
   await page.goto(pathToFileURL(file).href+'?plan=placement&worktop=marble&islandFront=glass&glazing=panorama',{waitUntil:'domcontentloaded'});await ready(page);
   assert.equal(await page.locator('main').getAttribute('data-site'),'real');
+  await page.getByRole('button',{name:'Site',exact:true}).click();
   const street=page.getByRole('link',{name:'Google Maps · South'});
   const maps=new URL(await street.getAttribute('href'));
   assert.equal(maps.origin,'https://www.google.com');
@@ -157,12 +158,14 @@ try{
   await page.getByLabel('Plan option').selectOption('kitchen');
   await ready(page);
   assert.equal(await page.locator('main').getAttribute('data-site'),'study');
+  await page.getByRole('button',{name:'Site',exact:true}).click();
   await page.getByRole('button',{name:'Real site',exact:true}).click();
   await page.getByRole('button',{name:'Exterior',exact:true}).click();await capture('real-exterior');
   await page.getByRole('button',{name:'Cutaway',exact:true}).click();await capture('real-cutaway');
   await context.close();
   const mobile=await browser.newContext({offline:true,viewport:{width:390,height:844},isMobile:true,hasTouch:true});
   const phone=await mobile.newPage();await phone.goto(pathToFileURL(file).href,{waitUntil:'domcontentloaded'});await ready(phone);
+  await phone.getByRole('button',{name:'Site',exact:true}).tap();
   await phone.getByRole('button',{name:'Study',exact:true}).tap();
   assert.equal(await phone.locator('main').getAttribute('data-site'),'study');
   await phone.getByRole('button',{name:'Real site',exact:true}).tap();

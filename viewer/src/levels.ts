@@ -260,7 +260,8 @@ const lamp=G.items.find(i=>i.k==='lamp'&&i.style===1);
 if(lamp)G.stops.push(stop('Opal floor lamp',central?[5.95,15.05]:placedPoint(lamp,0,-1.70),[lamp.x,lamp.y],-.367,49));
 export const northPergola=stop('North pergola',[5.985,27.62],[5.985,16.16],.055,84,58);
 export const pergolaAbove=stop('Pergola from above',[7.46,27.62],[5.985,16.16],.055,84,58);
-G.stops.push(northPergola,pergolaAbove);
+export const gardenAbove=stop('Garden from above',northPergola.pos,[site.plotWidth/2,(rearWell.y+site.yardEnd)/2]);
+G.stops.push(northPergola,pergolaAbove,gardenAbove);
 if(sideLiving(G))G.stops.push(...livingViews(G));
 F.stops.push(
   stop('Yaakov Dori · first floor',[2.16,.74],[5.95,-24],-.012,51,61),

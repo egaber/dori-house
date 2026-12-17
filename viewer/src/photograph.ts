@@ -43,7 +43,7 @@ function photographSet(s:PhotoSet){
       }
       const m=new T.Mesh(o.geometry,finish);
       m.matrix.copy(o.matrixWorld);m.matrixAutoUpdate=false;scene.add(m);
-    }else if(o instanceof T.DirectionalLight){
+    }else if(o instanceof T.DirectionalLight&&o.intensity>0){
       // A finite solar disk produces distance-dependent penumbrae, unlike a point sun.
       const dir=o.position.clone().sub(o.target.position).normalize(),dist=70,radius=.63;
       const disk=new ShapedAreaLight();disk.isCircular=true;disk.width=disk.height=2*radius;disk.color.copy(o.color);

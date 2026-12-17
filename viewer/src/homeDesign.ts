@@ -1,4 +1,4 @@
-import { rect } from './plan';
+import { footprint,inside,rect } from './plan';
 import type { Item,Level,Pt,Rect } from './plan';
 import { defaultPergola,readPergola,writePergola,type PergolaDesign } from './pergolaDesign';
 
@@ -66,6 +66,11 @@ export function ceilingZones(l:Level,mode:HomeDesign['ceiling']):Rect[]{
   const leftKitchen=!!kitchen&&kitchen.x<6;
   return [(mode==='kitchen')===leftKitchen?rect(0,10.58,6.12,16.16):rect(6.12,10.58,11.97,16.16)];
 }
-export function ceilingDrop(l:Level,at:Pt,mode:HomeDesign['ceiling']){
-  return ceilingZones(l,mode).some(r=>at[0]>=r.x&&at[0]<=r.X&&at[1]>=r.y&&at[1]<=r.Y)?.15:0;
+export function gypsumZones(l:Level,mode:HomeDesign['ceiling']='none'){
+  const zones=ceilingZones(l,mode).map(r=>({r,drop:.15}));
+  for(const i of l.items)if(i.k==='gypsum'&&!i.deleted)zones.push({r:footprint(i),drop:i.mountCm/100});
+  return zones;
+}
+export function ceilingDrop(l:Level,at:Pt,mode:HomeDesign['ceiling']='none'){
+  return gypsumZones(l,mode).reduce((depth,{r,drop})=>inside(r,...at)?Math.max(depth,drop):depth,0);
 }

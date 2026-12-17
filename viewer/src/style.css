@@ -21,8 +21,9 @@ h1,h2,h3,h4,p{margin:0}h1{font-size:23px;line-height:1.14;font-weight:650;letter
 .iconButton{width:38px;padding:0}.viewport{position:relative;min-height:0;isolation:isolate;background:var(--cp-bg);container-type:inline-size}
 .scene{display:block;width:100%;height:100%;touch-action:none;cursor:grab;outline:none!important}.scene:active{cursor:grabbing}
 .sceneTools,.mini,.rail,.toast,.joystick{position:absolute;background:var(--cp-panel-strong);border:1px solid var(--cp-border);border-radius:.625rem}
-.sceneChoices{position:absolute;left:20px;top:18px;right:84px;display:flex;align-items:stretch;flex-wrap:wrap;gap:8px;pointer-events:none}
+.sceneChoices{position:absolute;left:20px;top:18px;right:84px;display:flex;align-items:stretch;gap:8px;pointer-events:none}
 .sceneChoices .seg,.sceneLabel{background:var(--cp-panel-strong);pointer-events:auto;display:flex;align-items:center;border:1px solid var(--cp-border);border-radius:.625rem}
+.sceneChoices .seg{flex-shrink:0}
 .sceneChoices .eyebrow{font-size:9px;padding:0 8px;text-transform:uppercase}
 .sceneChoices .seg button{min-height:32px;white-space:nowrap;touch-action:manipulation}
 .sceneLabel{gap:9px;padding:6px 10px;color:var(--cp-text-muted);font-size:9px;min-width:0}
@@ -35,8 +36,8 @@ h1,h2,h3,h4,p{margin:0}h1{font-size:23px;line-height:1.14;font-weight:650;letter
 .miniHead svg.lucide{width:13px;height:13px}.miniDrawing{width:100%;height:100px!important;display:block;margin:4px auto 0}
 .sceneLabel select{background:var(--cp-surface);color:var(--cp-text);border:0;cursor:pointer;padding:4px;max-width:54vw;min-width:0;font:inherit}
 @media(max-width:940px){
-  .sceneChoices{top:10px;left:12px;gap:6px;flex-wrap:nowrap}
-  .sceneChoices .seg{flex-shrink:0}.sceneChoices .eyebrow{padding:0 4px;letter-spacing:.09em}
+  .sceneChoices{top:10px;left:12px;gap:6px}
+  .sceneChoices .eyebrow{padding:0 4px;letter-spacing:.09em}
   .sceneChoices .seg button{font-size:12px;padding:6px 8px}
   .sceneLabel{padding:4px 8px;gap:6px}.sceneLabel select{max-width:none;flex:1}
 }
@@ -79,13 +80,14 @@ a.siteReference:focus-visible{outline:2px solid var(--cp-accent);outline-offset:
 @media(pointer:coarse){.viewport button.mini{display:block!important;bottom:122px;width:82px;padding:6px}}
 @media(pointer:coarse) and (max-height:520px){.viewport button.mini{left:126px;bottom:12px;width:68px}}
 .viewDock{position:absolute;inset:auto 0 18px;display:flex;flex-direction:column-reverse;align-items:center;gap:8px;pointer-events:none}
-.viewTools{display:flex;align-self:flex-end;margin-right:18px;align-items:flex-end;gap:8px;flex-wrap:wrap;justify-content:flex-end;max-width:calc(100% - 170px)}
+.viewTools{display:flex;margin-left:auto;margin-right:18px;align-items:flex-end;gap:8px;flex-wrap:wrap;justify-content:flex-end;max-width:calc(100% - 170px)}
 .app[data-design=open] .viewTools{max-width:none}
 .sceneTools{position:static;pointer-events:auto;gap:0;overflow:hidden;flex:none}.sceneTools button{border:none;background:var(--cp-panel-strong);border-radius:0;font-weight:550;min-height:38px;min-width:40px;touch-action:manipulation}.sceneTools .immersive{border-left:1px solid var(--cp-border)}
 .sceneTools button:focus-visible{outline-offset:-3px}
-.sceneTools .saveImage{background:var(--cp-accent);color:var(--cp-accent-fg);white-space:nowrap}
-.sceneTools .saveImage:hover:not(:disabled){background:var(--cp-accent-hover)}
-.sceneTools .saveImage:focus-visible{outline-color:var(--cp-accent-fg)}
+.sceneTools :is(.saveImage,.copyImage){background:var(--cp-accent);color:var(--cp-accent-fg);white-space:nowrap}
+.sceneTools :is(.saveImage,.copyImage):hover:not(:disabled){background:var(--cp-accent-hover)}
+.sceneTools :is(.saveImage,.copyImage):focus-visible{outline-color:var(--cp-accent-fg)}
+.sceneTools .copyImage{border-left:1px solid color-mix(in srgb,var(--cp-accent-fg) 35%,transparent)}
 .zoomTools button{padding-inline:8px}.zoomTools .zoomValue{font:600 13px Consolas,"Courier New",Courier,monospace;min-width:56px;padding-inline:4px}
 .lightChoices{display:flex}.lightChoices button[aria-pressed=true]{color:var(--cp-accent);background:var(--cp-highlight)}
 .sceneTools .realityButton{border-right:1px solid var(--cp-border);white-space:nowrap}
@@ -108,6 +110,14 @@ a.siteReference:focus-visible{outline:2px solid var(--cp-accent);outline-offset:
 }
 @container (min-width:425px) and (max-width:460px){.saveImage svg{display:none}}
 @container (max-width:424px){.saveImage span{display:none}}
+@container (max-width:1320px){.copyImage span{display:none}}
+/* Room for Copy beside Save image: compact the toolbar slightly earlier than without it. */
+@container (min-width:761px) and (max-width:860px){.viewTools:has(.copyImage) .lightChoices button span{display:none}}
+@container (min-width:1121px) and (max-width:1160px){
+  .viewTools:has(.copyImage) .photoButton span{display:none}
+  .viewTools:has(.copyImage) .sceneTools button{padding-inline:8px}
+}
+@container (min-width:1251px) and (max-width:1290px){.viewTools:has(.copyImage) .lightChoices button:not([aria-pressed=true]) span{display:none}}
 @container (max-width:375px){.viewport .mini{bottom:60px}.viewport .joystick{width:80px;height:80px;left:8px;padding:6px}}
 .toast{left:50%;transform:translateX(-50%);bottom:17px;padding:10px 14px;max-width:min(440px,65%);font-size:13px;pointer-events:none}
 .marks{position:absolute;inset:0;pointer-events:none;overflow:hidden}
@@ -123,7 +133,7 @@ a.siteReference:focus-visible{outline:2px solid var(--cp-accent);outline-offset:
 .markTag{position:absolute;left:0;top:0;white-space:nowrap;padding:3px 8px;border-radius:.625rem;font:600 12px "Segoe UI",Aptos,Calibri,-apple-system,BlinkMacSystemFont,sans-serif;font-variant-numeric:tabular-nums;background:var(--cp-panel-strong);color:var(--cp-text);border:1px solid var(--cp-border);box-shadow:0 0 2px rgba(0,0,0,.12),0 1px 2px rgba(0,0,0,.14)}
 .markTag.tape{background:var(--cp-accent);color:var(--cp-accent-fg);border-color:var(--cp-accent)}.markTag.tape.aligned{background:var(--cp-success);border-color:var(--cp-success)}
 .markTag.dimTag{font-weight:700}.markTag.itemTag{font-weight:500;font-size:11px;color:var(--cp-text-muted)}
-.app[data-measure=on] .scene{cursor:crosshair}
+.app[data-measure=on] .scene,.viewport:has(.cabinetBar) .scene{cursor:crosshair}
 .sceneTools.measureTools button[aria-pressed=true]{color:var(--cp-accent);background:var(--cp-highlight)}
 .sceneTools.measureTools button+button{border-left:1px solid var(--cp-border)}
 .measureDock{display:flex;flex-direction:column;align-items:center;gap:6px;max-width:min(560px,calc(100% - 300px))}
@@ -135,6 +145,15 @@ a.siteReference:focus-visible{outline:2px solid var(--cp-accent);outline-offset:
 .tapeParts{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .tapeBar button{min-height:32px;min-width:34px;display:inline-flex;align-items:center;justify-content:center;border:none;background:transparent;color:var(--cp-text);border-radius:.5rem}
 .tapeBar button:hover:not(:disabled){background:var(--cp-accent-soft)}.tapeBar button svg{width:16px;height:16px}
+.cabinetBar{gap:4px;line-height:1.25}
+.cabinetBar output{color:var(--cp-text);font-weight:600;font-variant-numeric:tabular-nums;margin-right:4px}
+.cabinetBar output[data-blocked=true]{color:var(--cp-danger)}
+.cabinetBar button{flex:none;font-size:12px;white-space:nowrap}
+.cabinetBar button:not(:last-child){color:var(--cp-accent);background:var(--cp-accent-soft);padding:4px 8px}
+@container (max-width:400px){
+  .cabinetBar{flex-wrap:wrap;justify-content:center;padding:4px 6px}
+  .cabinetBar output{flex-basis:100%;margin:0;text-align:center}
+}
 .app:is([data-measure=on],[data-dimensions=on]) .toast{bottom:150px}
 @container (max-width:1120px){.measureTools span{display:none}.measureDock{max-width:calc(100% - 200px)}}
 @container (max-width:720px){.measureDock{align-self:flex-end;margin-right:10px;align-items:flex-end;max-width:calc(100% - 116px)}.tapeParts{display:none}}
@@ -175,6 +194,11 @@ a.siteReference:focus-visible{outline:2px solid var(--cp-accent);outline-offset:
 .levelRead{margin-left:auto;text-align:right}.levelRead strong{font:600 14px/1.6 Consolas,"Courier New",monospace}.reset{margin-left:-12px}.joystick,.touchHint{display:none}
 .dock:has(.wallChoices){padding-block:8px;gap:16px}
 .wallChoices{display:flex;align-items:center;gap:20px;margin-inline:auto}
+.tvHeight{display:grid;grid-template-columns:minmax(64px,1fr) minmax(0,auto);align-items:center;gap:2px 8px;margin-top:4px;color:var(--cp-text);font-size:12px}
+.tvHeight .editNumber{grid-column:1/-1;flex-direction:row;align-items:center;justify-content:space-between}
+.tvHeight .editNumber input{width:58px;height:30px}
+.tvHeight input[type=range]{width:100%;min-width:0;min-height:24px;margin:0;accent-color:var(--cp-accent);touch-action:pan-y}
+.tvHeight small{color:var(--cp-text-muted);font-size:11px}
 .wallJump{display:flex;align-items:center;gap:4px;padding:0 4px;min-height:20px;border:0;background:var(--cp-bg-elevated);font-size:9px;text-transform:uppercase;touch-action:manipulation}
 .wallJump svg.lucide{width:14px;height:14px;color:var(--cp-accent);stroke-width:2}
 .wallJump:hover:enabled{color:var(--cp-accent);text-decoration:underline}
@@ -440,13 +464,13 @@ details{margin-top:12px;font-size:12px}summary{cursor:pointer;font-weight:650;co
 .entryStats .entryBaseline{margin-right:auto;margin-left:-6px;color:var(--cp-text-muted)}
 .entryPanel .stairViews button{white-space:nowrap}
 @container (max-width:720px){
-  .app:has(.entryPanel,.pergolaPanel,.livingPanel,.diningPanel) .scene{height:calc(100% - 44px)}
-  .app:has(.entryPanel,.pergolaPanel,.livingPanel,.diningPanel) .marks{bottom:44px}
-  .app:has(.entryPanel,.pergolaPanel,.livingPanel,.diningPanel) .viewDock{bottom:3px}
-  .app:has(.entryPanel,.pergolaPanel,.livingPanel,.diningPanel) .viewTools{flex-direction:row;align-self:stretch;margin:0 4px;gap:4px;align-items:center;justify-content:safe center;overflow-x:auto;scrollbar-width:none;pointer-events:auto}
-  .app:has(.entryPanel,.pergolaPanel,.livingPanel,.diningPanel) .sceneTools button{min-width:clamp(25px,8cqw,38px);min-height:36px;padding:4px 2px}
-  .app:has(.entryPanel,.pergolaPanel,.livingPanel,.diningPanel) .saveImage svg{display:block}
-  .app:has(.entryPanel,.pergolaPanel,.livingPanel,.diningPanel) :is(.saveImage,.realityButton,.lightChoices button) span{display:none}
+  .app:has(.entryPanel,.pergolaPanel,.livingPanel,.diningPanel,.solarPanel) .scene{height:calc(100% - 44px)}
+  .app:has(.entryPanel,.pergolaPanel,.livingPanel,.diningPanel,.solarPanel) .marks{bottom:44px}
+  .app:has(.entryPanel,.pergolaPanel,.livingPanel,.diningPanel,.solarPanel) .viewDock{bottom:3px}
+  .app:has(.entryPanel,.pergolaPanel,.livingPanel,.diningPanel,.solarPanel) .viewTools{flex-direction:row;align-self:stretch;margin:0 4px;gap:4px;align-items:center;justify-content:safe center;overflow-x:auto;scrollbar-width:none;pointer-events:auto}
+  .app:has(.entryPanel,.pergolaPanel,.livingPanel,.diningPanel,.solarPanel) .sceneTools button{min-width:clamp(25px,8cqw,38px);min-height:36px;padding:4px 2px}
+  .app:has(.entryPanel,.pergolaPanel,.livingPanel,.diningPanel,.solarPanel) .saveImage svg{display:block}
+  .app:has(.entryPanel,.pergolaPanel,.livingPanel,.diningPanel,.solarPanel) :is(.saveImage,.realityButton,.lightChoices button) span{display:none}
 }
 @media(max-width:1180px){
   .mast{gap:8px}.mast .identity,.mast .topActions{min-width:0}
@@ -545,6 +569,49 @@ details{margin-top:12px;font-size:12px}summary{cursor:pointer;font-weight:650;co
 }
 @media(max-width:850px) and (orientation:portrait){.kitchenPanel.pergolaPanel{max-height:46dvh}}
 @media(max-height:620px) and (orientation:portrait){.pergolaPanel{gap:4px;padding-block:4px}}
+.solarPanel{display:flex;flex-direction:column;gap:12px;font-size:13px;font-variant-numeric:tabular-nums}
+.solarPanel>*{flex:none}
+.solarPanel .kitchenTitle>div:first-child{display:block}
+.solarPanel .seg button{flex:1;padding:4px 2px;font-size:12px;min-height:32px}
+.solarWhen,.solarAxis{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);align-items:center;gap:8px}
+.solarPanel input{font:inherit;color:var(--cp-text);width:100%;min-width:0;margin:0}
+.solarPanel input:not([type=range]){padding:4px 6px;border:1px solid var(--cp-border);border-radius:.625rem;background:var(--cp-surface);min-height:36px}
+.solarPanel input:focus-visible{outline:2px solid var(--cp-accent);outline-offset:2px}
+.solarWhen input[type=time]{font-weight:650;color:var(--cp-accent)}
+.solarDay{position:relative}
+.sunTrack,.sunTrack span{position:absolute;height:6px;border-radius:4px}
+.sunTrack{inset:13px 9px auto;background:var(--cp-border)}
+.sunTrack span{background:var(--cp-warning)}
+.solarDay input{position:relative;display:block;appearance:none;height:32px;cursor:ew-resize;touch-action:pan-y;background:none}
+.solarDay input::-webkit-slider-thumb{appearance:none;width:18px;height:18px;border-radius:50%;border:2px solid var(--cp-surface);background:var(--cp-accent)}
+.solarDay input::-moz-range-thumb{width:14px;height:14px;border-radius:50%;border:2px solid var(--cp-surface);background:var(--cp-accent)}
+.sunTimes{display:grid;grid-template-columns:repeat(3,1fr);align-items:center;text-align:center;font-size:12px;color:var(--cp-text-muted)}
+.sunTimes button{padding:4px;line-height:inherit}
+.sunTimes b{display:block;font-size:14px;color:var(--cp-text)}
+.solarPanel .stairViews{border:0;padding:0;margin:0}
+.sunCompass{display:flex;align-items:center;justify-content:space-evenly;gap:12px;border-block:1px solid var(--cp-border);padding-block:12px}
+.sunCompass svg{width:min(42%,112px)}
+.sunCompass text{font-size:11px;font-weight:600;fill:var(--cp-text)}
+.sunCompass dl{display:grid;grid-template-columns:auto auto;gap:8px 12px;margin:0}
+.sunCompass dd{margin:0;font-weight:600;text-align:right}
+.sunCompass .noSun{grid-column:1/-1;color:var(--cp-accent)}
+.solarAxis{grid-template-columns:1fr 72px 38px;font-weight:600}
+.sunCompass dt,.solarPanel p{color:var(--cp-text-muted)}
+.solarPanel p{font-size:12px;line-height:1.5}
+.solarPanel [role=alert]{color:var(--cp-danger)}
+@media(max-height:740px),(max-width:850px) and (orientation:portrait){
+  .solarPanel{gap:4px;padding:6px 10px 8px}
+  .solarPanel .kitchenTitle h2{font-size:16px}
+  .solarPanel .kitchenTitle span{font-size:11px}
+  .solarPanel .stairViews button,.solarPanel .seg button{min-height:30px}
+  .sunCompass{padding-block:6px}
+  .sunCompass svg{max-width:90px}
+}
+@media(max-width:850px) and (orientation:portrait){.kitchenPanel.solarPanel{max-height:clamp(202px,34dvh,420px)}}
+@media(max-height:520px) and (orientation:landscape){
+  .solarWhen{gap:4px;grid-template-columns:1.12fr 1fr}
+  .solarPanel .solarWhen input{padding-inline:3px;font-size:12px}
+}
 @media(max-width:1240px){.mast .identity,.mast .topActions{min-width:0}.mast{gap:8px}}
 @media(max-width:1110px){.mast .topActions{gap:4px}.mast .topActions .planButton{padding-inline:6px}}
 @media(max-width:620px){.mast .topActions .kitchenButton svg{display:none}.mast .topActions .kitchenButton span{display:inline}}

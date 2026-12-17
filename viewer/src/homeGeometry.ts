@@ -1,6 +1,6 @@
 import { DoubleSide,Mesh } from 'three';
 import { Batch } from './batch';
-import { ceilingOptions,ceilingZones,northEntry,entryProjection } from './homeDesign';
+import { ceilingOptions,gypsumZones,northEntry,entryProjection } from './homeDesign';
 import type { HomeDesign,EntryDesign } from './homeDesign';
 import { floorTiles } from './navigation';
 import { downlights } from './fixtures';
@@ -12,15 +12,21 @@ import { inside,sillOf } from './plan';
 import type { Level } from './plan';
 import type { Palette } from './materials';
 
+export function buildCeilingSlab(l:Level,b:Batch,p:Palette,top:number,mode:HomeDesign['ceiling']='none'){
+  const zones=gypsumZones(l,mode).sort((a,b)=>b.drop-a.drop);
+  const tiles=floorTiles(l,true);
+  const regions=tiles.flatMap(t=>zones.flatMap(({r,drop})=>{
+    const bounds={x:Math.max(t.r.x,r.x),y:Math.max(t.r.y,r.y),X:Math.min(t.r.X,r.X),Y:Math.min(t.r.Y,r.Y)};
+    return bounds.X>bounds.x&&bounds.Y>bounds.y?[{r:bounds,mat:p.roof,bottom:l.clear-drop}]:[];
+  }));
+  if(top>l.clear)for(const {r} of tiles)regions.push({r,mat:p.roof,bottom:l.clear});
+  b.plates(regions,l.clear,top,p.roof);
+}
 export function buildCeilingChoices(l:Level,p:Palette){
   const modes=l.id==='G'?Object.keys(ceilingOptions) as HomeDesign['ceiling'][]:['none'] as const;
   return modes.map(mode=>{
     const b=new Batch();
-    const regions=floorTiles(l,true).flatMap(t=>ceilingZones(l,mode).flatMap(r=>{
-      const bounds={x:Math.max(t.r.x,r.x),y:Math.max(t.r.y,r.y),X:Math.min(t.r.X,r.X),Y:Math.min(t.r.Y,r.Y)};
-      return bounds.X>bounds.x&&bounds.Y>bounds.y?[{r:bounds,mat:p.roof}]:[];
-    }));
-    b.plates(regions,l.clear-.15,l.clear,p.roof);
+    buildCeilingSlab(l,b,p,l.clear,mode);
     downlights(l,b,p,mode);
     return {mode,group:b.finish(`Ceiling lighting and gypsum: ${mode}`)};
   });

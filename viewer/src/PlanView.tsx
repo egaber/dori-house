@@ -4,12 +4,13 @@ import { NorthDiningMark } from './DiningPanel';
 import type { NorthDiningDesign } from './northDining';
 import { levels,byId,bridgeDeck,bridgeGuard } from './levels';
 import { cinemaScreen,eastGlass,type Projection } from './cinemaDesign';
-import { centralCrossing,centralHearth,type CentralDesign } from './centralDesign';
+import { centralCrossing,centralHearth,tvHeightRange,type CentralDesign } from './centralDesign';
 import { eastKitchenGlass,pantry,refrigerator,withEastKitchen,worktopSpan } from './eastKitchen';
 import { westOpen,westWallFor,westRimFor } from './switchback';
 import { approach,landing } from './sketchStudy';
 import { roofOrigin,roofStyle,type RoofFloor } from './roofFloor';
-import { stairs,basementFlight,windowTreads } from './navigation';
+import { stairs,basementFlight,windowTreads,ceilingSupport } from './navigation';
+import { catalog } from './catalog';
 import type { Step } from './navigation';
 import { basementAccess } from './stairAccess';
 import { withEntry,wardrobePanels } from './entry';
@@ -25,12 +26,39 @@ import { defaultFrontDoor,isFrontGap } from './frontDoor';
 import { FrontDoorPlan } from './FrontDoorPanel';
 import { FootprintChanges } from './AreaComparison';
 import type { GardenDesign,GroundOptions } from './gardenDesign';
-import { wallParts,wallRect,doorSpan,footprint,placedRect,pools,southLawns,wardrobeFront } from './plan';
+import { wallParts,wallRect,doorSpan,footprint,placedRect,pools,southLawns,wardrobeFront,installed,inside } from './plan';
 import { apron,diningChairs,driveGate,drivePaving,gardenGate,outdoorFit,shoeBench,southBeds,southSeating,southWalls,tableDiameter } from './south';
 import type { Level,Pt,Rect,Wall,Gap } from './plan';
-import { structureRevision } from './structure';
+import { isAddedItem,structureRevision } from './structure';
 
 const box=(r:Rect)=>({x:r.x,y:r.y,width:r.X-r.x,height:r.Y-r.y});
+export function DeviceMarks({l}:{l:Level}){
+  const devices=l.items.filter(installed).filter(i=>!i.deleted&&i.k!=='gypsum');
+  if(!devices.length)return null;
+  const support=ceilingSupport(l);
+  return <g className="deviceMarks">{devices.map(i=>{
+    const outlet=i.k==='outlet',missing=!outlet&&!support.some(r=>inside(r,i.x,i.y));
+    return <g key={pieceKey(l,i)} data-device={i.k} transform={pieceTransform(i)} stroke={missing?'var(--cp-danger)':'var(--cp-accent)'}
+      strokeWidth=".035" fill="var(--cp-bg-elevated)">
+      <title>{catalog[i.k].name}{i.mountCm?` · ${i.mountCm} cm`:''}{missing?' · No ceiling here':''}</title>
+      {outlet?<path d="M-.14 0H.14V-.09A.14 .14 0 0 0 -.14 -.09Z M-.05 0V-.12M.05 0V-.12"/>:<circle r=".165"/>}
+      {i.k==='downlight'&&<path d="M-.11 -.11L.11 .11M.11 -.11L-.11 .11"/>}
+      {i.k==='speaker'&&<circle r=".088"/>}
+      {i.k==='pendant'&&<path d="M0 -.095L.095 0 0 .095 -.095 0Z" fill="var(--cp-accent)"/>}
+    </g>;
+  })}</g>;
+}
+function GypsumMarks({l}:{l:Level}){
+  const clip=useId(),zones=l.items.filter(i=>i.k==='gypsum'&&!i.deleted);
+  if(!zones.length)return null;
+  return <g>
+    <defs><clipPath id={clip}>{ceilingSupport(l).map((r,j)=><rect key={j} {...box(r)}/>)}</clipPath></defs>
+    <g clipPath={`url(#${clip})`}>{zones.map(i=>i.k==='gypsum'&&
+      <rect key={pieceKey(l,i)} data-gypsum={i.mountCm} {...box(footprint(i))} fill="var(--cp-accent-soft)" stroke="var(--cp-accent)" strokeWidth=".035" strokeDasharray=".14 .09">
+        <title>Gypsum · {i.mountCm} cm drop</title>
+      </rect>)}</g>
+  </g>;
+}
 function InteriorDoor({w,g}:{w:Wall;g:Gap}){
   const {lo,hi}=doorSpan(g),alongX=w.axis==='x',side=(g.swingSide??1)*(alongX?1:-1);
   const pair=g.leaf==='country',office=g.leaf==='belgian',radius=(hi-lo)/(pair?2:1);
@@ -109,12 +137,16 @@ export const Drawing=memo(function Drawing({l,mini,structure=false,stools,glazin
       <circle r={tableDiameter/2} className="fixture"/>
     </g>}
     {[...l.wet,...l.raw].map((r,j)=><rect key={`r${j}`} {...box(r)} className="wet"/>)}
-    {withEntry(l,entry,items).map(({item:i,unit,bench,cubbies},j)=>{
-      if(i.deleted)return null;
+    {!structure&&<GypsumMarks l={l}/>}
+    {items.filter(i=>i.k==='rug').map(i=>{
       const base=sourceOf.get(i)??i,id=pieceKey(l,base);
-      if(i.k==='lamp'||i.k==='desk'||i.k==='dining'||edits[id]&&movable(base)&&i.k!=='island'&&i.k!=='outdoorKitchen')
+      return (isAddedItem(base)||edits[id])&&<PieceMark key={id} id={id} i={i} label="Rug"/>;
+    })}
+    {withEntry(l,entry,items).map(({item:i,unit,bench,cubbies},j)=>{
+      if(i.deleted||installed(i)||i.k==='rug'||i.k==='art')return null;
+      const base=sourceOf.get(i)??i,id=pieceKey(l,base);
+      if(i.k==='lamp'||i.k==='desk'||i.k==='dining'||isAddedItem(base)||edits[id]&&movable(base)&&i.k!=='island'&&i.k!=='outdoorKitchen')
         return <PieceMark key={id} id={id} i={i} label={i.k}/>;
-      if(base.k==='art'||base.k==='rug')return null;
       if(northSeat(l,i)&&(i.k==='sofa'||i.k==='entryArmchair'))return <LivingSeat key={j} i={i}/>;
       const r=footprint(i);
       if(i.k==='shoeBench')return <g key={j} data-welcome-seat="" data-shoe-bench="" transform={`translate(${i.x} ${i.y})`}>
@@ -194,7 +226,7 @@ export const Drawing=memo(function Drawing({l,mini,structure=false,stools,glazin
         <rect key={j} {...box(r)} rx={i.k==='sofa'||i.k==='bed'?.09:.015} className="fixture"/>;
     })}
     {l.central&&entry.centralTv&&<rect data-central-tv="" {...box(footprint(centralHearth))} className="lowWall">
-      <title>TV &amp; fireplace · {centralHearth.w.toFixed(2)} m</title>
+      <title>TV wall · {centralHearth.w.toFixed(2)} m wide · {entry.tvHeight??tvHeightRange.max} cm high</title>
     </rect>}
     {stairs.filter(s=>s.lower===l.id).map((s,k)=><g key={k} transform={`translate(${-l.offset[0]} ${-l.offset[1]})`}>
       {s.steps.map((t,j)=><Tread key={j} t={t} style={t.h>byId[s.lower].ffl+.99?'treadOver':'tread'}/>)}
@@ -263,12 +295,13 @@ export function PlanView({l,design,mini=false,compare=false,position,yaw=0,point
   return <svg className={`planDrawing ${mini?'miniDrawing':''}`} aria-label={`${l.name} model plan, sheet-up orientation`} role="img" viewBox={bounds.join(' ')} onClick={click}>
     <g ref={ref} transform="scale(1 -1)">
       <Drawing l={l} mini={mini||!!overlay} rev={structureRevision()} furniture={design.furniture} roofFloor={design.roofFloor} stools={design.stools} glazing={design.glazing} southDining={design.southDining} southSetback={design.southSetback}
-        northSofa={design.northSofa} chairLayout={design.chairLayout} coffeeGap={design.coffeeGap} centralTv={design.centralTv}
+        northSofa={design.northSofa} chairLayout={design.chairLayout} coffeeGap={design.coffeeGap} centralTv={design.centralTv} tvHeight={design.tvHeight}
         eastCabinets={design.eastCabinets} eastOffset={design.eastOffset} worktopWindow={design.worktopWindow} openWest={design.openWest}
         entryDepth={design.entryDepth} entryStorage={design.entryStorage} entryBench={design.entryBench} entryEnd={design.entryEnd}
         doorStyle={design.doorStyle} doorLeaf={design.doorLeaf} doorWidth={design.doorWidth} doorHalf={design.doorHalf} doorHeight={design.doorHeight}/>
       {siteView&&design.pergola&&<PergolaOutline design={design}/>}
       {l.id==='G'&&<NorthDiningMark design={north}/>}
+      {!mini&&<DeviceMarks l={l}/>}
       {overlay&&<FootprintChanges/>}
       {l.cinema&&<path data-cinema-screen={design.projection} stroke="var(--cp-accent)" strokeWidth=".07" strokeDasharray={design.projection==='up'?'.16 .09':undefined}
         d={`M${cinemaScreen.x} ${cinemaScreen.y-cinemaScreen.width/2}v${cinemaScreen.width}`}>

@@ -13,6 +13,10 @@ export function mediaSize(width:number){
   const tv=width*.738;
   return {stone:width*.82,tv,height:screenHeight(tv),fire:width*.735};
 }
+export function screenFit(width:number,h:number){
+  const bottom=Math.min(.956,h-.06-mediaSize(width).height);
+  return {bottom,fire:bottom>=fireTop+.06};
+}
 
 function firebox(b:Batch,w:number,front:number,p:Palette){
   const low=fireBottom,high=fireTop,depth=.148;
@@ -49,7 +53,9 @@ function originalSurround(b:Batch,w:number,d:number,h:number,hearth:boolean,p:Su
   const stone=(x:number,width:number,z:number,Z:number)=>{
     b.box(x,(face+d/2)/2,z,width,d/2-face,Z-z,p.travertine,.004);
   };
-  if(hearth){
+  if(hearth&&!screenFit(w,h).fire){
+    stone(0,size.stone,.01,top);
+  }else if(hearth){
     stone(0,size.stone,base,fireBottom);
     for(const s of [-1,1])stone(s*(size.stone+size.fire)/4,(size.stone-size.fire)/2,fireBottom,fireTop);
     stone(0,size.stone,fireTop,top);
@@ -65,18 +71,18 @@ function originalSurround(b:Batch,w:number,d:number,h:number,hearth:boolean,p:Su
 
 function cladding(b:Batch,w:number,d:number,h:number,stone:boolean,p:SurroundPalette){
   const half=w/2,opening=mediaSize(w).fire/2,face=-d/2+.056,depth=d/2-face;
-  const mat=stone?p.fieldstone:p.exposedConcrete;
+  const mat=stone?p.fieldstone:p.exposedConcrete,fire=screenFit(w,h).fire;
   // Unroll both returns and the front as one surface. Use the same UVs and
   // grid edges above and below the real opening, not three restarted tiles.
   const xs=[-half-depth,-half,-opening,opening,half,half+depth],zs=[0,fireBottom,fireTop,h];
   const divisions=(length:number)=>stone?Math.ceil(length/.026):1;
   for(let j=0;j<zs.length-1;j++)for(let i=0;i<xs.length-1;i++){
-    if(i===2&&j===1)continue;
+    if(fire&&i===2&&j===1)continue;
     const width=xs[i+1]-xs[i],height=zs[j+1]-zs[j];
     b.surface(divisions(width),divisions(height),(u,v)=>{
       const s=xs[i]+width*u,z=zs[j]+height*v,x=Math.max(-half,Math.min(half,s));
       const turn=Math.abs(s-x);
-      const lip=Math.max(Math.abs(x)-opening,fireBottom-z,z-fireTop,0);
+      const lip=fire?Math.max(Math.abs(x)-opening,fireBottom-z,z-fireTop,0):h;
       const recess=stone?Math.min(lip,z,h-z,p.stoneDepth(x,z))*(1-turn/depth):0;
       return [x,face+turn+recess,z];
     },mat,width,height,false,[xs[i],zs[j]]);
@@ -122,11 +128,9 @@ export function wallScreen(b:Batch,width:number,face:number,bottom:number,p:Pale
   b.box(0,face-.044,bottom-.001,.06,.006,.007,p.gunmetal);
 }
 
-// Only the surround changes. The screen, glass and fire stay in the fixed
-// furniture batch; the basement and attic keep their original cabinetry.
 export function mediaFixtures(b:Batch,w:number,d:number,h:number,hearth:boolean,p:Palette){
-  const size=mediaSize(w),face=-d/2+.056,bottom=hearth?.956:.83;
-  if(hearth)firebox(b,size.fire,face,p);
-  else originalSurround(b,w,d,h,false,p);
-  wallScreen(b,size.tv,face,bottom,p);
+  const size=mediaSize(w),face=-d/2+.056,fit=screenFit(w,h);
+  if(!hearth)originalSurround(b,w,d,h,false,p);
+  else if(fit.fire)firebox(b,size.fire,face,p);
+  wallScreen(b,size.tv,face,hearth?fit.bottom:.83,p);
 }

@@ -7,10 +7,16 @@ export type M=T.Material;
 export type Point3=[number,number,number]; // x, plan y, height
 export class Batch {
   private pieces=new Map<M,T.BufferGeometry[]>();
+  private children:T.Group[]=[];
   private transform=new T.Matrix4();
   at(x:number,y:number,z:number,deg:number,fn:()=>void){
     const prev=this.transform;const offset=new T.Matrix4().makeRotationY(deg*Math.PI/180);offset.setPosition(x,z,-y);
     this.transform=prev.clone().multiply(offset);fn();this.transform=prev;
+  }
+  // Keep an articulated part in the current local frame instead of baking it into the batch.
+  attach(child:T.Group){
+    child.applyMatrix4(this.transform);
+    this.children.push(child);
   }
   private push(geo:T.BufferGeometry,m:M,local:T.Matrix4){
     const g=geo.index?geo.toNonIndexed():geo;g.applyMatrix4(local).applyMatrix4(this.transform);
@@ -71,12 +77,12 @@ export class Batch {
     this.push(g,m,mat);
   }
   // Shared grid vertices avoid light leaking through T-junctions between coplanar slab boxes.
-  plates(regions:{r:Rect;mat:M}[],bottom:number,top:number,side:M,rim?:(x:number,y:number)=>M){
+  plates(regions:{r:Rect;mat:M;bottom?:number}[],bottom:number,top:number,side:M,rim?:(x:number,y:number)=>M){
     const xs=[...new Set(regions.flatMap(s=>[s.r.x,s.r.X]))].sort((a,b)=>a-b);
     const ys=[...new Set(regions.flatMap(s=>[s.r.y,s.r.Y]))].sort((a,b)=>a-b);
     const grid=ys.slice(1).map((Y,j)=>xs.slice(1).map((X,i)=>{
       const x=(xs[i]+X)/2,y=(ys[j]+Y)/2;
-      return regions.find(s=>x>=s.r.x&&x<=s.r.X&&y>=s.r.y&&y<=s.r.Y)?.mat;
+      return regions.find(s=>x>=s.r.x&&x<=s.r.X&&y>=s.r.y&&y<=s.r.Y);
     }));
     type V=[number,number,number];
     const groups=new Map<M,{pos:number[];uv:number[]}>();
@@ -85,16 +91,19 @@ export class Batch {
       let g=groups.get(m);if(!g){g={pos:[],uv:[]};groups.set(m,g);}
       for(const [x,y,z] of [a,b,c,a,c,d]){g.pos.push(x,z,-y);g.uv.push(uv==='yh'?y:x,uv==='xy'?y:z);}
     };
+    const underside=(i:number,j:number)=>grid[j]?.[i]?(grid[j][i]?.bottom??bottom):top;
     for(let j=0;j<grid.length;j++)for(let i=0;i<grid[j].length;i++){
-      const m=grid[j][i];if(!m)continue;
+      const cell=grid[j][i];if(!cell)continue;
       const x=xs[i],X=xs[i+1],y=ys[j],Y=ys[j+1];
-      const a:V=[x,y,top],b:V=[X,y,top],c:V=[X,Y,top],d:V=[x,Y,top];
-      const A:V=[x,y,bottom],B:V=[X,y,bottom],C:V=[X,Y,bottom],D:V=[x,Y,bottom];
-      quad(m,a,b,c,d,'xy');quad(side,A,D,C,B,'xy');
-      if(!grid[j-1]?.[i])quad(side,A,B,b,a,'xh');
-      if(!grid[j+1]?.[i])quad(side,D,d,c,C,'xh');
-      if(!grid[j][i-1])quad(side,A,a,d,D,'yh');
-      if(!grid[j][i+1])quad(side,B,C,c,b,'yh');
+      const z=cell.bottom??bottom;
+      const A:V=[x,y,z],B:V=[X,y,z],C:V=[X,Y,z],D:V=[x,Y,z];
+      quad(cell.mat,[x,y,top],[X,y,top],[X,Y,top],[x,Y,top],'xy');quad(side,A,D,C,B,'xy');
+      // A stepped ceiling needs only the exposed part of the deeper panel's edge.
+      const south=underside(i,j-1),north=underside(i,j+1),west=underside(i-1,j),east=underside(i+1,j);
+      if(south>z)quad(side,A,B,[X,y,south],[x,y,south],'xh');
+      if(north>z)quad(side,D,[x,Y,north],[X,Y,north],C,'xh');
+      if(west>z)quad(side,A,[x,y,west],[x,Y,west],D,'yh');
+      if(east>z)quad(side,B,C,[X,Y,east],[X,y,east],'yh');
     }
     for(const [m,g] of groups){const geom=new T.BufferGeometry();geom.setAttribute('position',new T.Float32BufferAttribute(g.pos,3));geom.setAttribute('uv',new T.Float32BufferAttribute(g.uv,2));geom.computeVertexNormals();this.push(geom,m,new T.Matrix4());}
   }
@@ -121,6 +130,7 @@ export class Batch {
       geo.computeBoundingSphere();const mesh=new T.Mesh(geo,m);mesh.castShadow=!m.transparent;mesh.receiveShadow=!m.transparent;mesh.renderOrder=m.transparent?1:0;group.add(mesh);
       for(const g of gs)g.dispose();
     }
-    this.pieces.clear();return group;
+    for(const child of this.children)group.add(child);
+    this.children=[];this.pieces.clear();return group;
   }
 }

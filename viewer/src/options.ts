@@ -4,8 +4,9 @@ import { readDesign } from './gardenDesign';
 import type { Projection } from './cinemaDesign';
 import { readEntry } from './homeDesign';
 import { defaultLiving,readLiving } from './living';
-import { centralViews,isCentralPlan } from './centralDesign';
+import { centralViews,isCentralPlan,readTvHeight,tvHeightRange } from './centralDesign';
 import { readPergola } from './pergolaDesign';
+import { readLighting } from './solar';
 import { readFrontDoor } from './frontDoor';
 import { eastDoorAt,eastKitchenView,eastRun,readEastKitchen,worktopSpan,worktopView } from './eastKitchen';
 import { readNorthDining } from './northDining';
@@ -32,8 +33,7 @@ export const planChoices=[options[0],
 const selection=new URLSearchParams(typeof window==='undefined'?'':window.location.search);
 export const lightLabels={day:'Daylight',late:'Golden hour',night:'Night'};
 export type Light=keyof typeof lightLabels;
-const light=selection.get('light');
-export const initialLight:Light=light==='late'||light==='night'?light:'day';
+export const initialLight=readLighting(selection);
 export const selectedPlan=planChoices.find(o=>o.id===selection.get('plan'))??options[0];
 // Structural edits from the plan editor (walls, openings, fittings, stairs, floors).
 const modelParam=readModelEdits(selection.get('model'));
@@ -52,7 +52,7 @@ export function designSettings(params:URLSearchParams){
   return {...readDesign(params,sketch),...readEntry(params),...readPergola(params),...doorDesign,
     ...readEastKitchen(params,east,doorDesign),openWest:switchbackPlan&&params.get('westWall')==='off',
     ...(central||sketch?defaultLiving:readLiving(params)),...readNorthDining(params,selectedPlan.id),
-    centralTv:northTv||central&&params.get('centralTv')==='on'};
+    centralTv:northTv||central&&params.get('centralTv')==='on',tvHeight:central?readTvHeight(params):tvHeightRange.max};
 }
 export const initialDesign=designSettings(selection);
 export const startCentralView=central?Object.entries(centralViews).find(([id])=>id===selection.get('view'))?.[1]:undefined;

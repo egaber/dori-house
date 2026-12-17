@@ -7,7 +7,7 @@ import { visibleWalls } from './gardenDesign';
 import { defaultFrontDoor } from './frontDoor';
 import { clearKitchenGlass,eastBank } from './eastKitchen';
 import { cinemaScreen,eastGlass } from './cinemaDesign';
-import { centralHearth } from './centralDesign';
+import { centralHearth,tvTop,tvTransom } from './centralDesign';
 import type { GardenDesign,GroundOptions } from './gardenDesign';
 import type { Level,Rect } from './plan';
 import type { Palette } from './materials';
@@ -44,7 +44,7 @@ export class RoomLight {
     const indoor=interior&&l.floor.some(r=>inside(r,x,y));
     const walls=visibleWalls(l,glazing,{...defaultFrontDoor,...entry});
     const blockers=indoor?walls.flatMap(w=>wallParts(w,l.clear)).filter(s=>s.type==='wall'&&s.bottom<1.6&&s.top>1.6).map(s=>s.bounds):[];
-    const covered=l.central&&entry.centralTv;
+    const covered=l.central&&entry.centralTv&&tvTop(l,entry.tvHeight)>1.6;
     const bank=l.eastKitchen&&entry.eastCabinets?footprint(eastBank(entry)):undefined;
     if(indoor){
       if(covered)blockers.push(footprint(centralHearth));
@@ -62,7 +62,7 @@ export class RoomLight {
       const occlusion=g.id===eastGlass&&screenDown?Math.min(g.w,cinemaScreen.width)*coveredHeight/area:0;
       const open=(1-occlusion)*(g.glass==='frosted'?.90:g.glass==='reeded'?.96:1);
       return {id:g.id!,px,py,dx,dy,z:sillOf(g)+g.h/2,w:g.w,h:g.h,open,score:open*area/(1+(px-x)**2+(py-y)**2)};
-    })).filter(v=>!blockers.some(r=>crosses(x,y,v.px,v.py,r))).sort((a,b)=>b.score-a.score).slice(0,3):[];
+    })).filter(v=>!blockers.some(r=>!(v.id===tvTransom&&inside(r,v.px,v.py))&&crosses(x,y,v.px,v.py,r))).sort((a,b)=>b.score-a.score).slice(0,3):[];
     const next=[l.id,light,indoor,fast,screenDown,covered,bank?.y,entry.worktopWindow,entry.openWest,Math.floor(x/4),Math.floor(y/5),...apertures.map(g=>g.id).sort()].join('/');
     if(next===this.key)return;this.key=next;
     this.portals.forEach((a,i)=>{

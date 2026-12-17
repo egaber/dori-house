@@ -1,4 +1,5 @@
 import { Batch } from './batch';
+import { hinged,wardrobeCase } from './cabinets';
 import type { M,Point3 } from './batch';
 import type { Palette } from './materials';
 import { wardrobeHeight } from './plan';
@@ -64,18 +65,20 @@ export function caneChair(b:Batch,w:number,d:number,p:Palette,stool=false,highBa
 export function closedCloset(b:Batch,w:number,d:number,ceil:number,p:Pick<Palette,'lacquer'|'edge'|'bronze'>){
   const height=wardrobeHeight(ceil),top=.029,kick=.067,gap=.0045,n=Math.max(1,Math.round((w-.032)/.55)),bay=(w-.032)/n;
   b.box(0,.009,0,w-.026,d-.056,kick,p.lacquer);
-  b.box(0,.012,kick,w,d-.024,height-kick,p.lacquer);
-  b.box(0,-d/2+.023,kick,w-.027,.013,height-kick-top,p.edge);
+  wardrobeCase(b,w,d,height,p.lacquer,p.edge);
   const split=Math.min(height-top,2.27);
   for(let j=0;j<n;j++){
-    const x=(j-(n-1)/2)*bay;
+    const x=(j-(n-1)/2)*bay,hand=j%2?-1:1;
     for(const [a,z] of [[kick,split],[split,height-top]]){
-      if(z-a>.055)b.box(x,-d/2+.012,a+gap*.5,bay-gap,.025,z-a-gap,p.lacquer,.002);
+      if(z-a<=.055)continue;
+      hinged(b,x,-d/2,bay,hand,(leaf,u)=>{
+        leaf.box(u,.012,a+gap*.5,bay-gap,.025,z-a-gap,p.lacquer,.002);
+        if(a!==kick)return;
+        const px=u+hand*(bay*.5-.043);
+        leaf.rod(px,-.022,.979,px,-.022,1.197,.0065,p.bronze,.0065,10);
+        for(const h of [.988,1.187])leaf.rod(px,0,h,px,-.022,h,.007,p.bronze);
+      });
     }
-    const px=x+(j%2?-1:1)*(bay*.5-.043);
-    // Fine champagne pulls, with both standoffs rooted in the closed door.
-    b.rod(px,-d/2-.022,.979,px,-d/2-.022,1.197,.0065,p.bronze,.0065,10);
-    for(const z of [.988,1.187])b.rod(px,-d/2,z,px,-d/2-.022,z,.007,p.bronze);
   }
   b.box(0,-d/2+.011,height-top,w,.025,top,p.lacquer);
 }

@@ -8,6 +8,7 @@ import type { Stair } from './navigation';
 import { isFrontGap } from './frontDoor';
 import { welcomeWall } from './stairAccess';
 import { northEntry } from './homeDesign';
+import { catalog,type CatalogId } from './catalog';
 import { openingKey,type Variations } from './edits';
 
 export type Kind='wall'|'gap'|'item'|'stair'|'slab'|'set';
@@ -178,7 +179,7 @@ export function gapWarning(w:Wall){
 }
 
 // ---------- Items ----------
-type ItemChange=Partial<{x:number;y:number;a:number;w:number;d:number}>;
+type ItemChange=Partial<{x:number;y:number;a:number;w:number;d:number;mountCm:number}>;
 export function editItem(doc:ModelEdits,ref:ItemRef,change:ItemChange):ModelEdits{
   if(ref.added)return changeNewItem(doc,ref.key,change);
   return setItemEdit(doc,ref.key,{...doc.items?.[ref.key],...change});
@@ -193,10 +194,17 @@ export function restoreItem(doc:ModelEdits,key:string):ModelEdits{
 // Assemblies that the house builds around one source keep a single copy.
 const single=new Set<Item['k']>(['island','kitchen','fridge','entryCloset','shoeBench','outdoorKitchen','media','dining']);
 export const canCopy=(i:Item)=>!single.has(i.k)&&!(i.k==='closet'&&i.style===1);
+export function addCatalogItem(doc:ModelEdits,level:Id,from:CatalogId,[x,y]:Pt,bounds?:Rect){
+  const {w,d}=catalog[from].piece;
+  const size=bounds?{x:(bounds.x+bounds.X)/2,y:(bounds.y+bounds.Y)/2,w:bounds.X-bounds.x,d:bounds.Y-bounds.y}:{x,y,w,d};
+  return addItem(doc,{level,from,a:0,...size});
+}
 export function copyItem(doc:ModelEdits,l:Level,ref:ItemRef):[ModelEdits,string]{
-  const from=ref.added?doc.newItems?.find(n=>n.id===ref.key)?.from:ref.key;
+  const original=ref.added?doc.newItems?.find(n=>n.id===ref.key):undefined;
   const i=ref.item,shift=Math.max(.3,Math.min(i.w,i.d)*.5);
-  return addItem(doc,{level:l.id as Id,from:from!,x:i.x+shift,y:i.y-shift,a:i.a,w:i.w,d:i.d});
+  const x=i.x+(i.k==='outlet'&&i.a%180?0:shift),y=i.y-(i.k==='outlet'&&!(i.a%180)?0:shift);
+  return addItem(doc,{level:l.id,from:original?.from??ref.key,x,y,a:i.a,w:i.w,d:i.d,
+    ...(original?.mountCm!==undefined?{mountCm:original.mountCm}:{})});
 }
 export const itemNames:Partial<Record<Item['k'],string>>={
   sofa:'Sofa',lounge:'Lounge chair',entryArmchair:'Armchair',armchair:'Armchair',coffee:'Coffee table',hamper:'Basket',
@@ -205,7 +213,7 @@ export const itemNames:Partial<Record<Item['k'],string>>={
   shelf:'Shelving',lamp:'Floor lamp',shoeBench:'Shoe bench',patioSeat:'Garden seat',patioTable:'Garden table',
   outdoorKitchen:'Outdoor kitchen',kitchen:'Kitchen run',island:'Kitchen island',fridge:'Fridge & tall units',
 };
-export const itemName=(i:Item)=>i.k==='media'&&i.style===1?'TV & fireplace wall':itemNames[i.k]??i.k;
+export const itemName=(i:Item)=>'mountCm' in i?catalog[i.k].name:i.k==='media'&&i.style===1?'TV & fireplace wall':itemNames[i.k]??i.k;
 // Drop the layout A/B entries of a copied piece or an added window that no longer exists.
 export function pruneFurniture(book:Variations,level:Id,piece?:string,windowId?:string):Variations{
   function strip<T>(map:Readonly<Record<string,T>>|undefined,key:string|undefined){

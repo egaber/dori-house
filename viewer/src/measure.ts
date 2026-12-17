@@ -59,6 +59,9 @@ function usable(m:T.Mesh){
   const list=Array.isArray(m.material)?m.material:[m.material];
   return !!m.geometry.getAttribute('position')&&list.some(q=>q.visible&&q.colorWrite!==false&&(!q.transparent||q.opacity>.02));
 }
+function collectMeshes(root:T.Object3D,out:T.Mesh[]){
+  root.traverseVisible(o=>{if(o instanceof T.Mesh&&!(o instanceof T.InstancedMesh)&&!(o instanceof T.SkinnedMesh)&&usable(o))out.push(o);});
+}
 // Hit testing against the visible model with lazily built, non-destructive BVHs.
 export class Picker {
   private ray=new T.Raycaster();
@@ -70,7 +73,7 @@ export class Picker {
   private list(){
     if(!this.meshes){
       const out:T.Mesh[]=[];
-      this.root.traverseVisible(o=>{if(o instanceof T.Mesh&&!(o instanceof T.InstancedMesh)&&!(o instanceof T.SkinnedMesh)&&usable(o))out.push(o);});
+      collectMeshes(this.root,out);
       this.meshes=out;
     }
     return this.meshes;
@@ -79,6 +82,23 @@ export class Picker {
     const g=m.geometry;
     if(!g.boundsTree)g.boundsTree=new MeshBVH(g,{indirect:true});
     if(m.raycast!==acceleratedRaycast)m.raycast=acceleratedRaycast;
+    return g.boundsTree;
+  }
+  // Reuse nearby mesh trees for every step of one sweep, in the fixed mount's coordinates.
+  boxTest(mount:T.Group,moving:T.Group,sweep:T.Box3,extra:T.Object3D[]=[]){
+    this.root.updateMatrixWorld(true);
+    const bounds=sweep.clone().applyMatrix4(mount.matrixWorld),box=new T.Box3(),matrix=new T.Matrix4();
+    const meshes=[...this.list()];
+    for(const group of extra)collectMeshes(group,meshes);
+    const obstacles=meshes.flatMap(m=>{
+      if(m.parent===moving)return [];
+      const g=m.geometry;
+      if(!g.boundingBox)g.computeBoundingBox();
+      if(!box.copy(g.boundingBox!).applyMatrix4(m.matrixWorld).intersectsBox(bounds))return [];
+      return [{tree:this.prepare(m),local:m.matrixWorld.clone().invert().multiply(mount.matrixWorld)}];
+    });
+    return (region:T.Box3,turn?:T.Matrix4)=>obstacles.some(({tree,local})=>
+      tree.intersectsBox(region,turn?matrix.multiplyMatrices(local,turn):local));
   }
   // Spread the one-off BVH work over idle slices so the first click stays responsive.
   warm(){

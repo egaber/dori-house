@@ -1,5 +1,7 @@
 import type { Gap,Id,Item,Level,Rect,Wall } from './plan';
 import type { GlassStyle } from './edits';
+import { catalog,isCatalogId,validCatalogSize } from './catalog';
+import { installed } from './plan';
 
 // Structural edits from the plan editor. Every element is addressed by its
 // original geometry, so a saved design still opens after unrelated model
@@ -16,7 +18,7 @@ export interface SlabEdit { x?:number; y?:number; X?:number; Y?:number; deleted?
 export interface NewWall { id:string; level:Id; axis:'x'|'y'; line:number; lo:number; hi:number; t:number; height?:number }
 export type NewGapKind='door'|'window'|'opening';
 export interface NewGap { id:string; wall:string; kind:NewGapKind; at:number; w:number; h:number; sill?:number; swing?:1|-1; glass?:GlassStyle }
-export interface NewItem { id:string; level:Id; from:string; x:number; y:number; a:number; w:number; d:number }
+export interface NewItem { id:string; level:Id; from:string; x:number; y:number; a:number; w:number; d:number; mountCm?:number }
 export interface NewSlab { id:string; level:Id; kind:SlabKind; x:number; y:number; X:number; Y:number }
 export interface ModelEdits {
   readonly walls?:Readonly<Record<string,WallEdit>>;
@@ -89,9 +91,10 @@ function validGap(v:unknown):v is NewGap{
       sill:x=>num(x,0,12),swing:side,glass})&&coord(v.at)&&num(v.w,.1,25)&&num(v.h,.1,12);
 }
 function validItem(v:unknown):v is NewItem{
-  return plain(v)&&typeof v.id==='string'&&newItemId.test(v.id)&&levelId(v.level)&&typeof v.from==='string'&&itemPattern.test(v.from)&&
-    fields(v,{id:()=>true,level:()=>true,from:()=>true,x:coord,y:coord,a:x=>num(x,-360,360),w:x=>num(x,.02,30),d:x=>num(x,.02,30)})&&
-    coord(v.x)&&coord(v.y)&&num(v.a,-360,360)&&num(v.w,.02,30)&&num(v.d,.02,30);
+  return plain(v)&&typeof v.id==='string'&&newItemId.test(v.id)&&levelId(v.level)&&typeof v.from==='string'&&
+    fields(v,{id:()=>true,level:()=>true,from:()=>true,x:coord,y:coord,a:x=>num(x,-360,360),w:x=>num(x,.02,30),d:x=>num(x,.02,30),mountCm:Number.isInteger})&&
+    coord(v.x)&&coord(v.y)&&num(v.a,-360,360)&&num(v.w,.02,30)&&num(v.d,.02,30)&&
+    (isCatalogId(v.from)?validCatalogSize(v.from,v.level,v.w,v.d,v.a,v.mountCm):itemPattern.test(v.from)&&v.mountCm===undefined);
 }
 function validSlab(v:unknown):v is NewSlab{
   return plain(v)&&typeof v.id==='string'&&newSlabId.test(v.id)&&levelId(v.level)&&(slabKinds as readonly unknown[]).includes(v.kind)&&
@@ -328,8 +331,9 @@ function build(doc:ModelEdits){
     if(e.deleted)i.deleted=true;
   }
   for(const n of doc.newItems??[]){
-    const source=byKey.items.get(n.from);if(!source)continue;
-    const copy={...source,x:n.x,y:n.y,a:n.a,w:n.w,d:n.d} as Item;
+    const source=isCatalogId(n.from)?catalog[n.from].piece:byKey.items.get(n.from);if(!source)continue;
+    const copy:Item={...source,x:n.x,y:n.y,a:n.a,w:n.w,d:n.d};
+    if(installed(copy)&&n.mountCm!==undefined)copy.mountCm=n.mountCm;
     delete copy.deleted;delete copy.editScale;
     created.items.set(copy,n.id);homeKeys.set(copy,`${n.level}-${copy.k}-${n.id}`);
     for(const array of levelArrays(n.level,'items'))array.push(copy);

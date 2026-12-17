@@ -12,7 +12,7 @@ import { worktopSpan } from './eastKitchen';
 import { separateGlass } from './glassLayer';
 import type { Glazing } from './gardenDesign';
 import { buildTvWall } from './media';
-import { centralHearth,type CentralDesign } from './centralDesign';
+import { centralHearth,tvTop,tvTransom,type CentralDesign } from './centralDesign';
 import type { TvWall,StairWall,StairStyle,Railing,OfficeLayout } from './options';
 import type { ArmchairStyle } from './seating';
 import { floors, floorTiles, stairs,enclosureParts,basementFlight,landingGuards,soffit,gardenUp,westFlight } from './navigation';
@@ -22,7 +22,8 @@ import { buildFrontEntrance } from './frontDoorMesh';
 import { defaultFrontDoor,isFrontWall,porchSide,type FrontDoorDesign } from './frontDoor';
 import { defaultEntry,northEntry } from './homeDesign';
 import type { EntryDesign } from './homeDesign';
-import { buildEntry } from './homeGeometry';
+import { buildEntry,buildCeilingSlab } from './homeGeometry';
+import { ceilingDrop } from './homeDesign';
 import { buildPergola } from './pergola';
 import { defaultPergola,type PergolaDesign } from './pergolaDesign';
 import { welcomeWall } from './stairAccess';
@@ -102,7 +103,7 @@ function walls(l:Level,b:Batch,p:Palette,cap:number,sections:Wall[]){
       }
       // A doorless opening added in the plan editor has plain plaster returns.
       if(!g.leaf&&!g.id)continue;
-      const lo=g.at,hi=g.at+g.w,s=sillOf(g),top=s+g.h, jamb=g.leaf==='entrance'?.04:.035,mat=g.leaf==='entrance'?p.black:p.coal;
+      const lo=g.at,hi=g.at+g.w,s=sillOf(g),top=s+g.h, jamb=g.leaf==='entrance'?.04:Math.min(.035,g.h/4),mat=g.leaf==='entrance'?p.black:p.coal;
       const panoramic=g.id?.startsWith('Panorama');
       bar(lo,lo+jamb,g.id?.078:w.t+.017,s,g.h,mat);bar(hi-jamb,hi,g.id?.078:w.t+.017,s,g.h,mat);
       bar(lo,hi,g.id?.078:w.t+.017,top-jamb,jamb,mat);
@@ -120,13 +121,13 @@ function walls(l:Level,b:Batch,p:Palette,cap:number,sections:Wall[]){
           }
         }
       }else if(g.id){
-        bar(lo,hi,.083,s,g.pass?.012:.032,mat);
+        bar(lo,hi,.083,s,g.pass?.012:Math.min(.032,jamb),mat);
         if(g.muntins){
           // Slim black steel glazing bars divide the worktop window into French panes.
           const cols=Math.max(2,Math.round(g.w/.5)),rows=Math.max(3,Math.round(g.h/.54));
           for(let j=1;j<cols;j++){const x=lo+g.w*j/cols;bar(x-.0105,x+.0105,.046,s,g.h,mat);}
           for(let k=1;k<rows;k++){const z=s+g.h*k/rows;bar(lo,hi,.046,z-.0105,.021,mat);}
-        }else if(!panoramic&&g.w>=1.40){
+        }else if(!panoramic&&g.id!==tvTransom&&g.w>=1.40){
           const n=g.pass?1:Math.max(1,Math.floor(g.w/1.26)),step=g.w/(n+1);
           for(let j=1;j<=n;j++){const pos=g.pass?lo+g.w*.46:lo+step*j;bar(pos-.011,pos+.011,.048,s,g.h,mat);}
         }
@@ -187,7 +188,7 @@ export function buildGardenFront(l:Level,p:Palette){
     return panels.get(selected)?.position(walking,x,y)??false;
   }
   function select(mode:Glazing,cm=worktopSpan.min,d:Arrangement&Partial<CentralDesign>={}){
-    design={furniture:d.furniture,centralTv:d.centralTv??design.centralTv};
+    design={furniture:d.furniture,centralTv:d.centralTv??design.centralTv,tvHeight:d.tvHeight};
     const front=gardenFront(l,mode,cm,design);
     if(signatures.get(mode)!==JSON.stringify(front)){
       for(const [group,cap] of [[full[mode],l.clear],[cut[mode],.99]] as const){
@@ -198,8 +199,8 @@ export function buildGardenFront(l:Level,p:Palette){
     selected=mode;
     for(const parts of [full,cut])for(const group of Object.values(parts))group.visible=group===parts[mode];
   }
-  function selectTv(centralTv:boolean){
-    if(l.central&&!!design.centralTv!==centralTv)select(selected,undefined,{...design,centralTv});
+  function selectTv(centralTv:boolean,tvHeight?:number){
+    if(l.central&&(!!design.centralTv!==centralTv||design.tvHeight!==tvHeight))select(selected,undefined,{...design,centralTv,tvHeight});
   }
   select('plan');
   return {full,cut,select,selectTv,position};
@@ -342,7 +343,7 @@ function buildCeiling(l:Level,p:Palette){
   }
   const next=({B:'G',G:'F',F:'A'} as const)[l.id];
   const ceilingTop=byId[next].ffl-l.ffl-.195;
-  roof.plates(floorTiles(l,true).map(t=>({r:t.r,mat:p.roof})),l.clear,ceilingTop,p.roof);
+  buildCeilingSlab(l,roof,p,ceilingTop);
   if(l.openAbove){
     // The recessed north entrance is outdoors. Keep its canopy below the high window.
     const porch=l.walls.find(w=>w.gaps.some(g=>g.id==='G02'&&g.leaf==='entrance'));
@@ -396,14 +397,24 @@ function buildNorthSeating(l:Level,p:Palette,style:ArmchairStyle,design:LivingDe
   return {group,armchairs,select};
 }
 function buildCentralWall(l:Level,p:Palette){
-  const unit=new Batch(),pair=new Batch(),i=centralHearth;
-  furnish(unit,i,p,l.clear);
-  const group=unit.finish('Central TV & fireplace'),surround=buildTvWall(i,l.clear,p);
-  group.add(surround.group);
+  const group=new Group(),pair=new Batch(),i=centralHearth;
+  group.name='Central TV & fireplace';
   centralFittings(l,pair,p);
   const lights=pair.finish('Central fireplace spots');
-  function select(visible:boolean,finish:TvWall){
+  let top=0,surround:ReturnType<typeof buildTvWall>|undefined;
+  function select(visible:boolean,finish:TvWall,cm?:number){
     group.visible=lights.visible=visible;
+    if(!visible)return;
+    const h=tvTop(l,cm);
+    if(!surround||top!==h){
+      releaseSection(group);
+      const unit=new Batch();
+      furnish(unit,i,p,h);
+      surround=buildTvWall(i,h,p);
+      group.add(unit.finish('Screen and hearth'),surround.group);
+      separateGlass(group);
+      top=h;
+    }
     surround.select(finish);
   }
   return {group,lights,select};
@@ -436,6 +447,7 @@ export function buildLevel(l:Level,p:Palette,style:ArmchairStyle='upholstered',d
   for(const i of shared.items){
     // Fittings removed in the plan editor are omitted; loose pieces hide when arranged.
     if(i.deleted&&!movable(i))continue;
+    if('mountCm' in i&&i.k!=='outlet')continue;
     if(northEntry(l,i)||northSeat(l,i))continue;
     if(southSeating.includes(i)||i.k==='entryArmchair'||(l.id==='G'&&(i.k==='island'||i.k==='kitchen'||(i.k==='fridge'&&i.fit==='tower'))))continue;
     if(movable(i))nodes.set(i,looseModel(i,p,l.clear,`${l.id}: ${i.k}`));
@@ -483,14 +495,14 @@ export function buildLevel(l:Level,p:Palette,style:ArmchairStyle='upholstered',d
   });
   const west=hasWestWall(l)?buildWestSide(l,p,full,cut,group):undefined;
   const stairFaces=[...full.children,...cut.children,...(west?.panels.flatMap(q=>q.children)??[])].filter((o):o is Mesh=>o instanceof Mesh&&o.material===p.exposedConcrete);
-  function selectWalls(tvWall:TvWall,stairWall:StairWall,southTv:TvWall='concrete',centralTv=false,openWest=false,railing:Railing='mesh'){
-    gardenWall?.selectTv(centralTv);
-    central?.select(centralTv,tvWall);
+  function selectWalls(tvWall:TvWall,stairWall:StairWall,southTv:TvWall='concrete',centralTv=false,openWest=false,railing:Railing='mesh',tvHeight?:number){
+    gardenWall?.selectTv(centralTv,tvHeight);
+    central?.select(centralTv,tvWall,tvHeight);
     west?.select(openWest,railing);
     for(const {tv,south} of surrounds)tv.select(south?southTv:tvWall);
     for(const face of stairFaces)face.material=stairWall==='concrete'?p.exposedConcrete:p.plaster;
   }
-  selectWalls('original','plaster','concrete',design.centralTv,design.openWest);
+  selectWalls('original','plaster','concrete',design.centralTv,design.openWest,undefined,design.tvHeight);
   group.add(floor,full,cut,ceiling,furniture);group.position.set(l.offset[0],l.ffl,-l.offset[1]);
   cut.visible=false;group.name=l.name;
   const doors=buildDoors({...l,walls:l.walls.filter(w=>w!==welcomeWall&&!isFrontWall(l,w))},p);
@@ -568,6 +580,18 @@ export function buildLevel(l:Level,p:Palette,style:ArmchairStyle='upholstered',d
   for(const [source,node] of nodes)node.userData.furniture=pieceKey(l,source);
   if(dining)dining.group.userData.furniture=southSet;
   if(northDining)northDining.group.userData.furniture=northSet;
+  const pendants:Group[]=[];
+  furniture.traverse(o=>{if(o instanceof Group&&o.userData.suspended)pendants.push(o);});
+  function fitPendants(){
+    for(const light of pendants){
+      light.updateWorldMatrix(true,false);
+      const e=light.matrixWorld.elements,scale=light.parent!.matrixWorld.elements[5];
+      const drop=ceilingDrop(l,[e[12]-l.offset[0],-e[14]-l.offset[1]]);
+      // Island/table scale and position may change; keep the canopy on the finished ceiling.
+      light.position.y=(l.clear-drop)/scale-l.clear;
+    }
+  }
+  fitPendants();
   function arrange(d:Setup){
     const positions=withFurniture(l,d);
     const dx=(d.southSetback??defaultSetback)/100;
@@ -581,6 +605,7 @@ export function buildLevel(l:Level,p:Palette,style:ArmchairStyle='upholstered',d
     if(dining)placeFurniture(dining.group,southTable(d));
     northDining?.select(northDiningAt(d));
     kitchen?.place(d);
+    fitPendants();
   }
   return {group,full,cut,ceiling,furniture,doors,armchairs,kitchen,dining,northDining,seating,living,gardenWall,southPanels,landing,selectWalls,selectOffice,selectEntry,selectDoor,selectOpenings,selectPergola,arrange};
 }

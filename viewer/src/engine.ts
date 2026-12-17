@@ -34,15 +34,17 @@ import { selectedPlan } from './options';
 import { defaultPergola,pergolaKeys,pergolaLayout,pergolaPositionKeys,type PergolaDesign } from './pergolaDesign';
 import { withEntry } from './entry';
 import type { TvWall,StairWall,StairStyle,Railing,Light,OfficeLayout } from './options';
+import type { Lighting,SunPosition } from './solar';
 import { buildLevel,buildStairs } from './architecture';
 import { Annotator,Picker,align,furnitureTags,metres,reading,roomSpan } from './measure';
 import type { Reading } from './measure';
-import { openingsFor,visibleWalls,withFitOut } from './gardenDesign';
+import { cabinetAt,type CabinetPart } from './cabinets';
+import { isGardenIsland,islandLayout,openingsFor,visibleWalls,withFitOut } from './gardenDesign';
 import { garden } from './garden';
 import { photographedSite,initialSite,setSiteNight } from './site';
 import { southStreet } from './street';
 import type { SiteMode } from './site';
-import { levels,byId,layouts,bridgeView,officeView,bridgeDeck,roofView,roofFloorView,pergolaAbove } from './levels';
+import { levels,byId,layouts,bridgeView,officeView,bridgeDeck,roofView,roofFloorView,pergolaAbove,gardenAbove } from './levels';
 import { EYE,move,standing,tryStep,reachableBench,atOffice,closedOffice,onOfficeThreshold,walkLimits,clearAt,ensureNavigation } from './navigation';
 import type { Pose,BenchSpot } from './navigation';
 import { inside,placedPoint,sillOf } from './plan';
@@ -64,10 +66,14 @@ export interface Finishes extends GardenDesign,EntryDesign,PergolaDesign,LivingD
   rail:RailFinish; stairs:StairStyle; railing:Railing; chairs:ArmchairStyle; site:SiteMode; tvWall:TvWall; southTv:TvWall; stairWall:StairWall;
 }
 export interface Room { w:number; d:number; h:number|null }
-export interface Measuring { measuring:boolean; dimensions:boolean; tape:Reading|null; anchored:boolean; aligned:boolean; tapes:number; room:Room|null }
-export interface State extends Finishes, Measuring { id:Id; mode:Mode; quality:Quality; light:Light; zoom:number; minZoom:number; maxZoom:number; x:number; y:number; yaw:number; spot:string; locked:boolean; seated:boolean; canSit:false|'entry'|'garden'|'cinema'; officeOpen:boolean|null; cinemaBusy:boolean }
-const noMeasure:Measuring={measuring:false,dimensions:false,tape:null,anchored:false,aligned:false,tapes:0,room:null};
-export const initial:State={...initialDesign,...noMeasure,id:'G',mode:'walk',quality:'standard',light:initialLight,rail:initialRail,chairs:initialChairs,site:initialSite,
+interface CabinetPreview { level:Id; label:string; blocked:boolean; opened:number }
+export interface Measuring { measuring:boolean; dimensions:boolean; tape:Reading|null; anchored:boolean; aligned:boolean; tapes:number; room:Room|null; cabinet:CabinetPreview|null }
+export interface State extends Finishes, Measuring { id:Id; mode:Mode; quality:Quality; light:Light; solar:SunPosition|null; zoom:number; minZoom:number; maxZoom:number; x:number; y:number; yaw:number; spot:string; locked:boolean; seated:boolean; canSit:false|'entry'|'garden'|'cinema'; officeOpen:boolean|null; cinemaBusy:boolean }
+function lightingState(choice:Lighting){
+  return typeof choice==='string'?{light:choice,solar:null}:{light:choice.sky,solar:choice};
+}
+const noMeasure:Measuring={measuring:false,dimensions:false,tape:null,anchored:false,aligned:false,tapes:0,room:null,cabinet:null};
+export const initial:State={...initialDesign,...noMeasure,...lightingState(initialLight??'day'),id:'G',mode:'walk',quality:'standard',rail:initialRail,chairs:initialChairs,site:initialSite,
   stairs:initialStairs,railing:initialRailing,office:initialOffice,roofFloor:initialRoofFloor,
   projection:initialProjection,cinemaBusy:false,furniture:emptyVariations(),
   tvWall:initialTvWall,southTv:initialSouthTv,stairWall:initialStairWall,zoom:100,minZoom:50,maxZoom:200,x:11.19,y:11.75,yaw:0,spot:'Garden living',locked:false,seated:false,canSit:false,officeOpen:null};
@@ -143,6 +149,8 @@ export class Tour {
   private pose:Pose={x:11.08,y:11.56,h:.01,id:'G'};
   private marks:Annotator|null;
   private picker:Picker;
+  private opened=new Set<CabinetPart>();
+  private movingCabinet?:{part:CabinetPart;from:number;to:number;time:number};
   private privacyMaterials:T.Material[];
   private tapes:{a:T.Vector3;b:T.Vector3}[]=[];
   private anchor:T.Vector3|null=null;
@@ -179,6 +187,7 @@ export class Tour {
     for(const l of levels){const model=buildLevel(l,p,this.state.chairs,this.state);this.scene.add(model.group);this.models.set(l.id,model);}
     if(!loaded)this.message('The edits do not fit this plan. Opened the original furniture and windows.');
     else if(modelUnreadable)this.message('The plan editor changes in this address are damaged. Opened the plan without them.');
+    else if(!initialLight)this.message('Invalid lighting or Israeli local time in this address. Opened with Daylight.');
     this.arrangeModels();
     if(byId.G.cinema){
       this.cinema=buildCinema(byId.G.clear,p,sunsetFrame(),initialProjection);
@@ -346,6 +355,7 @@ export class Tour {
   // Rebuild the house after plan editor changes, keeping the view, finishes and lighting.
   rebuildModel(){
     ensureNavigation();
+    this.resetCabinets();
     if(this.seatedAt)this.stand();
     const p=this.paints,old:T.Object3D[]=[];
     if(this.cinema)this.cinema.group.parent?.remove(this.cinema.group);
@@ -447,7 +457,7 @@ export class Tour {
   private bindTable(o:AddEventListenerOptions){
     const c=this.canvas;
     c.addEventListener('pointerdown',e=>{
-      if(!this.tableEdit||this.disabled||e.button!==0||this.state.measuring||document.pointerLockElement===c)return;
+      if(!this.tableEdit||this.disabled||e.button!==0||this.state.measuring||this.state.cabinet||document.pointerLockElement===c)return;
       const grab=this.grabTable(e.clientX,e.clientY);if(!grab)return;
       e.stopImmediatePropagation();e.preventDefault();
       const [x,y]=northDiningAt(this.state).northTable;
@@ -462,7 +472,7 @@ export class Tour {
         return;
       }
       if(e.target!==c||this.editingFurniture)return;
-      const over=this.tableEdit&&!this.disabled&&!this.state.measuring&&!!this.grabTable(e.clientX,e.clientY);
+      const over=this.tableEdit&&!this.disabled&&!this.state.measuring&&!this.state.cabinet&&!!this.grabTable(e.clientX,e.clientY);
       const cursor=over?'move':'';if(c.style.cursor!==cursor)c.style.cursor=cursor;
     },o);
     const drop=(e:PointerEvent)=>{
@@ -565,6 +575,60 @@ export class Tour {
     const pos=stepAside(stop.pos,stop.look,open)??l.stops.find(s=>open(s.pos))?.pos;
     return pos?{...stop,pos}:stop;
   }
+  frameDrawers(){
+    const g=this.rooms.G,i=withFitOut(g,this.state,withFurniture(g,this.state)).find(isGardenIsland);
+    if(!i||i.deleted){this.message('Restore the garden island to see its drawers.');return;}
+    const {hand,deep,back,drawers,pitch}=islandLayout(i),scale=i.editScale??1;
+    const u=hand*(deep+(Math.floor((drawers-1)/2)+.5)*pitch),look=placedPoint(i,u,back+.022);
+    const pos=placedPoint(i,u,back+.022+.80/scale);
+    this.setStop(g,{name:'Island drawers',pos,look,pitch:-Math.atan2(EYE-.49*scale,.80)});
+    this.state.mode='walk';this.applyView();
+  }
+  private resetCabinets(on=!!this.state.cabinet){
+    if(!on&&!this.state.cabinet)return;
+    this.movingCabinet?.part.set(0);this.movingCabinet=undefined;
+    for(const part of this.opened)part.set(0);
+    this.opened.clear();
+    this.state.cabinet=on?{level:this.state.id,label:'Tap a drawer or wardrobe door',blocked:false,opened:0}:null;
+    this.renderer.shadowMap.needsUpdate=true;this.reality?.invalidate();
+  }
+  inspectCabinets(on:boolean){
+    if(!on&&!this.state.cabinet)return;
+    if(on&&this.state.mode==='house'){this.message('Use Walk or Cutaway to inspect cabinets.');return;}
+    if(on){
+      this.measure(false);
+      if(!this.state.cabinet)this.picker.warm();
+    }
+    this.resetCabinets(on);this.emit();this.drawSoon();
+  }
+  private toggleCabinet(at:Pt){
+    const hit=this.pick(at),part=cabinetAt(hit?.object??null);
+    if(!part){this.message('Select a drawer front or a wardrobe door. Drag to look around.');return;}
+    // Finish the previous move before testing this part against its neighbours.
+    this.advanceCabinet(1);
+    const model=this.models.get(this.state.id)!;
+    const extra=model.cut.visible?[...model.full.children,...model.ceiling.children]:[];
+    const closing=this.opened.has(part),to=closing?0:part.clearance(this.picker,extra);
+    if(to>0)this.opened.add(part);else this.opened.delete(part);
+    const door=part.motion.kind==='door',name=door?'Door':'Drawer',unit=door?'°':' cm';
+    const full=part.extent,blocked=!closing&&to<1;
+    const distance=blocked?`${Math.floor(to*full*10)/10} / ${Math.round(full*10)/10}`:`${Math.round(full*10)/10}`;
+    const label=closing?`${name} closed`:`${name} · ${blocked?'Blocked':'Full'} ${distance}${unit}`;
+    this.state.cabinet={level:this.state.id,label,blocked,opened:this.opened.size};
+    this.movingCabinet={part,from:part.amount,to,time:0};
+    if(window.matchMedia('(prefers-reduced-motion: reduce)').matches)this.advanceCabinet(1);
+    this.emit();this.drawSoon();
+  }
+  private advanceCabinet(dt:number){
+    const move=this.movingCabinet;
+    if(!move)return false;
+    const t=move.time=Math.min(1,move.time+dt/.34);
+    move.part.set(move.from+(move.to-move.from)*t*t*(3-2*t));
+    this.dirty=true;this.renderer.shadowMap.needsUpdate=true;
+    if(t<1)return true;
+    this.movingCabinet=undefined;this.reality?.invalidate();
+    return false;
+  }
   private bindMeasure(o:AddEventListenerOptions){
     const c=this.canvas,local=(e:PointerEvent):Pt=>{const r=c.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top];};
     c.addEventListener('pointerdown',e=>{
@@ -581,14 +645,20 @@ export class Tour {
     c.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse'&&this.cursor){this.cursor=null;this.markSoon();}},o);
     const release=(e:PointerEvent)=>{
       const p=this.presses.get(e.pointerId);this.presses.delete(e.pointerId);
-      if(e.type!=='pointerup'||!p||p.moved||this.presses.size||!this.state.measuring||this.disabled)return;
+      if(e.type!=='pointerup'||!p||p.moved||this.presses.size||this.disabled||this.editingFurniture||this.tableDrag)return;
+      if(this.state.cabinet){
+        this.toggleCabinet(document.pointerLockElement===c?[c.clientWidth/2,c.clientHeight/2]:local(e));
+        return;
+      }
+      if(!this.state.measuring)return;
       if(document.pointerLockElement!==c)this.cursor=local(e);
       this.placeTape();
     };
-    c.addEventListener('pointerup',release,o);c.addEventListener('pointercancel',release,o);
+    c.addEventListener('pointerup',release,o);c.addEventListener('pointercancel',release,o);c.addEventListener('lostpointercapture',release,o);
     window.addEventListener('keydown',e=>{
       if(this.disabled||e.altKey||e.ctrlKey||e.metaKey||e.repeat||e.target instanceof HTMLElement&&e.target.closest('input,select,textarea,[role="dialog"]'))return;
       if(this.editingFurniture)return;
+      if(e.code==='KeyC'||e.code==='Escape'&&this.state.cabinet){e.preventDefault();this.inspectCabinets(!this.state.cabinet);return;}
       if(e.code==='KeyM'){e.preventDefault();this.measure(!this.state.measuring);return;}
       if(!this.state.measuring)return;
       if(e.code==='Escape'){e.preventDefault();if(this.anchor)this.anchor=null;else if(this.tapes.length)this.tapes=[];else{this.measure(false);return;}this.markSoon();}
@@ -597,6 +667,7 @@ export class Tour {
   }
   measure(on:boolean){
     if(this.state.measuring===on)return;
+    if(on)this.inspectCabinets(false);
     this.state.measuring=on;this.anchor=null;this.aim=null;
     if(on){this.picker.warm();if(document.pointerLockElement!==this.canvas)this.cursor=null;}
     else this.tapes=[];
@@ -620,16 +691,20 @@ export class Tour {
     }
     this.markSoon();
   }
-  // Find the measured surface under the cursor, or the screen centre during free look.
-  private target(){
-    this.aim=null;
-    const c=this.canvas,w=c.clientWidth,h=c.clientHeight,locked=document.pointerLockElement===c;
-    const at=locked?[w/2,h/2]:this.cursor;
-    if(!this.state.measuring||this.disabled||!at||!w||!h)return;
+  private pick(at:Pt){
+    const w=this.canvas.clientWidth,h=this.canvas.clientHeight;
+    if(!w||!h)return null;
     this.camera.updateMatrixWorld();
     const ndc=new T.Vector2(at[0]/w*2-1,1-at[1]/h*2),origin=new T.Vector3().setFromMatrixPosition(this.camera.matrixWorld);
     const dir=new T.Vector3(ndc.x,ndc.y,.5).unproject(this.camera).sub(origin).normalize();
-    const hit=this.picker.cast(origin,dir,this.camera,this.camera.near,400);if(!hit)return;
+    return this.picker.cast(origin,dir,this.camera,this.camera.near,400);
+  }
+  // Find the measured surface under the cursor, or the screen centre during free look.
+  private target(){
+    this.aim=null;
+    const c=this.canvas,at:Pt|null=document.pointerLockElement===c?[c.clientWidth/2,c.clientHeight/2]:this.cursor;
+    if(!this.state.measuring||this.disabled||!at)return;
+    const hit=this.pick(at);if(!hit)return;
     let point=hit.point,corner=false,aligned=false;
     if(this.marks){
       let best=10;
@@ -669,8 +744,8 @@ export class Tour {
           }
         }
         if(this.aim)m.dot(this.aim.point,this.aim.corner?'aim corner':'aim',this.aim.corner?6.5:5);
-        if(document.pointerLockElement===c)m.dot([c.clientWidth/2,c.clientHeight/2],'crosshair',9);
       }
+      if((s.measuring||s.cabinet)&&document.pointerLockElement===c)m.dot([c.clientWidth/2,c.clientHeight/2],'crosshair',9);
       if(this.editingFurniture)this.furnitureMarks(m);
       else if(s.dimensions)this.dimensionMarks(m);
       if(this.tableEdit)this.tableMarks(m);
@@ -738,7 +813,7 @@ export class Tour {
     this.readout=sig;this.publishedAt=now;this.emit();
   }
   pause(value:boolean){
-    if(value)this.advanceCinema(Infinity);
+    if(value){this.advanceCinema(Infinity);this.advanceCabinet(1);}
     if(value&&this.finishRefresh!==undefined)this.refreshLighting();
     this.disabled=value;this.clearInput();this.orbit.enabled=!value&&this.state.mode!=='walk';this.presses.clear();this.markSoon();
     if(value&&document.pointerLockElement===this.canvas)document.exitPointerLock();
@@ -855,7 +930,9 @@ export class Tour {
   visit(id:Id,index:number){
     const l=this.rooms[id],stop=l.stops[index];
     if(!stop){this.message('This viewpoint is not defined. Choose another room.');return;}
-    this.setStop(l,stop);this.state.mode=stop.name===livingAbove?'cutaway':stop===roofView||stop===pergolaAbove?'house':'walk';this.applyView();
+    this.setStop(l,stop);
+    this.state.mode=stop.name===livingAbove?'cutaway':stop===roofView||stop===pergolaAbove||stop===gardenAbove?'house':'walk';
+    this.applyView();
   }
   place(id:Id,x:number,y:number):boolean{
     const l=this.rooms[id],X=x+l.offset[0],Y=y+l.offset[1],pos={id,x:X,y:Y,h:l.ffl};
@@ -869,9 +946,17 @@ export class Tour {
     const l=this.rooms[id];this.setStop(l,l.stops[0]);this.applyView();
   }
   mode(m:Mode){this.stand();this.clearInput();if(document.pointerLockElement===this.canvas)document.exitPointerLock();this.state.mode=m;this.applyView();}
-  light(l:Light){
-    if(this.state.light===l)return;
-    this.state.light=l;this.applyLight();this.visibility();this.emit();this.drawSoon();
+  light(choice:Lighting){
+    if(choice===(this.state.solar??this.state.light))return;
+    const previous=this.state.light;
+    Object.assign(this.state,lightingState(choice));
+    this.roomLight.invalidate();
+    if(this.state.solar&&previous===this.state.light){
+      this.placeSun();this.deferLighting();
+    }else{
+      this.applyLight();this.visibility();
+    }
+    this.emit();this.drawMotion();
   }
   // force: the plan editor moves pieces freely, without the furniture editor's fit checks.
   finishes(change:Partial<Finishes>,force=false){
@@ -900,7 +985,7 @@ export class Tour {
       ?next.stools.some((v,j)=>v!==this.state.stools[j]):this.state[k]!==next[k]);
     if(!changed.length)return false;
     const entryChanged=entryKeys.some(key=>changed.includes(key));
-    const wallChanged=changed.includes('centralTv');
+    const wallChanged=changed.includes('centralTv'),heightChanged=changed.includes('tvHeight');
     const westChanged=changed.includes('openWest');
     const bankChanged=changed.includes('eastCabinets')||changed.includes('eastOffset');
     const doorChanged=frontDoorKeys.some(key=>changed.includes(key)),doorMoved=doorOpeningKeys.some(key=>changed.includes(key));
@@ -941,15 +1026,16 @@ export class Tour {
         if(this.state.mode==='walk')this.walkCamera();
       }
     }
+    this.resetCabinets();
     if(this.state.chairs!==next.chairs)for(const model of this.models.values())model.armchairs?.select(next.chairs);
     if(this.state.rail!==next.rail)this.stairRail.color.set(railColor(next.rail));
     if(this.state.roofFloor!==next.roofFloor)this.terrace.select(next.roofFloor);
     const previous=this.rooms[this.state.id];
     Object.assign(this.state,change);
-    if(doorMoved||wallChanged||westChanged||changed.some(k=>k==='glazing'||k==='worktopWindow'||k==='office'))this.reality?.invalidate();
+    if(doorMoved||wallChanged||heightChanged||westChanged||changed.some(k=>k==='glazing'||k==='worktopWindow'||k==='office'))this.reality?.invalidate();
     if(arranging)this.arrangeModels();
     else if(livingChanged||northChanged||changed.includes('southSetback')||changed.includes('southDining'))this.models.get('G')!.arrange(next);
-    if(arranging||wallChanged||entryChanged){
+    if(arranging||wallChanged||heightChanged||entryChanged){
       for(const l of arranging?this.lighting.keys():[byId.G,layouts.bridge.G])this.lighting.set(l,fixtures(l,false,next));
     }
     if(this.cinema&&changed.includes('projection')){
@@ -992,28 +1078,47 @@ export class Tour {
     }
     const pergolaOnly=changed.every(k=>Object.hasOwn(defaultPergola,k))||changed.every(k=>(northDiningKeys as readonly string[]).includes(k))||
       changed.every(k=>(frontDoorKeys as readonly string[]).includes(k));
-    if(pergolaOnly||changed.length===1&&(changed[0]==='stools'||changed[0]==='eastOffset'||changed[0]==='worktopWindow'||changed[0]==='southSetback'||changed[0]==='coffeeGap'||changed[0]==='rail')){
+    if(pergolaOnly||changed.length===1&&(heightChanged||changed[0]==='stools'||changed[0]==='eastOffset'||changed[0]==='worktopWindow'||changed[0]==='southSetback'||changed[0]==='coffeeGap'||changed[0]==='rail')){
       if(changed[0]!=='rail'){
         const ground=this.models.get('G')!;
-        if(changed[0]==='southSetback')ground.seating?.select(next.southSetback,next.chairs);
+        if(heightChanged)ground.selectWalls(next.tvWall,next.stairWall,next.southTv,next.centralTv,next.openWest,next.railing,next.tvHeight);
+        else if(changed[0]==='southSetback')ground.seating?.select(next.southSetback,next.chairs);
         else if(changed[0]==='worktopWindow')ground.gardenWall?.select(next.glazing,next.worktopWindow,next);
         else if(changed[0]==='stools'||changed[0]==='eastOffset')ground.kitchen?.select(this.state);
         this.picker.invalidate();
         this.renderer.shadowMap.needsUpdate=true;
       }
-      // Show changes immediately, but capture reflections only after the slider or color picker settles.
-      window.clearTimeout(this.finishRefresh);
-      this.finishRefresh=window.setTimeout(()=>{this.refreshLighting();this.drawSoon();},160);
+      this.deferLighting();
     }else this.visibility();
     this.emit();this.drawSoon();
     return true;
+  }
+  private deferLighting(){
+    // Show shadows immediately, but capture reflections only after the slider or color picker settles.
+    window.clearTimeout(this.finishRefresh);
+    this.finishRefresh=window.setTimeout(()=>{this.refreshLighting();this.drawSoon();},160);
+  }
+  private placeSun(){
+    const {solar,light}=this.state,late=light==='late',night=light==='night';
+    if(solar){
+      // Keep the plot near the middle of the shadow camera's depth range.
+      const {x,y,z}=solar.direction;
+      this.sun.position.set(x,y,z).multiplyScalar(36);
+      this.sun.intensity=3.30*T.MathUtils.clamp(solar.elevation/12,0,1);
+    }else{
+      if(night)this.sun.position.set(14,24,-16);
+      else this.sun.position.set(late?-22:-11,late?10:21,late?-21:-23);
+      this.sun.intensity=night?.34:late?3.4:3.30;
+    }
+    this.sun.position.add(this.sun.target.position);
+    this.renderer.shadowMap.needsUpdate=true;
   }
   private applyLight(){
     const late=this.state.light==='late',night=this.state.light==='night';
     setSiteNight(this.realSite,night);
     this.street.setNight(night);
-    this.sun.color.set(night?0x9ebfff:late?0xffc487:0xffebd0);this.sun.intensity=night?.34:late?3.4:3.30;
-    this.sun.position.copy(this.sun.target.position).add(night?new T.Vector3(14,24,-16):new T.Vector3(late?-22:-11,late?10:21,late?-21:-23));
+    this.sun.color.set(night?0x9ebfff:late?0xffc487:0xffebd0);
+    this.placeSun();
     this.hemi.color.set(night?0xb0caff:late?0xf9dac2:0xeef3ff);
     this.hemi.groundColor.set(night?0x988881:late?0xaa7959:0xc2aa8d);this.hemi.intensity=night?.18:late?.31:.41;
     this.scene.environment=night?this.nightEnvironment.texture:this.environment.texture;
@@ -1085,6 +1190,7 @@ export class Tour {
   }
   private visibility(){
     const id=this.state.id,m=this.state.mode;
+    if(this.state.cabinet&&(m==='house'||this.state.cabinet.level!==id))this.resetCabinets(m!=='house');
     const ground=this.models.get('G')!;
     ground.gardenWall?.select(this.state.glazing,this.state.worktopWindow,this.state);
     ground.kitchen?.select(this.state);
@@ -1096,7 +1202,7 @@ export class Tour {
     this.scene.backgroundIntensity=night||this.state.site==='real'?1:this.state.light==='late'?1.1:1.43;
     for(const l of levels){
       const a=this.models.get(l.id)!;a.group.visible=m!=='cutaway'||id===l.id;
-      a.selectWalls(this.state.tvWall,this.state.stairWall,this.state.southTv,this.state.centralTv,this.state.openWest,this.state.railing);
+      a.selectWalls(this.state.tvWall,this.state.stairWall,this.state.southTv,this.state.centralTv,this.state.openWest,this.state.railing,this.state.tvHeight);
       a.selectOffice(this.state.office,this.state.railing);
       a.landing?.select(this.state.railing);
       a.ceiling.visible=m!=='cutaway';a.cut.visible=m==='cutaway'&&!this.wallView;a.full.visible=!a.cut.visible;
@@ -1154,11 +1260,12 @@ export class Tour {
     if(m==='walk'){this.walkCamera();}
     else{
       const whole=m==='house',roof=whole&&stop===roofView,canopy=whole&&stop===pergolaAbove;
-      const seating=!whole&&stop?.name===livingAbove;
-      const target=seating?new T.Vector3(stop.look[0],.30,-stop.look[1]):canopy?new T.Vector3(6,1.8,-17.8):roof?new T.Vector3(5.47,l.ffl+1.63,-8.32):
+      const seating=!whole&&stop?.name===livingAbove,yard=whole&&stop===gardenAbove;
+      const target=seating||yard?new T.Vector3(stop.look[0],yard?0:.30,-stop.look[1]):canopy?new T.Vector3(6,1.8,-17.8):roof?new T.Vector3(5.47,l.ffl+1.63,-8.32):
         new T.Vector3(whole?7:6.25,whole?3.25:l.ffl+.4,whole?-10:-(l.offset[1]+(l.id==='A'?5.7:8.1)));
-      const factor=Math.max(1,(canopy?1.22:roof?1.17:1.04)/Math.max(.4,this.camera.aspect));
-      const offset=seating?new T.Vector3(0,l.central?10.4:stop.look[0]>6?6.55:9.15,.67):canopy?new T.Vector3(4.2,8.8,-11):roof?new T.Vector3(7.95,9.28,16):whole?new T.Vector3(22,20,-35):new T.Vector3(11,17,14);
+      const factor=Math.max(1,(canopy?1.22:roof||yard?1.17:1.04)/Math.max(.4,this.camera.aspect));
+      const offset=yard?new T.Vector3(0,19.6,1.2):seating?new T.Vector3(0,l.central?10.4:stop.look[0]>6?6.55:9.15,.67):
+        canopy?new T.Vector3(4.2,8.8,-11):roof?new T.Vector3(7.95,9.28,16):whole?new T.Vector3(22,20,-35):new T.Vector3(11,17,14);
       this.orbit.target.copy(target);this.camera.position.copy(target).add(offset.multiplyScalar(factor));
       this.orbitDistance=this.orbit.getDistance();this.state.zoom=100;
       this.state.minZoom=100*this.orbitDistance/this.orbit.maxDistance;
@@ -1178,7 +1285,7 @@ export class Tour {
     this.raf=0;if(this.preparing)return;
     const dt=Math.min(.085,Math.max(.008,(now-this.time)/1000));this.time=now;
     this.advanceCinema(now);
-    let active=this.state.cinemaBusy||this.looking;this.looking=false;
+    let active=this.advanceCabinet(dt)||this.state.cinemaBusy||this.looking;this.looking=false;
     if(this.state.mode==='walk'){
       const k=(s:string)=>this.pressed.has(s)?1:0;
       if(!this.disabled){
