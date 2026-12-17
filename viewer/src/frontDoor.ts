@@ -56,6 +56,10 @@ export function writeFrontDoor(params:URLSearchParams,d:FrontDoorDesign){
 
 export const isFrontGap=(g:Gap)=>g.leaf==='entrance'&&g.id==='G11';
 export const isFrontWall=(l:Level,w:Wall)=>l.id==='G'&&w.gaps.some(isFrontGap);
+export function porchSide(w:Wall,g:Gap){
+  const south=w.axis==='x'&&isFrontGap(g);
+  return {sign:south?-1:1,lamp:south?g.at+g.w+.17:g.at-.17};
+}
 export const openingWidth=(d:Pick<FrontDoorDesign,'doorLeaf'|'doorWidth'|'doorHalf'>)=>(d.doorWidth+(d.doorLeaf==='half'?d.doorHalf:0))/100;
 // The hinge jamb stays put as the opening grows. As on the sheets, a door in the
 // north corner hangs from the corner side; elsewhere it hangs beside the closets.
@@ -139,6 +143,7 @@ export const insideDoorView='Front door · inside';
 export const doorViews=['Entrance door',insideDoorView];
 export function insideView(w:Wall,g:Gap){
   const c=g.at+g.w/2,face=w.line-w.t/2,hall=doorAnchor(w,g)==='lo';
+  if(w.axis==='x'&&isFrontGap(g))return {pos:[10.57,w.line+2.86] as [number,number],look:[c,w.line] as [number,number],hFov:74,vFov:69};
   // Keep the hall viewpoint clear of fully pulled island stools on the north-entry plan.
   return {pos:(hall?[face-2.45,c-.05]:[face-1.15,c-1.62]) as [number,number],look:[w.line,c] as [number,number],hFov:hall?72:84,vFov:hall?64:70};
 }

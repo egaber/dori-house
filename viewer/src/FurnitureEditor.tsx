@@ -6,6 +6,11 @@ import { PieceMark } from './PieceMark';
 import { layouts,levels } from './levels';
 import { selectedPlan } from './options';
 import type { Id,Level,Pt } from './plan';
+import { wallRect } from './plan';
+import { openingsFor } from './gardenDesign';
+import { changeOpening,emptyVariations,isDeleted,maxScale,minScale,openingEdits,replaceLayout } from './edits';
+import { openingDimension,type Dimension,type Opening } from './openings';
+import { ElementActions,ScaleControls,WindowControls } from './ElementControls';
 import type { State,Tour } from './engine';
 import { changePose,encodeFurniture,FurnitureHistory,groundWing,moves,offsetTo,piecesFor,replaceMoves,shifted,turnAngle } from './furniture';
 import type { Moves,Offset,Piece,Slot,Variations,Wing } from './furniture';
@@ -44,50 +49,97 @@ const Background=memo(function Background({level,design}:{level:Level;design:Sta
 
 interface Props {
   tour:Tour|null;design:State;initialId:Id;startWing:Wing;three:boolean;history:FurnitureHistory;
+  startWindows?:boolean;plansButton?:React.ReactNode;
   changeView:(three:boolean)=>void;commit:(book:Variations)=>boolean;close:()=>void;walk:(id:Id,wing:Wing)=>void;
 }
 interface Grab { p:Piece; start:Pt; test:ReturnType<typeof placementTest>; delta?:Offset; obstacle?:string }
 interface Draft { key:string;delta:Offset;obstacle:string }
+interface Slide { window:Opening;start:Pt;next?:Variations }
+const windowCenter=({wall:w,gap:g}:Opening):Pt=>w.axis==='x'?[g.at+g.w/2,w.line]:[w.line,g.at+g.w/2];
 
-export function FurnitureEditor({tour,design,initialId,startWing,three,history,changeView,commit,close,walk}:Props){
+export function FurnitureEditor({tour,design,initialId,startWing,three,history,startWindows,plansButton,changeView,commit,close,walk}:Props){
   const [id,setId]=useState(initialId),[wing,setWing]=useState(startWing);
   const [frame,setFrame]=useState(frames[id==='G'?wing:id]);
-  const [step,setStep]=useState(5),[selected,setSelected]=useState('');
+  const [step,setStep]=useState(5),[selected,setSelected]=useState(startWindows?'windows':'');
+  const [wallView,setWallView]=useState(!!startWindows&&three);
   const [draft,setDraft]=useState<Draft|null>(null);
+  const [slidePreview,setSlidePreview]=useState<{window:Opening;offset:number;error:string}|null>(null);
   const [notice,setNotice]=useState(''),[warning,setWarning]=useState(false);
   const map=useRef<SVGGElement>(null),held=useRef<Grab|null>(null);
+  const sliding=useRef<Slide|null>(null);
   const pointer=useRef<{id:number;pan?:{x:number;y:number;scale:number;frame:Frame}}|null>(null);
   const level=layouts[design.office][id],book=design.furniture,edits=moves(design);
   const active=book.active,original=active==='original',other:Slot=active==='A'?'B':'A';
   const pieces=piecesFor(level,design),home=frames[id==='G'?wing:id];
+  const windows=openingsFor(level,design),changes=openingEdits(design);
+  const defaultWindow=windows.find(o=>level.eastKitchen&&wing==='North'&&o.home.id==='G03')??
+    windows.find(o=>!o.deleted&&(id!=='G'||groundWing({x:windowCenter(o)[0],y:windowCenter(o)[1]})===wing))??windows[0];
+  const opening=selected==='windows'?defaultWindow:windows.find(o=>o.key===selected);
+  const windowEdit=opening?changes[opening.key]:undefined;
+  const target=slidePreview?.window??opening;
   const visible=pieces.filter(p=>id!=='G'||wingOf(p)===wing);
-  const piece=pieces.find(p=>p.key===selected)??visible.find(p=>p.item.k==='sofa'||p.item.k==='patioSeat')??visible[0]??pieces[0];
-  const delta=draft?.key===piece.key?draft.delta:edits[piece.key]??zero;
-  const current=shifted(piece.home,delta),problem=draft?.obstacle;
+  const available=(p:Piece)=>!isDeleted(edits[p.key]);
+  const piece=pieces.find(p=>p.key===selected)??visible.find(p=>available(p)&&(p.item.k==='sofa'||p.item.k==='patioSeat'))??
+    visible.find(available)??pieces.find(available)??pieces[0];
+  const delta=draft&&draft.key===piece?.key?draft.delta:piece?edits[piece.key]??zero:zero;
+  const removed=isDeleted(delta),current=piece&&shifted(piece.home,delta),problem=slidePreview?.error||draft?.obstacle;
+  const scale=current?.editScale??1;
   const [[cx,cy],[width,height]]=[frame.center,frame.size];
   function status(text='',bad=false){setNotice(text);setWarning(bad);}
   function apply(f:Variations){
-    if(f.active===active&&f.A===book.A&&f.B===book.B){status();return true;}
+    if(f.active===active&&f.A===book.A&&f.B===book.B&&f.openings===book.openings){status();return true;}
     const error=layoutProblem({...design,furniture:f});
-    if(error){status(`${error} Drag the piece clear first.`,true);return false;}
-    if(!commit(f)){status('This placement conflicts with the current design.',true);return false;}
+    if(error){status(error,true);return false;}
+    if(!commit(f)){status('This change conflicts with the current design.',true);return false;}
     status();return true;
   }
+  function update(next:Variations){
+    if(!original&&next!==book&&apply(next))history.recordLayout(book,next);
+  }
   function edit(next:Moves){
-    if(original||next===edits)return;
-    if(apply(replaceMoves(book,next)))history.record(book,next);
+    update(replaceMoves(book,next));
   }
   function undo(redo=false){
-    const next=history.peek(active,redo);
-    if(next&&apply(replaceMoves(book,next)))history.step(book,redo);
+    const next=history.preview(book,redo);
+    if(next&&apply(next))history.step(book,redo);
   }
   function move(dx:number,dy:number,turn=0){
-    if(original||held.current)return;
+    if(original||held.current||sliding.current)return;
+    if(opening){
+      if(!turn&&!opening.deleted)dimension('offset',(windowEdit?.offset??0)+dx+dy);
+      return;
+    }
+    if(!piece||removed)return;
     edit(changePose(edits,piece.key,[delta[0]+dx,delta[1]+dy,turnAngle(delta[2]+turn)]));
+  }
+  function resize(percent:number){
+    if(!Number.isInteger(percent)||percent<minScale||percent>maxScale){
+      status(`Enter a whole number between ${minScale} and ${maxScale}%.`,true);return;
+    }
+    edit(changePose(edits,piece.key,[delta[0],delta[1],delta[2],percent]));
+  }
+  function remove(){
+    if(original)return;
+    if(opening){
+      setSelected(opening.key);
+      const edit={...windowEdit};
+      if(opening.deleted)delete edit.deleted;else edit.deleted=true;
+      update(changeOpening(book,opening.key,edit));
+    }else if(piece){
+      setSelected(piece.key);
+      const [x,y,a,size=100]=delta;
+      edit(changePose(edits,piece.key,removed?[x,y,a,size]:[x,y,a,size,1]));
+    }
+  }
+  function dimension(field:Dimension,value:number){
+    if(!opening||original)return;
+    if(!Number.isInteger(value)){status('Enter whole centimetres.',true);return;}
+    update(changeOpening(book,opening.key,openingDimension(level,opening,windowEdit,field,value)));
   }
   function copy(){
     const target={...book,active:other};
-    if(apply({...target,[other]:edits}))history.record(target,edits);
+    const next=replaceLayout(target,book);
+    if(apply(next))history.recordLayout(target,next);
   }
   function save(){
     try{
@@ -109,11 +161,13 @@ export function FurnitureEditor({tour,design,initialId,startWing,three,history,c
     const f=readFurniture(saved,selectedPlan.id,design);
     if(!f){status('Saved furniture does not fit these presets. Restore the previous presets first.',true);return;}
     if(apply(f)){
-      for(const slot of ['A','B'] as const)history.record({...book,active:slot},f[slot]);
+      for(const slot of ['A','B'] as const)history.recordLayout({...book,active:slot},{...f,active:slot});
       status('Restored both saved layouts.');
     }
   }
   function preview(g:Grab,next:Offset){
+    const percent=edits[g.p.key]?.[3];
+    if(percent!==undefined)next=[next[0],next[1],next[2],percent];
     if(g.delta?.every((v,k)=>v===next[k]))return;
     const obstacle=next.some(Boolean)?g.test(shifted(g.p.home,next)):'';
     g.delta=next;g.obstacle=obstacle;
@@ -122,20 +176,42 @@ export function FurnitureEditor({tour,design,initialId,startWing,three,history,c
   }
   const drag:FurnitureDrag={
     start(key,point){
+      const window=windows.find(w=>w.key===key);
+      if(window){
+        setSelected(key);status();
+        if(!original&&!window.deleted)sliding.current={window,start:point};
+        return;
+      }
       const p=pieces.find(i=>i.key===key);
-      if(!p)return;
+      if(!p||!available(p))return;
       if(id==='G')setWing(wingOf(p));
       setSelected(key);status();
       if(original)return;
       held.current={p,start:point,test:placementTest(level,design,p,pieces)};
     },
     move(point){
+      const slide=sliding.current;
+      if(slide){
+        const {window:w,start}=slide,axis=w.wall.axis==='x'?0:1,change=cm(point[axis]-start[axis]);
+        const origin=changes[w.key],offset=(origin?.offset??0)+change;
+        const next=change?changeOpening(book,w.key,{...origin,offset}):book;
+        const d={...design,furniture:next},candidate=openingsFor(level,d).find(o=>o.key===w.key);
+        slide.next=next;
+        if(candidate)setSlidePreview({window:candidate,offset,error:layoutProblem(d)});
+        return;
+      }
       const g=held.current;if(!g)return;
       const {p,start}=g,i=p.item;
       const angle=g.delta?p.home.a+g.delta[2]:i.a;
       preview(g,offsetTo(p.home,[i.x+point[0]-start[0],i.y+point[1]-start[1]],angle));
     },
     end(cancel){
+      const slide=sliding.current;
+      if(slide){
+        sliding.current=null;setSlidePreview(null);
+        if(!cancel&&slide.next)update(slide.next);
+        return;
+      }
       const g=held.current;held.current=null;setDraft(null);
       if(!g)return;
       if(three)tour?.previewFurniture(book);
@@ -159,23 +235,36 @@ export function FurnitureEditor({tour,design,initialId,startWing,three,history,c
     });
   },[id,three,tour]);
   useLayoutEffect(()=>{
-    if(three)tour?.frameFurniture(id,frame.center,frame.size);
-  },[three,tour,id,frame]);
+    // Picking a different pane must not move the camera under a held pointer.
+    // The list, zoom and view switches all set a new frame explicitly.
+    if(three)tour?.frameFurniture(id,frame.center,frame.size,wallView?opening:undefined);
+  },[three,tour,id,frame,wallView]);
   useLayoutEffect(()=>{
-    if(three)tour?.highlightPiece({...piece,item:current},!!problem||warning);
-  },[three,tour,piece.key,current.x,current.y,current.a,problem,warning]);
+    if(three)tour?.highlightPiece(!target&&piece&&!removed?{...piece,item:current}:undefined,!!problem||warning,target);
+  },[three,tour,piece?.key,current?.x,current?.y,current?.a,current?.w,problem,warning,removed,target?.key,slidePreview,book]);
   function cancelDrag(){
     pointer.current=null;drag.end(true);
   }
   function go(place:Id,area:Wing){
-    cancelDrag();status();setSelected('');setId(place);setWing(area);
+    cancelDrag();status();setSelected(opening?'windows':'');setId(place);setWing(area);setWallView(false);
     setFrame(frames[place==='G'?area:place]);
   }
   function focus(p:Piece){
     const i=p.item;
-    setSelected(p.key);status();
+    setSelected(p.key);status();setWallView(false);
     if(id==='G')setWing(wingOf(p));
-    setFrame({center:[i.x,i.y],size:[Math.max(5.2,i.w+2.7),Math.max(4.4,i.d+2.5)]});
+    const size=i.editScale??1;
+    setFrame({center:[i.x,i.y],size:[Math.max(5.2,i.w*size+2.7),Math.max(4.4,i.d*size+2.5)]});
+  }
+  function focusWindow(w:Opening){
+    const center=windowCenter(w);
+    setSelected(w.key);status();
+    if(id==='G')setWing(groundWing({x:center[0],y:center[1]}));
+    const size=Math.max(4.5,w.gap.w+2.6);
+    setFrame({center,size:[size,size]});
+  }
+  function switchView(model:boolean){
+    setWallView(model&&!!opening);changeView(model);
   }
   function zoom(sign:-1|1,at?:Pt){
     if(three){tour?.zoom(sign);return;}
@@ -190,7 +279,8 @@ export function FurnitureEditor({tour,design,initialId,startWing,three,history,c
   function down(e:ReactPointerEvent<SVGSVGElement>){
     if(e.button!==0||pointer.current||!e.isPrimary)return;
     const at=toPlan(e.clientX,e.clientY),m=map.current?.getScreenCTM();if(!at||!m)return;
-    const key=e.target instanceof Element?e.target.closest('[data-piece]')?.getAttribute('data-piece'):null;
+    const hit=e.target instanceof Element?e.target.closest('[data-piece],[data-opening]'):null;
+    const key=hit?.getAttribute('data-piece')??hit?.getAttribute('data-opening');
     e.preventDefault();e.currentTarget.focus({preventScroll:true});e.currentTarget.setPointerCapture(e.pointerId);
     pointer.current={id:e.pointerId};
     if(key)drag.start(key,at);
@@ -211,10 +301,10 @@ export function FurnitureEditor({tour,design,initialId,startWing,three,history,c
   }
   useEffect(()=>{
     function key(e:KeyboardEvent){
-      if(e.defaultPrevented||e.altKey)return;
+      if(e.defaultPrevented||e.altKey||document.querySelector('dialog[open]'))return;
       if(e.key==='Escape'){
         e.preventDefault();
-        if(pointer.current||held.current)cancelDrag();else close();
+        if(pointer.current||held.current||sliding.current)cancelDrag();else close();
         return;
       }
       const grab=held.current;
@@ -226,12 +316,13 @@ export function FurnitureEditor({tour,design,initialId,startWing,three,history,c
         }
         return;
       }
-      if(e.target instanceof HTMLSelectElement||e.target instanceof HTMLInputElement)return;
+      if(sliding.current||e.target instanceof HTMLSelectElement||e.target instanceof HTMLInputElement)return;
       if(e.ctrlKey||e.metaKey){
         if(e.code==='KeyZ'||e.code==='KeyY'){e.preventDefault();undo(e.shiftKey||e.code==='KeyY');}
         return;
       }
       const dir=directions.find(([key])=>e.key==='Arrow'+key);
+      if(e.key==='Delete'&&!e.repeat&&!(opening?opening.deleted:removed)){e.preventDefault();remove();return;}
       if(dir){e.preventDefault();const n=e.shiftKey?10:1;move(n*dir[2],n*dir[3]);}
       if(e.code==='KeyR'){e.preventDefault();move(0,0,e.shiftKey?15:-15);}
     }
@@ -240,17 +331,20 @@ export function FurnitureEditor({tour,design,initialId,startWing,three,history,c
     return ()=>{window.removeEventListener('keydown',key);window.removeEventListener('blur',blur);};
   });
   const info=original?'Original is locked. Choose A or B to edit.':draft?<>Release to place.<span className="dragKeys"> R to rotate. Esc to cancel.</span></>:
+    opening?opening.deleted?'Opening filled in. Restore it in the panel.':'Drag along the wall or enter dimensions in centimetres.':
+    removed?'Piece removed. Restore it in the panel.':
     three?'Drag furniture to move it. Drag empty space to orbit.':'Drag furniture to move it. Drag the floor to pan.';
   return <>
     <header className="editHeader">
-      <div className="editTitle"><Grid2X2/><h2>Furniture</h2></div>
+      <div className="editTitle"><Grid2X2/><h2>Edit house</h2></div>
       <select value={id} aria-label="Furniture floor" onChange={e=>{
         const floor=levels.find(l=>l.id===e.currentTarget.value);if(floor)go(floor.id,wing);
       }}>{levels.map(l=><option key={l.id} value={l.id}>{l.name}</option>)}</select>
       <div className="seg editView" aria-label="Furniture view">
-        <button aria-pressed={!three} onClick={()=>changeView(false)}><Grid2X2/>2D plan</button>
-        <button aria-pressed={three} disabled={!tour} onClick={()=>changeView(true)}><Box/>3D edit</button>
+        <button aria-pressed={!three} onClick={()=>switchView(false)}><Grid2X2/>2D plan</button>
+        <button aria-pressed={three} disabled={!tour} onClick={()=>switchView(true)}><Box/>3D edit</button>
       </div>
+      {plansButton}
       <button className="iconButton" title="Undo (Ctrl+Z)" aria-label="Undo" disabled={!history.peek(active)} onClick={()=>undo()}><Undo2/></button>
       <button className="iconButton" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled={!history.peek(active,true)} onClick={()=>undo(true)}><Redo2/></button>
       <button className="primary finishEditing" onClick={close}><Check/>Done</button>
@@ -262,10 +356,19 @@ export function FurnitureEditor({tour,design,initialId,startWing,three,history,c
         onWheel={e=>{if(!held.current&&e.deltaY&&!e.ctrlKey)zoom(e.deltaY<0?1:-1,toPlan(e.clientX,e.clientY));}}>
         <g ref={map} transform="scale(1 -1)" data-furniture-plane="">
           <Background level={level} design={design}/>
-          {draft&&<rect className="beforeMove" transform={`translate(${piece.item.x} ${piece.item.y}) rotate(${piece.item.a})`}
+          {draft&&<rect className="beforeMove" transform={`translate(${piece.item.x} ${piece.item.y}) rotate(${piece.item.a}) scale(${piece.item.editScale??1})`}
             x={-piece.item.w/2} y={-piece.item.d/2} width={piece.item.w} height={piece.item.d} rx=".08"/>}
-          {pieces.slice().sort(bySize).map(p=><PieceMark key={p.key} id={p.key} i={p===piece?current:p.item} design={design} label={p.label}
-            interactive selected={p===piece} blocked={p===piece&&!!problem}/>)}
+          {pieces.filter(available).sort(bySize).map(p=><PieceMark key={p.key} id={p.key} i={p===piece?current:p.item} design={design} label={p.label}
+            interactive selected={!opening&&p===piece} blocked={!opening&&p===piece&&!!problem}/>)}
+          {windows.map(w=>{
+            const on=target?.key===w.key,{gap:g,wall,deleted}=on?target:w;
+            if(deleted&&!on)return null;
+            const r=wallRect(wall,g.at,g.at+g.w,Math.max(.32,wall.t));
+            return <rect key={w.key} data-opening={w.key} x={r.x} y={r.y} width={r.X-r.x} height={r.Y-r.y} rx=".045"
+              className={`editOpening${on?' selected':''}${deleted?' deleted blocked':on&&problem?' blocked':''}`}>
+              <title>{g.id} · {cm(g.w)} × {cm(g.h)} cm</title>
+            </rect>;
+          })}
         </g>
       </svg>}
       {id==='G'&&<div className="seg wingTools" aria-label="Focus room">
@@ -273,37 +376,35 @@ export function FurnitureEditor({tour,design,initialId,startWing,three,history,c
       </div>}
       <div className="mapZoom">
         <button aria-label="Zoom in" onClick={()=>zoom(1)}><Plus/></button>
-        <button aria-label="Fit area" title="Fit area" onClick={()=>setFrame({...home})}><Focus/></button>
+        <button aria-label="Fit area" title="Fit area" onClick={()=>{setWallView(false);setFrame({...home});}}><Focus/></button>
         <button aria-label="Zoom out" onClick={()=>zoom(-1)}><Minus/></button>
       </div>
       <div role="status" className={`editStatus${problem||warning?' conflict':''}`}>
-        {problem?`Blocked by ${problem}. Release to cancel.`:notice||info}
+        {problem?slidePreview?problem:`Blocked by ${problem}. Release to cancel.`:notice||info}
       </div>
     </section>
     <aside className="editPanel" aria-label="Furniture controls">
-      <section className="variations">
-        <h3>Compare layouts</h3>
-        <div className="seg">{(['original','A','B'] as const).map(slot=>
-          <button key={slot} aria-pressed={active===slot} onClick={()=>apply({...book,active:slot})}>
-            {slot==='original'?'Original':`Layout ${slot}`}
-          </button>)}</div>
-        <div className="editPair">
-          <button disabled={original} onClick={copy} title="Copy into the other layout and switch to it. Undo to reverse."><Copy/>Copy to {other}</button>
-          <button disabled={original||!Object.keys(edits).length} onClick={()=>edit({})}>Reset layout</button>
-        </div>
-      </section>
-      <section className="chosenPiece">
+      <div className="seg elementType" role="group" aria-label="Edit selection">
+        <button aria-pressed={!opening} disabled={!piece} onClick={()=>{setSelected('');setWallView(false);setFrame({...home});status();}}>Objects</button>
+        <button aria-pressed={!!opening} disabled={!defaultWindow} onClick={()=>{focusWindow(defaultWindow);setWallView(three);}}>Windows</button>
+      </div>
+      {opening?<WindowControls key={opening.key} opening={target??opening} windows={windows}
+        edit={slidePreview?{...windowEdit,offset:slidePreview.offset}:windowEdit} level={level}
+        original={original} wallView={wallView} hasTour={!!tour} select={focusWindow} focus={()=>focusWindow(opening)}
+        toggleWall={()=>{if(!three)changeView(true);setWallView(!wallView);}} dimension={dimension}
+        chooseGlass={glass=>update(changeOpening(book,opening.key,{...windowEdit,glass}))} remove={remove}
+        reset={()=>update(changeOpening(book,opening.key,undefined))}/>:piece?<section className="chosenPiece">
         <h3>Selected piece</h3>
         <div className="pieceChoice">
           <select aria-label="Furniture piece" value={piece.key} onChange={e=>{
             const p=pieces.find(p=>p.key===e.currentTarget.value);if(p)focus(p);
-          }}>{pieces.map(p=><option key={p.key} value={p.key}>{p.label}</option>)}</select>
+          }}>{pieces.map(p=><option key={p.key} value={p.key}>{p.label}{!available(p)?' (deleted)':''}</option>)}</select>
           <button className="iconButton" title="Zoom to piece" aria-label="Zoom to piece" onClick={()=>focus(piece)}><Focus/></button>
         </div>
         <output className="pieceSize" data-key={piece.key} data-pose={`${current.x.toFixed(3)},${current.y.toFixed(3)},${current.a.toFixed(2)}`}>
-          <span>{cm(current.w)} × {cm(current.d)} cm</span><b>{Math.round(turnAngle(current.a))}°</b>
+          <span>{cm(current.w*scale)} × {cm(current.d*scale)} cm</span><b>{Math.round(turnAngle(current.a))}°</b>
         </output>
-        <div className="editPair rotation">
+        {!removed&&<><div className="editPair rotation">
           <button disabled={original} onClick={()=>move(0,0,15)} aria-label="Rotate left 15 degrees"><RotateCcw/>15°</button>
           <button disabled={original} onClick={()=>move(0,0,-15)} aria-label="Rotate right 15 degrees"><RotateCw/>15°</button>
           <button disabled={original} onClick={()=>move(0,0,-90)} aria-label="Rotate right 90 degrees"><RotateCw/>90°</button>
@@ -318,11 +419,24 @@ export function FurnitureEditor({tour,design,initialId,startWing,three,history,c
             <span>X {signed(delta[0])} · Y {signed(delta[1])} cm</span>
           </div>
         </div>
-        <button className="resetPiece" onClick={()=>edit(changePose(edits,piece.key,zero))} disabled={original||!edits[piece.key]}>Reset piece</button>
+        <ScaleControls value={delta[3]??100} disabled={original} update={resize}/></>}
+        <ElementActions thing="piece" deleted={removed} original={original} changed={!!edits[piece.key]} remove={remove}
+          reset={()=>edit(changePose(edits,piece.key,[0,0,0,100]))}/>
+      </section>:<p>No editable objects on this floor.</p>}
+      <section className="variations">
+        <h3>Compare layouts</h3>
+        <div className="seg">{(['original','A','B'] as const).map(slot=>
+          <button key={slot} aria-pressed={active===slot} onClick={()=>apply({...book,active:slot})}>
+            {slot==='original'?'Original':`Layout ${slot}`}
+          </button>)}</div>
+        <div className="editPair">
+          <button disabled={original} onClick={copy} title="Copy into the other layout and switch to it. Undo to reverse."><Copy/>Copy to {other}</button>
+          <button disabled={original||!Object.keys(edits).length&&!Object.keys(changes).length} onClick={()=>update(replaceLayout(book,emptyVariations()))}>Reset layout</button>
+        </div>
       </section>
       <section className="layoutTools">
         <div className="editPair"><button onClick={save} title="Save A and B for this plan in this browser"><Save/>Save A &amp; B</button><button onClick={restore}>Restore saved</button></div>
-        <p>Save keeps both layouts on this device. Preset controls are shared between layouts.</p>
+        <p>Save A &amp; B keeps just these layouts. Use My plans to save the entire design.</p>
         <button disabled={!tour} className="planButton walkLayout" onClick={()=>walk(id,wing)}><Footprints/>Walk through</button>
       </section>
     </aside>

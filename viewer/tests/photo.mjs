@@ -30,6 +30,13 @@ try{
   }
   await page.getByRole('button',{name:'Kitchen',exact:true}).click();
   for(const name of ['Veined marble','Glass display','Panorama','Close kitchen options'])await kitchen(name).click();
+  if(process.env.DORI_PHOTO_PRIVACY==='1'){
+    const click=name=>page.getByRole('button',{name,exact:true}).click();
+    await click('Furniture');await click('Windows');
+    await page.getByLabel('Window or glazed door').selectOption('G:Panorama');
+    await click('Reeded');await click('Done');
+    assert.match(new URL(page.url()).searchParams.get('furniture'),/reeded/);
+  }
   async function save(edge,file,control=page.getByRole('link',{name:'Save PNG'})){
     const pending=page.waitForEvent('download');await control.click();const dl=await pending;
     assert.match(dl.suggestedFilename(),/^Dori-House-[BGFA]-.+-(day|late|night)\.png$/);

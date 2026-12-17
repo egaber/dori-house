@@ -14,7 +14,7 @@ const ground=byId.G,original=ground.items.filter(i=>northEntry(ground,i));
 const fullArea=original.reduce((sum,i)=>sum+i.w*i.d,0);
 const cm=(m:number)=>Math.round(m*100);
 const gap=welcomeWall.gaps[0],door=cm(welcomeWall.hi-gap.at-gap.w),end=door+cm(gap.w);
-const span=door+cm(gap.w)+cm(original.find(i=>i.k==='closet')!.w);
+const span=ground.sketch?cm(original.reduce((w,i)=>w+i.w,0)):end+cm(original.find(i=>i.k==='closet')!.w);
 const step=cm(entryBay);
 type Controls={design:EntryDesign;select:(choice:Partial<EntryDesign>)=>void;visit:(name:string)=>void};
 
@@ -32,7 +32,7 @@ export function EntryPlacement({design,select,visit}:Controls){
 function EntrySketch({items,design,select}:Pick<Controls,'design'|'select'>&{items:ReturnType<typeof withEntry>}){
   const {entryBench,entryDepth:depth}=design,offset=entryBench==='after'?step:0;
   const main=items.find(s=>s.bench)!,bench=main.bench!;
-  const u=(x:number)=>cm(main.unit.w/2+x),seat=u(bench.seat.x),opening=cm(bench.opening);
+  const u=(x:number)=>cm(main.unit.w/2+(bench.reverse?-x:x)),seat=u(bench.reverse?bench.seat.X:bench.seat.x),opening=cm(bench.opening);
   const drag=useRef<{id:number;x:number;start:number}|null>(null);
   function move(value:number){
     const entryBench=value>step/2?'after':'door';
@@ -67,9 +67,9 @@ function EntrySketch({items,design,select}:Pick<Controls,'design'|'select'>&{ite
     onLostPointerCapture={()=>{drag.current=null;}} strokeWidth="2">
     <title>Tap a position or drag the bench by one bay</title>
     <path d={`M0 0H${span}`} stroke="var(--cp-text)"/>
-    <path d={`M0 0V60H${door}V0M${end} 0V60H${span}V0`} stroke="var(--cp-border-strong)" strokeDasharray="6 5" fill="none"/>
+    <path d={ground.sketch?`M0 0V60H${span}V0`:`M0 0V60H${door}V0M${end} 0V60H${span}V0`} stroke="var(--cp-border-strong)" strokeDasharray="6 5" fill="none"/>
     {items.map(({item,cubbies},j)=>{
-      const x=cm(welcomeWall.hi-footprint(item).X),w=cm(item.w);
+      const x=ground.sketch?cm(footprint(item).y-footprint(main.unit).y):cm(welcomeWall.hi-footprint(item).X),w=cm(item.w);
       return <g key={j} stroke={cubbies?'var(--cp-accent)':'var(--cp-text-muted)'} fill={cubbies?'var(--cp-highlight)':'var(--cp-surface-soft)'}>
         <rect x={x} width={w} height={depth}/>
         {cubbies&&<path d={`M${x+w*.4} 0V${depth}M${x} ${depth/2}h${w}`}/>}
@@ -77,12 +77,13 @@ function EntrySketch({items,design,select}:Pick<Controls,'design'|'select'>&{ite
     })}
     {bench.towers.map(({r,doors})=>Array.from({length:doors-1},(_,j)=>
       <path key={`${r.x}-${j}`} stroke="var(--cp-border-strong)" d={`M${u(r.x+(j+1)*(r.X-r.x)/doors)} 0V${depth}`}/>))}
-    <path d={`M${door} ${design.entryStorage==='all'?depth:0}H${end}`} stroke="var(--cp-text)" strokeDasharray="7 4" strokeWidth="3"/>
+    {!ground.sketch&&<path d={`M${door} ${design.entryStorage==='all'?depth:0}H${end}`} stroke="var(--cp-text)" strokeDasharray="7 4" strokeWidth="3"/>}
     <rect x={seat} width={opening} height={depth} fill="var(--cp-accent)" rx="4"/>
     <text x={seat+opening/2} y={depth/2+7} fontSize="21" fontWeight="600" textAnchor="middle" fill="var(--cp-accent-fg)">{offset?'‹  Bench':'Bench  ›'}</text>
     <g fill="var(--cp-text-muted)" fontSize="19">
-      <text y="85">Entrance</text><text x="190" y="85" fill="var(--cp-accent)" textAnchor="middle">Drag bench</text>
-      <text x={(door+end)/2} y="85" textAnchor="middle">Room</text><text x={span} y="85" textAnchor="end">Stairs</text>
+      <text y="85">Entrance</text>
+      {!ground.sketch&&<><text x="190" y="85" fill="var(--cp-accent)" textAnchor="middle">Drag bench</text><text x={(door+end)/2} y="85" textAnchor="middle">Room</text></>}
+      <text x={span} y="85" textAnchor="end">{ground.sketch?'Lounge':'Stairs'}</text>
     </g>
   </svg>;
 }
@@ -126,9 +127,9 @@ export function EntryPanel({design,select,visit,close,door:atDoor=false}:PanelCo
     <div className="stairViews">
       <button onClick={()=>visit('Garden entry closets')}>Overview<ArrowUpRight/></button>
       <button onClick={()=>visit('Welcome bench')}>Bench<ArrowUpRight/></button>
-      <button onClick={()=>visit('Concealed room door')}>Room door<ArrowUpRight/></button>
+      <button onClick={()=>visit(ground.sketch?'Room lobby':'Concealed room door')}>Room door<ArrowUpRight/></button>
     </div>
-    <p className="stairNote">{full?(shelf?'The oak cubbies replace the white end cabinet by the stairs.':'The bedroom door stays flush with the cabinet fronts.'):
+    <p className="stairNote">{ground.sketch?'The bench follows the east wall. The bedroom and shower open off a separate lobby.':full?(shelf?'The oak cubbies replace the white end cabinet by the stairs.':'The bedroom door stays flush with the cabinet fronts.'):
       <>{entryStorage==='bench-plus'?'One 60 cm-wide wardrobe stays beside the bench.':design.entryBench==='after'?'The first 60 cm by the entrance stays clear.':'The bench keeps its drawers and overhead cupboards.'} {shelf?'The oak cubbies add 48 cm at the end.':'The bedroom door moves back to the wall.'}</>}</p>
     </>}
   </aside>;

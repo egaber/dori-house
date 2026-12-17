@@ -1,7 +1,8 @@
 import { byId, levels, layouts, officeFront, bridgeDeck, bridgeGuard } from './levels';
 import { cinemaSeat } from './cinemaDesign';
-import { inside, rect, footprint,placedRect,placedPoint, wallParts, wallRect, doorSpan, site, externalWell, rearWell, trees, wardrobeHeight, wallTvCenter, screenHeight } from './plan';
+import { inside, rect, footprint,placedRect,placedPoint, wallParts, wallRect, doorSpan, site, externalWell, rearWell, trees, wardrobeHeight, wallTvCenter, screenHeight,showerScreen } from './plan';
 import { withEntry } from './entry';
+import { openingEdits } from './edits';
 import type { LivingDesign } from './living';
 import { movable,moves,northDiningAt,pieceBox,pieceKey,shifted,southTable,withFurniture,type Arrangement } from './furniture';
 import { defaultEntry,mainEntry,northEntry } from './homeDesign';
@@ -19,13 +20,14 @@ import { chairRects,defaultNorthDining,northTableHeight,tableRects } from './nor
 import type { NorthDiningDesign } from './northDining';
 import type { Id, Pt, Rect, Level, Wall, Part, Item } from './plan';
 import type { Point3 } from './batch';
-import { basementAccess as access } from './stairAccess';
+import { basementAccess as access,gardenReturnWall } from './stairAccess';
+import { approach,landing } from './sketchStudy';
 import { flightLines,railBottom,railTop } from './stairRails';
-import { basementTop,basementWell,core,coreWell,corePath,flightWidth,groundGuard,innerGuard,spine,switchbackSteps,westGuard,westPartition,westRim } from './switchback';
+import { across,acrossRect,acrossRail,basementTop,basementWell,core,coreWell,corePath,crossCore,flightWidth,groundGuard,innerGuard,spine,switchbackSteps,westGuard,westWallFor,westRimFor } from './switchback';
 
 export const EYE = 1.62, RADIUS = .17;
 export interface Step { r: Rect; h: number; n: number; v: Pt; triangle?:[Pt,Pt,Pt] }
-export interface Stair { lower: Id; upper: Id; path: Pt[]; w: number; steps: Step[]; holes: Rect[]; exterior: boolean; railSide:1|-1; guards?:{line:Point3[];side:1|-1}[]; cheek?:{x:number;lo:number;hi:number} }
+export interface Stair { lower: Id; upper: Id; path: Pt[]; w: number; steps: Step[]; holes: Rect[]; exterior: boolean; railSide:1|-1; guards?:{line:Point3[];side:1|-1}[]; cheek?:{x:number;lo:number;hi:number;across?:boolean} }
 const span = (a: Pt,b: Pt,w: number): Rect =>
   a[1]===b[1] ? rect(Math.min(a[0],b[0]),a[1]-w/2,Math.max(a[0],b[0]),a[1]+w/2) :
     rect(a[0]-w/2,Math.min(a[1],b[1]),a[0]+w/2,Math.max(a[1],b[1]));
@@ -73,7 +75,8 @@ function face(id:Id,axis:Wall['axis'],line:number,side:1|-1){
 // The ground drawing shows two back-to-back bays at the 20 cm divider.
 // In particular, the *descending* garden return shares the ascending bay;
 // it is not a second opening in the living-room floor.
-const gardenBay=face('G','x',9.32,1),gardenReturn=face('G','y',7.26,-1);
+const sketch=byId.G.sketch,westPartition=westWallFor(byId.G),westRim=westRimFor(byId.G);
+const gardenBay=face('G','x',9.32,1),gardenReturn=gardenReturnWall.line-gardenReturnWall.t/2;
 const frontBay=face('G','x',9.32,-1),frontReturn=face('G','y',6.54,-1);
 const rearX=gardenReturn-.90/2,rearY=gardenBay+.90/2;
 const gardenLip=bridgeDeck.y,atticRearY=face('A','x',6.69,1)+.90/2,atticFrontY=face('A','x',6.69,-1)-.90/2;
@@ -102,17 +105,30 @@ function coreStair(lower:Id,upper:Id):Stair{
   const low=byId[lower].ffl,high=byId[upper].ffl,well=lower==='B'?basementWell:coreWell;
   const steps=switchbackSteps(low,high-low,well.Y,lower==='B'?16:undefined);
   const guards:NonNullable<Stair['guards']>=[{line:innerGuard(steps,low,high),side:-1}];
+  if(sketch){
+    if(lower!=='B')guards.push({line:westGuard(steps,high),side:1});
+    const endOfBath=6.64;
+    if(lower==='G')guards.push({line:groundGuard(steps,core.south+endOfBath-crossCore.west),side:1});
+    return {lower,upper,path:corePath(well.Y).map(across),w:flightWidth,exterior:false,railSide:1,
+      holes:[acrossRect(well)],steps:steps.map(t=>({...t,r:acrossRect(t.r),v:[t.v[1],-t.v[0]]})),
+      guards:guards.map(g=>({...g,line:acrossRail(g.line)})),
+      cheek:lower==='G'?{x:crossCore.south,lo:endOfBath,hi:acrossRect(basementWell).X,across:true}:undefined};
+  }
   if(lower==='G')guards.push({line:groundGuard(steps,access.lip),side:1});
   return {lower,upper,path:corePath(well.Y),w:flightWidth,steps,holes:[well],exterior:false,railSide:1,guards,
     cheek:lower==='G'?{x:core.east,lo:access.lip,hi:basementTop}:undefined};
 }
 export const basementCore=switchback?coreStair('B','G'):undefined;
 export const gardenUp=switchback?coreStair('G','F'):placementUp;
-export const westFlight=switchback?westGuard(gardenUp.steps,byId.F.ffl):[];
+function turnRail():Point3[]{
+  const h=gardenUp.steps.find(t=>!t.v[0]&&!t.v[1])!.h,x=crossCore.west+.03;
+  return [[x,crossCore.south+.03,h],[x,crossCore.north-.04,h]];
+}
+export const westFlight=sketch?turnRail():switchback?westGuard(gardenUp.steps,byId.F.ffl):[];
 export const roofStair=switchback?coreStair('F','A'):roofUp;
 // The two corner sheets place the entry farther along the side well. End the
 // illustrative exterior run at the near edge of its paved landing, not under it.
-const sideDoor=byId.G.walls.flatMap(w=>w.gaps).find(g=>g.id==='G11');
+const sideDoor=byId.G.walls.filter(w=>w.axis==='y').flatMap(w=>w.gaps).find(g=>g.id==='G11');
 const outerLanding=sideDoor&&sideDoor.at>12.52?sideDoor.at-.32:17.23;
 export const stairs: Stair[]=[
   basementCore??basementFlight,
@@ -121,7 +137,14 @@ export const stairs: Stair[]=[
   gardenUp,frontUp,roofStair,upperFront,
 ];
 const frontGuard=rect(balconyX+.45,frontWell.y-.04,firstFrontX-.45,frontWell.y);
-export const landingGuards:Record<Id,Rect[]>=switchback?{
+const crossEdge=(end:number)=>rect(crossCore.west,crossCore.north,
+  crossCore.west+end-core.south,crossCore.north+.04);
+const spineEnd=(top:number,hi:number)=>acrossRect(rect(spine.lo,top,hi,top+.04));
+export const landingGuards:Record<Id,Rect[]>=sketch?{
+  B:[],G:[crossEdge(basementTop),spineEnd(basementTop,spine.hi)],
+  F:[frontGuard,crossEdge(core.north),spineEnd(core.north,spine.hi)],
+  A:[crossEdge(core.north),spineEnd(core.north,core.east)],
+}:switchback?{
   G:[rect(spine.lo,basementTop,spine.hi,basementTop+.04)],B:[],
   F:[frontGuard,rect(spine.lo,core.north,spine.hi,core.north+.04)],
   A:[rect(spine.lo,core.north,core.east,core.north+.04)],
@@ -191,6 +214,7 @@ export function floorTiles(l:Level,ceiling=false):Tile[] {
     if(l.id==='G'){
       put([rect(0,20.25,15,site.yardEnd),rect(11.97,6.92,15,16.16),...southLawns],'grass');
       put([...drivePaving,apron],'pavers');
+      if(l.sketch)put([approach,landing],'pavers');
       put([externalWell],null); put([rearWell],'grate');put([l.central?centralCrossing:rect(4.46,16.16,7.50,17.42)],'pavers');
       put([rect(11.90,7.15,13.21,10.72)],'grate');put([rect(11.90,10.72,13.21,12.52)],'pavers');
       put([rect(11.90,outerLanding,13.21,17.62)],'pavers'); put(pools,null);
@@ -225,7 +249,7 @@ function furnitureColliders(l:Level,items:Item[],entry:EntryDesign=defaultEntry)
   const result:Collider[]=[];
   const add=(r:Rect,b:number,h:number)=>result.push({r:shift(r,...l.offset), low:l.ffl+b,high:l.ffl+h});
   for(const {item:i,bench,unit,cubbies} of withEntry(l,entry,items)){
-    if(i.k==='rug'||i.k==='art')continue;
+    if(i.deleted||i.k==='rug'||i.k==='art')continue;
     if(i.k==='wallTv'){
       const half=screenHeight(i.w)/2;
       add(footprint(i),wallTvCenter-half,wallTvCenter+half);
@@ -236,22 +260,26 @@ function furnitureColliders(l:Level,items:Item[],entry:EntryDesign=defaultEntry)
       continue;
     }
     if(cubbies){add(footprint(i),0,cubbies.h);continue;}
-    const height=i.k==='kitchen'?(i.fit==='window-run'?1.31:l.clear):
+    const scale=i.editScale??1;
+    const height=i.k==='kitchen'?(i.fit==='window-run'?1.31:i.fit==='return'?.92:l.clear):
       ({bed:.65,nightstand:.55,desk:.78,closet:wardrobeHeight(l.clear),fridge:l.clear-.025,island:.94,dining:.76,sofa:.86,lounge:.84,entryArmchair:.90,armchair:.84,hamper:.55,coffee:.37,media:.66,vanity:.88,shower:1.75,toilet:.56,plant:1.35,shelf:1.0,lamp:1.5,
-        shoeBench:shoeBench.seatTop,patioSeat:.79,patioTable:.36,outdoorKitchen:.91})[i.k];
+        shoeBench:shoeBench.seatTop,patioSeat:.79,patioTable:.36,outdoorKitchen:.91})[i.k]*scale;
     // Shower footprints are wet floors, not solid blocks. Only the screen is solid.
     const r=footprint(i);
-    if(i.k==='shower') add(rect(r.x,r.y,r.x+.025,r.Y),0,height);
+    if(i.k==='shower'){
+      const {length,center}=showerScreen(i.d,i.style);
+      add(placedRect(i,rect(-i.w/2,center-length/2,-i.w/2+.025,center+length/2)),0,height);
+    }
     else if(movable(i)&&i.a%90){
       const turned=pieceBox(i);
       turned.x+=l.offset[0];turned.y+=l.offset[1];
       result.push({r:shift(r,...l.offset),low:l.ffl,high:l.ffl+height,turned});
     }else add(r,0,height);
-    const chair=(u:number,v:number,w=.37)=>{
-      const a=i.a*Math.PI/180,x=i.x+u*Math.cos(a)-v*Math.sin(a),y=i.y+u*Math.sin(a)+v*Math.cos(a);
-      add(rect(x-w/2,y-w/2,x+w/2,y+w/2),0,.87);
+    const chair=(u:number,v:number,w=.37*scale)=>{
+      const [x,y]=placedPoint(i,u,v);
+      add(rect(x-w/2,y-w/2,x+w/2,y+w/2),0,.87*scale);
     };
-    if(i.k==='island'&&!isGardenIsland(i))for(const seat of islandSeats(i))add(placedRect(i,seat.bounds),0,.88);
+    if(i.k==='island'&&!isGardenIsland(i))for(const seat of islandSeats(i))add(placedRect(i,seat.bounds),0,.88*scale);
     if(i.k==='desk')chair(0,-i.d*.56);
     if(i.k==='dining')for(const s of [-1,1]){
       if(i.style){chair(0,s*(i.d/2+.22));chair(s*(i.w/2+.19),0);}
@@ -265,7 +293,6 @@ function levelColliders(l:Level){
   const add=(r:Rect,b:number,h:number)=>result.push({r:shift(r,...l.offset),low:l.ffl+b,high:l.ffl+h});
   for(const r of landingGuards[l.id])add(local(l,r),0,1.04);
   if(l.openBelow)add(bridgeGuard,0,railTop);
-  for(const w of permanentWalls(l))for(const p of enclosureParts(l,w))add(p.bounds,p.bottom,p.top);
   if(l.id==='G'){
     for(const [x,y] of trees)add(rect(x-.25,y-.25,x+.25,y+.25),0,1.8);
     for(const r of [...southWalls,driveGate])add(r,0,2.1);
@@ -279,31 +306,43 @@ const circulation={
   office:{floors,first:levelColliders(byId.F)},
   bridge:{floors:new Map(floors).set('F',floorTiles(layouts.bridge.F)),first:levelColliders(layouts.bridge.F)},
 };
+const wallLimits=new WeakMap<Level,{edits:ReturnType<typeof openingEdits>;bounds:Collider[]}>();
+function enclosureLimits(l:Level,d:Arrangement){
+  const edits=openingEdits(d),last=wallLimits.get(l);
+  if(last?.edits===edits)return last.bounds;
+  const bounds=permanentWalls(l,d).flatMap(w=>enclosureParts(l,w).map(p=>({
+    r:shift(p.bounds,...l.offset),low:l.ffl+p.bottom,high:l.ffl+p.top,
+  })));
+  wallLimits.set(l,{edits,bounds});
+  return bounds;
+}
 const touch=(r:Rect,x:number,y:number,rad:number)=>Math.hypot(x-Math.max(r.x,Math.min(x,r.X)),y-Math.max(r.y,Math.min(y,r.Y)))<rad;
 type WalkDesign=Pick<GardenDesign,'stools'|'glazing'>&Partial<Pick<GardenDesign,'southDining'|'southSetback'>&EntryDesign&PergolaDesign&NorthDiningDesign&LivingDesign>&GroundOptions&Arrangement&{office?:OfficeLayout};
 const northDefault=defaultNorthDining(selectedPlan.id);
-export function walkLimits({stools,glazing,southDining='west',southSetback=defaultSetback,office=initialOffice,
+export function walkLimits({stools,glazing,southDining=sketch?'entry':'west',southSetback=defaultSetback,office=initialOffice,
   northTable,northSeats=northDefault.northSeats,northDiagonal=northDefault.northDiagonal,...choices}:WalkDesign){
   northTable??=defaultNorthDining(selectedPlan.id,choices.northSofa).northTable;
   const l=byId.G,settings={...choices,southSetback,southDining};
   const limits=Object.values(layouts[office]).flatMap(room=>
-    furnitureColliders(room,withFurniture(room,settings).filter((_,j)=>movable(room.items[j]))));
+    furnitureColliders(room,withFurniture(room,settings).filter((i,j)=>movable(room.items[j])&&!isGardenIsland(i))));
   const entry={...defaultEntry,...choices};
-  const units=withFitOut(l,choices,l.items.filter(i=>northEntry(l,i)||isGardenIsland(i)));
+  const units=withFitOut(l,choices,withFurniture(l,settings).filter(i=>!i.deleted&&(northEntry(l,i)||isGardenIsland(i))));
   limits.push(...furnitureColliders(l,units,entry));
   if(switchback){
     if(choices.openWest)limits.push(...westBands,{r:westRim,low:l.ffl,high:l.ffl+railTop});
-    else limits.push({r:wallRect(westPartition,core.south,core.north),low:l.ffl,high:l.ffl+l.clear});
+    else limits.push({r:wallRect(westPartition,westPartition.lo,westPartition.hi),low:l.ffl,high:l.ffl+l.clear});
   }
   if(choices.pergola){
     const {posts,clear}=pergolaLayout({...defaultPergola,...choices});
     for(const r of posts)limits.push({r,low:l.ffl,high:l.ffl+clear});
   }
-  for(const r of diningBounds(southDining,southTable(settings)))limits.push({r,low:l.ffl,high:l.ffl+.83});
+  const table=southTable(settings);
+  for(const r of diningBounds(southDining,table))limits.push({r,low:l.ffl,high:l.ffl+.83*(table.editScale??1)});
   const north=northDiningAt({...choices,northTable,northSeats,northDiagonal});
-  for(const r of tableRects(north.northTable))limits.push({r,low:l.ffl,high:l.ffl+northTableHeight});
-  for(const r of chairRects(north))limits.push({r,low:l.ffl,high:l.ffl+.87});
-  for(const w of gardenFront(l,glazing,choices.worktopWindow))for(const s of wallParts(w,l.clear))
+  for(const r of tableRects(north.northTable,north))limits.push({r,low:l.ffl,high:l.ffl+northTableHeight*(north.northScale??1)});
+  for(const r of chairRects(north))limits.push({r,low:l.ffl,high:l.ffl+.87*(north.northScale??1)});
+  for(const level of Object.values(layouts[office]))limits.push(...enclosureLimits(level,choices));
+  for(const w of gardenFront(l,glazing,choices.worktopWindow,choices))for(const s of wallParts(w,l.clear))
     limits.push({r:s.bounds,low:l.ffl+s.bottom,high:l.ffl+s.top});
   const door={...defaultFrontDoor,...choices},front=frontEntrance(l,door);
   if(front?.gap){
@@ -312,7 +351,7 @@ export function walkLimits({stools,glazing,southDining='west',southSetback=defau
     if(half)limits.push({r:half,low:l.ffl,high:l.ffl+front.gap.h});
   }
   for(const i of units.filter(isGardenIsland))for(const s of islandSeats(i,stools))
-    limits.push({r:placedRect(i,s.bounds),low:l.ffl,high:l.ffl+.88});
+    limits.push({r:placedRect(i,s.bounds),low:l.ffl,high:l.ffl+.88*(i.editScale??1)});
   return {...circulation[office],garden:limits,benches:seatsFor(entry)};
 }
 const defaultLimits=walkLimits(initialDesign);
@@ -362,12 +401,12 @@ export interface BenchSpot {id:Id;north:boolean;outside:boolean;seat:Pt;stand:Pt
 function seatsFor(entry:EntryDesign&Arrangement):BenchSpot[]{
   const seats=levels.flatMap(l=>withEntry(l,entry,l.items.filter(i=>i.k==='entryCloset'||i===shoeBench.unit||i===patioSofa)).flatMap(({unit,bench:b})=>{
     const outside=unit===patioSofa,i=outside?shifted(unit,moves(entry)[pieceKey(l,unit)]):unit;
-    if(!b&&!outside&&i!==shoeBench.unit)return [];
+    if(i.deleted||!b&&!outside&&i!==shoeBench.unit)return [];
     // Use the outside cushion so that the garden table is clear of the visitor's feet.
     const u=b?b.seat.x+b.opening*(b.reverse?.33:.66):outside?-(i.w-.15)/3:shoeBench.seatX;
-    const top=b?.seatTop??(outside?patioSeatTop:shoeBench.seatTop);
+    const scale=i.editScale??1,top=b?.seatTop??(outside?patioSeatTop*scale:shoeBench.seatTop);
     const world=(v:number):Pt=>{const [x,y]=placedPoint(i,u,v);return [x+l.offset[0],y+l.offset[1]];};
-    const seat=world(-i.d*.085),stand=world(-i.d/2-.32);
+    const seat=world(-i.d*.085),stand=world(-i.d/2-.32/scale);
     return [{id:l.id,north:mainEntry(l,i),outside,seat,stand,eye:top+.76,yaw:Math.atan2(seat[0]-stand[0],stand[1]-seat[1])}];
   }));
   if(byId.G.cinema)seats.push(cinemaSeat);

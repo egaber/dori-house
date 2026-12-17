@@ -13,6 +13,7 @@ import { roofStyle } from './roofFloor';
 import type { RailFinish } from './materials';
 import { basementAccess,gardenDivider,gardenReturnWall,stairSide,welcomeWall } from './stairAccess';
 import { basementTop,core,coreDivider,shaftWall,understairPanel,westPartition,westStairView } from './switchback';
+import { sketchViews } from './sketchStudy';
 
 export const options = [
   {id:'placement', sheet:2, label:'Alternate placement', date:'13 Dec'},
@@ -21,26 +22,32 @@ export const options = [
   {id:'north', sheet:4, label:'North entry', date:'26 Nov'},
   {id:'east', sheet:3, label:'East entry', date:'19 Nov'},
 ] as const;
-// Both studies share the placement sheet, stair and original opening register.
+// Each study retains a reference sheet, never a modified copy of the PDF.
 export const planChoices=[options[0],
   {id:'cinema',label:'North · Glass & cinema',date:'Study'},
   {id:'central',label:'North · Entry dining',date:'Study'},
-  ...options.slice(1)] as const;
+  ...options.slice(1),{id:'sketch',label:'North · Recessed entry',date:'Sketch'}] as const;
 const selection=new URLSearchParams(typeof window==='undefined'?'':window.location.search);
 export const lightLabels={day:'Daylight',late:'Golden hour',night:'Night'};
 export type Light=keyof typeof lightLabels;
 const light=selection.get('light');
 export const initialLight:Light=light==='late'||light==='night'?light:'day';
 export const selectedPlan=planChoices.find(o=>o.id===selection.get('plan'))??options[0];
-export const activePlan='sheet' in selectedPlan?selectedPlan:options[0];
-const central=selectedPlan.id==='central',east=activePlan.id==='east',doorDesign=readFrontDoor(selection);
+export const sketch=selectedPlan.id==='sketch';
+export const activePlan='sheet' in selectedPlan?selectedPlan:sketch?options[4]:options[0];
+const central=selectedPlan.id==='central',east=selectedPlan.id==='east';
 export const switchbackPlan=activePlan.id!=='placement';
-export const initialDesign={...readDesign(selection),...readEntry(selection),...readPergola(selection),...doorDesign,
-  ...readEastKitchen(selection,east,doorDesign),openWest:switchbackPlan&&selection.get('westWall')==='off',
-  ...(central?defaultLiving:readLiving(selection)),...readNorthDining(selection,selectedPlan.id),
-  centralTv:central&&selection.get('centralTv')==='on'};
+export function designSettings(params:URLSearchParams){
+  const doorDesign=readFrontDoor(params);
+  return {...readDesign(params,sketch),...readEntry(params),...readPergola(params),...doorDesign,
+    ...readEastKitchen(params,east,doorDesign),openWest:switchbackPlan&&params.get('westWall')==='off',
+    ...(central||sketch?defaultLiving:readLiving(params)),...readNorthDining(params,selectedPlan.id),
+    centralTv:central&&params.get('centralTv')==='on'};
+}
+export const initialDesign=designSettings(selection);
 export const startCentralView=central?Object.entries(centralViews).find(([id])=>id===selection.get('view'))?.[1]:undefined;
-export const comparisonViews={...(east?{'east-kitchen':eastKitchenView,'worktop-window':worktopView}:{}),...(switchbackPlan?{'west-stair':westStairView}:{})};
+export const comparisonViews={...(east?{'east-kitchen':eastKitchenView,'worktop-window':worktopView}:{}),
+  ...(sketch?sketchViews:switchbackPlan?{'west-stair':westStairView}:{})};
 export const startComparison=Object.entries(comparisonViews).find(([id])=>id===selection.get('view'))?.[1];
 export const initialProjection:Projection=selectedPlan.id!=='cinema'?'up':
   selection.get('projector')==='on'?'on':selection.get('screen')==='down'?'down':'up';

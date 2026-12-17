@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "check": "tsc --noEmit",
-    "test": "tsx --test tests/model.test.ts tests/door.test.ts",
+    "test": "tsx --test \"tests/*.test.ts\"",
     "build": "npm run check && vite build && node tools/publish.mjs",
     "test:browser": "node tests/browser.mjs",
     "test:photo": "node tests/photo.mjs",

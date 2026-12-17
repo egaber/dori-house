@@ -83,7 +83,8 @@ describe('Furniture editor',()=>{
     const office=piecesFor(byId.F,base),bridge=piecesFor(layouts.bridge.F,base);
     assert.equal(office.length-bridge.length,2);
     for(const p of bridge)assert.ok(office.some(q=>q.key===p.key&&q.source===p.source));
-    assert.ok(!pieces.some(p=>['kitchen','island','media','entryCloset','shoeBench','toilet','shower'].includes(p.item.k)));
+    assert.ok(pieces.some(p=>p.item.k==='island'));
+    assert.ok(!pieces.some(p=>['kitchen','media','entryCloset','shoeBench','toilet','shower'].includes(p.item.k)));
   });
   it('checks occupied space, not the enclosing box of an entire room or rug',()=>{
     const test=placementTest(byId.G,base,coffee,pieces);
@@ -1785,6 +1786,46 @@ describe('Walking the model',()=>{
   });
 });
 describe('North entry dining study',()=>{
+  it('replaces the glazing and frame behind the TV with full-height plaster, including in cutaway and Panorama',()=>{
+    const g={...byId.G,central:true},p=testPalette(),front=buildGardenFront(g,p)!;
+    const {x,X,Y}=footprint(centralHearth),center=centralHearth.x;
+    for(const glazing of ['plan','gap30','gap10','panorama'] as const){
+      const [off]=gardenFront(g,glazing);
+      const on=visibleWalls(g,glazing,{...defaultFrontDoor,centralTv:true}).find(w=>w.line===off.line)!;
+      const parts=wallParts(on,g.clear);
+      const pier=parts.find(s=>s.type==='wall'&&inside(s.bounds,center,on.line))!;
+      near(pier.bounds.x,x);near(pier.bounds.X,X);near(pier.bounds.y,Y);near(pier.bounds.Y-Y,.22);
+      near(pier.bottom,0);near(pier.top,g.clear);
+      assert.ok(on.gaps.every(g=>g.at+g.w<=x||g.at>=X));
+      near(on.gaps.find(g=>g.at>=X)!.at,X);
+      const left=on.gaps.filter(g=>g.at<x).at(-1)!;
+      near(left.at+left.w,x);
+      assert.deepEqual(on.gaps.filter(g=>g.pass).map(g=>g.slider),[off.gaps.find(g=>g.slider)!.slider]);
+      near(off.gaps.reduce((n,g)=>n+g.w,0)-on.gaps.reduce((n,g)=>n+g.w,0),centralHearth.w);
+      for(const centralTv of [true,false]){
+        front.select(glazing,undefined,{centralTv});
+        assert.equal(front.full[glazing].getObjectsByProperty('name','Sliding garden panel').length,1);
+        for(const group of [front.full[glazing],front.cut[glazing]]){
+          const surfaces=meshes(group);
+          const hit=(u:number,h:number)=>{
+            const ray=new Raycaster(new Vector3(u,h,-on.line-.5),new Vector3(0,0,1),0,1);
+            ray.layers.enableAll();
+            return ray.intersectObjects<Mesh>(surfaces,false)[0];
+          };
+          const h=group===front.cut[glazing]?.6:2.8;
+          assert.equal(hit(center,h)?.object.material,centralTv?p.plaster:p.windowGlass);
+          if(centralTv){
+            for(const u of [x+.01,center,X-.01]){
+              const surface=hit(u,h);
+              assert.equal(surface?.object.material,p.plaster);
+              near(surface.point.z,-pier.bounds.Y,.00001);
+            }
+            for(const u of [x-.08,X+.08])assert.equal(hit(u,h)?.object.material,p.windowGlass);
+          }
+        }
+      }
+    }
+  });
   it('centres the lounge on the fixed garden bay and keeps a real door beside the east dining set',async()=>{
     const page=register({namespace:'plan-central'});
     Object.defineProperty(globalThis,'window',{value:{location:{search:'?plan=central&glazing=gap10&northSofa=glass&tvWall=concrete&projector=on'}},configurable:true});

@@ -39,6 +39,11 @@ const ceiling:Record<Id,Pt[]>={
   F:[[2.1,13.86],[5.9,15.1],[7.93,11.3],[10.8,14.5],[10.78,8.6],[7.38,4.7],[4.12,5.4],[1.8,2.2]],
   A:[[7.3,2.7],[9.5,1.25],[2.38,2.1],[2.3,8.65],[8.9,8.6],[5.17,10.65],[8.8,5.53],[5.18,7.41]],
 };
+const studyCeiling:Partial<Record<Id,Pt[]>>={
+  G:[[2.42,14.48],[8.24,11.53],[3.3,4.55],[1.57,1.58],[5.04,1.58],[7.14,4.92],[9,5.2],
+    [10.55,8.97],[7.94,10.34],[8.22,8.11],[5.30,9.91],[9.12,14.08]],
+  B:[[1.62,13.24],[5.45,13.38],[9.67,14.23],[8.77,9.90],[10.62,10.91],[3.24,5.42],[7.51,14.88],[8.43,4.72],[7.72,11.58]],
+};
 function hearthSpots(i:Item):Spot[]{
   // Even with the office removed, the new pair is mounted under solid ceiling.
   const offset=i===centralHearth?-1.90:-.92;
@@ -47,13 +52,14 @@ function hearthSpots(i:Item):Spot[]{
 export function fixtures(l:Level,swap=false,entry?:EntryDesign&Poses&Partial<CentralDesign>){
   // The comparison sheets' basement adds two washrooms beside the switchback shaft.
   const extra:Pt[]=l.id==='B'&&activePlan.id!=='placement'?[[1.62,10.25],[3.70,10.30]]:[];
-  const spots:Spot[]=[...ceiling[l.id],...extra].map(at=>({at,aim:at,height:0,intensity:l.id==='B'?11:5.6}));
+  const points=l.sketch?studyCeiling[l.id]??ceiling[l.id]:ceiling[l.id];
+  const spots:Spot[]=[...points,...extra].map(at=>({at,aim:at,height:0,intensity:l.id==='B'?11:5.6}));
   const slots:Slot[]=[],washes:Wash[]=[];
   if(l.id==='G'){
-    slots.push({at:[9.4,11.61],length:3.65,angle:0});
+    slots.push(l.sketch?{at:[10.01,11.22],length:1.74,angle:0}:{at:[9.4,11.61],length:3.65,angle:0});
     slots.push(l.openAbove
       ?{at:[(bridgeDeck.x+bridgeDeck.X)/2,bridgeDeck.y+.55],length:2.24,angle:0}
-      :{at:[5.88,13.83],length:1.76,angle:90});
+      :l.sketch?{at:[5.88,14.46],length:1.62,angle:90}:{at:[5.88,13.83],length:1.76,angle:90});
   }else if(l.id==='F'){
     slots.push({at:[5.74,13.19],length:2.62,angle:0},{at:[9.42,6.45],length:4.04,angle:0});
   }else if(l.id==='A'){
@@ -64,9 +70,10 @@ export function fixtures(l:Level,swap=false,entry?:EntryDesign&Poses&Partial<Cen
     }
     slots.push({at:[ridge,8.65],length:2.28,angle:90,mount:ridgeBase});
     for(const {x,base} of purlins)slots.push({at:[x,1.94],length:2.55,angle:90,mount:base});
-  }else slots.push({at:[9.46,11.16],length:2.83,angle:0});
+  }else slots.push(l.sketch?{at:[10.01,11.45],length:2.08,angle:0}:{at:[9.46,11.16],length:2.83,angle:0});
   const items=withCentralWall(l,entry,entry?.furniture?withFurniture(l,entry):l.items);
   for(const {unit:i,bench,cubbies} of withEntry(l,entry,items)){
+    if(i.deleted)continue;
     if(bench){
       const {seat,soffit,opening}=bench;
       washes.push({source:'niche',at:placedPoint(i,(seat.x+seat.X)/2,-i.d*.28),angle:i.a,length:opening-.074,height:soffit-.035});
@@ -76,10 +83,12 @@ export function fixtures(l:Level,swap=false,entry?:EntryDesign&Poses&Partial<Cen
       washes.push({source:'hearth',at:placedPoint(i,0,-i.d/2-.014),angle:i.a,length:i.w*.68,height:.39});
       spots.push(...hearthSpots(i));
     }else if(i.k==='lamp'&&i.style===1){
-      washes.push({source:'globe',at:[i.x,i.y],height:globeBase-.004,length:.14,angle:i.a});
+      const scale=i.editScale??1;
+      washes.push({source:'globe',at:[i.x,i.y],height:(globeBase-.004)*scale,length:.14*scale,angle:i.a});
     }else if(i.k==='kitchen'){
       const at=placedPoint(i,0,-.86),opening=l.openAbove;
       let length=i.w-.54;
+      if(i.fit==='return'){at[0]+=.49;length-=.98;}
       if(opening&&i.a===0&&inside(opening,at[0]-i.w/2,at[1])){
         // Fit the east kitchen strip and its glow under the remaining ceiling.
         const span=at[0]+i.w/2-opening.X;

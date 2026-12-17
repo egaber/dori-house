@@ -70,7 +70,7 @@ export const southFurniture:Item[]=[
   shoeBench.unit,...patioItems,
 ];
 
-export const diningLocations={west:[1.42,1.16],island:[1.42,4.16]} satisfies Record<string,Pt>;
+export const diningLocations={west:[1.42,1.16],island:[1.42,4.16],entry:[7.14,4.92]} satisfies Record<string,Pt>;
 export type SouthDining=keyof typeof diningLocations;
 export const tableDiameter=.96;
 // The seat centres tuck 4 cm inside the stone edge, leaving the curved backs outside.
@@ -80,10 +80,11 @@ export const diningChairs=[45,135,225,315].map(a=>{
   return item('armchair',-Math.sin(side)*atSeat,Math.cos(side)*atSeat,.43,.44,a);
 });
 export function diningBounds(choice:SouthDining,table=item('dining',...diningLocations[choice],tableDiameter,tableDiameter)){
-  const {x,y,a}=table,radius=tableDiameter/2;
+  if(table.deleted)return [];
+  const {x,y,a,editScale}=table,radius=tableDiameter*(editScale??1)/2;
   return [rect(x-radius,y-radius,x+radius,y+radius),...diningChairs.map(i=>{
     const [x,y]=placedPoint(table,i.x,i.y);
-    return placedRect({...i,x,y,a:i.a+a},rect(-i.w/2,-i.d/2,i.w/2,i.d/2));
+    return placedRect({...i,x,y,a:i.a+a,editScale},rect(-i.w/2,-i.d/2,i.w/2,i.d/2));
   })];
 }
 
@@ -94,6 +95,6 @@ export function southFront(l:Level,w:Wall):Wall{
   if(l.id!=='G'||(id!=='G04'&&id!=='G06'&&id!=='G07'))return w;
   const lo=w.lo+(id==='G04'?w.t:0),hi=w.hi-w.t,slides=w.axis==='x';
   const glass=win(id,lo,hi-lo,l.clear,0,slides);
-  if(slides)glass.slider={lo:id==='G04'?4.54:7.76,hi:hi-.04};
+  if(slides)glass.slider={lo:id==='G04'?4.54:l.sketch?8.08:7.76,hi:hi-.04};
   return {...w,gaps:[glass]};
 }

@@ -37,7 +37,7 @@
 .editHeader .finishEditing:hover:enabled{background:var(--cp-accent-hover)}
 .editPanel{grid-row:2;grid-column:2;display:flex;flex-direction:column;gap:16px;padding:20px;overflow:auto;overscroll-behavior:contain;background:var(--cp-bg-elevated);border-left:1px solid var(--cp-border);font-size:13px}
 .editPanel>section{display:flex;flex-direction:column;gap:10px}
-.editPanel>section+section{border-top:1px solid var(--cp-border);padding-top:16px}
+.editPanel .variations,.editPanel .layoutTools{border-top:1px solid var(--cp-border);padding-top:16px}
 .editPanel h3{font-size:11px;color:var(--cp-text-muted);font-weight:650;text-transform:uppercase;letter-spacing:.11em}
 .editPanel button,.editSurface button{display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;padding:7px 5px;min-height:34px;gap:6px;touch-action:manipulation}
 .editPanel .seg button,.editPair button,.pieceChoice select{flex:1}
@@ -82,12 +82,47 @@
 .mapZoom button{width:36px;border:0}
 .editStatus{grid-row:3;grid-column:1;max-width:94%;justify-self:center;padding:7px 12px;text-align:center;border:1px solid var(--cp-border);background:var(--cp-panel-strong);border-radius:.625rem;margin:4px 8px 12px;font-size:13px;color:var(--cp-text-muted)}
 .editStatus.conflict{color:var(--cp-danger);border-color:currentColor;font-weight:600}
+.editOpening{fill:var(--cp-accent-soft);stroke:var(--cp-accent);stroke-width:.018;cursor:pointer}
+.editOpening.selected,.editOpening:hover{fill:var(--cp-highlight);stroke-width:.06}
+.editOpening.blocked{stroke:var(--cp-danger);stroke-dasharray:.08 .04}
+.editOpening.deleted{fill:none;pointer-events:none}
+.editPanel .elementType{flex-shrink:0}
+.editPanel .elementType button{font-weight:650}
+.editPanel .elementActions button,.editPanel .pieceChoice select{min-width:0}
+.elementActions .removeElement{color:var(--cp-danger)}
+.elementActions .bringBack{color:var(--cp-accent)}
+.editNumber{display:flex;flex-direction:column;min-width:0;gap:4px;font-size:12px;color:var(--cp-text-muted);font-weight:600}
+.editNumber>span+span{display:flex;align-items:center;border:1px solid var(--cp-border);background:var(--cp-surface);border-radius:.625rem;padding-right:8px}
+.editNumber>span+span:focus-within{border-color:var(--cp-accent)}
+.editNumber input{box-sizing:border-box;color:var(--cp-text);background:none;height:34px;min-width:0;width:100%;padding:4px 0 4px 8px;font:inherit;font-size:14px;border:0;outline:none;font-variant-numeric:tabular-nums}
+.editNumber small{font-weight:400;font-size:12px}
+.scaleControls{display:flex;align-items:center;gap:6px;min-width:0}
+.scaleControls .editNumber{flex:1;flex-direction:row;align-items:center;gap:6px}
+.scaleControls .editNumber>span:first-child{white-space:nowrap}
+.scaleControls .editNumber>span+span{min-width:0;flex:1}
+.scaleControls button{width:32px;flex-shrink:0}
+.apertureSizes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.elevationCard{background:var(--cp-surface);border:1px solid var(--cp-border);border-radius:.625rem;padding:4px 8px}
+.elevation{display:block;margin:auto;width:100%;height:84px}
+.elevationCard>div{display:flex;justify-content:space-between;gap:4px;align-items:center;font-size:12px;color:var(--cp-text-muted)}
+.editPanel .elevationCard button{border:0;background:none;color:var(--cp-accent);padding:4px;font-size:12px}
+.windowControls p{font-size:12px;color:var(--cp-text-muted)}
+.glassPicker button{flex-direction:column;gap:4px}
+.glassPicker i{width:30px;height:16px;border-radius:3px;border:1px solid currentColor;background:var(--cp-surface)}
+.glassPicker [data-glass=frosted]{background:var(--cp-border)}
+.glassPicker [data-glass=reeded]{background:repeating-linear-gradient(90deg,var(--cp-surface) 0 2px,var(--cp-border-strong) 2px 4px)}
+@media(min-width:901px) and (max-width:1060px){
+  .app .mast .modes button{padding-inline:5px;font-size:12px}
+}
+@media(min-width:621px) and (max-width:710px){
+  .app .mast .topActions .kitchenButton{padding-inline:4px;font-size:12px}
+}
 @media(pointer:coarse){.editStatus .dragKeys{display:none}}
 @media(max-height:750px),(max-width:850px){
   .app[data-editor]{grid-template-columns:minmax(0,1fr) 262px}
   .editPanel{gap:10px;padding:12px}
   .editPanel>section{gap:7px}
-  .editPanel>section+section{padding-top:10px}
+  .editPanel .variations,.editPanel .layoutTools{padding-top:10px}
   .editPanel button,.editSurface button{font-size:12px}
   .editTitle{margin-right:0}.editTitle h2{font-size:18px}
   .editHeader{padding:8px;gap:5px}
@@ -97,15 +132,29 @@
 }
 @media(max-width:750px){
   .editHeader .editTitle{display:none}
-  .editHeader button:not(.iconButton) svg{display:none}
+  .editHeader button:not(.iconButton,.planLibraryButton) svg{display:none}
 }
 @media(max-width:710px) and (orientation:portrait){
   .app[data-editor]{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto}
   .editPanel{grid-row:3;grid-column:1;padding:10px 12px;max-height:44dvh;border:0;border-top:1px solid var(--cp-border);display:flex;gap:8px}
   .editPanel>section{gap:6px}
-  .editPanel>section+section{padding-top:8px}
+  .editPanel .variations,.editPanel .layoutTools{padding-top:8px}
   .editPanel h3,.layoutTools p{display:none}
   .editPanel .chosenPiece{display:grid;grid-template-columns:minmax(0,1fr) 130px;align-items:center;gap:5px 10px}
+  .editPanel .chosenPiece .elementActions{grid-column:1/-1}
+  .editPanel .chosenPiece .scaleControls .editNumber>span:first-child{display:none}
+  .editPanel .windowControls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center}
+  .windowControls>*{grid-column:1/-1}
+  .windowControls .elevationCard{grid-column:1}
+  .elevationCard>div{flex-direction:column;gap:0}
+  .elevation{height:68px}
+  .windowControls .apertureSizes{grid-column:2;gap:4px}
+  .apertureSizes .editNumber{font-size:11px}
+  .apertureSizes .editNumber input{padding-left:4px;height:30px;appearance:textfield}
+  .apertureSizes .editNumber input::-webkit-inner-spin-button{appearance:none}
+  .apertureSizes .editNumber small{display:none}
+  .editPanel .glassPicker button{flex-direction:row}
+  .editPanel .glassPicker i{width:20px}
   .chosenPiece .pieceChoice{grid-area:1/1/2/-1}
   .chosenPiece .editMove{grid-area:2/2/5/3;flex-direction:column;gap:4px}
   .chosenPiece .stepControls{display:flex;width:100%}
@@ -123,7 +172,7 @@
   .editStatus{font-size:12px;margin:2px 4px 6px;padding:5px 8px}
 }
 @media(max-width:540px){
-  .editHeader{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:4px}
+  .editHeader{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto auto;gap:4px}
   .editHeader .editView{grid-row:2;grid-column:1/-1;margin:0}
   .editHeader .editView button{flex:1}
   .editHeader select{width:100%}
@@ -140,7 +189,6 @@
   .editPanel .stepControls button{gap:1px}
 }
 @media(max-height:540px) and (orientation:landscape){
-  .editPanel .chosenPiece{order:-1;border:0;padding-top:0}
   .editSurface .wingTools{margin:6px}
   .editSurface .wingTools button{padding-inline:7px}
   .editSurface .mapZoom{right:6px;top:6px}

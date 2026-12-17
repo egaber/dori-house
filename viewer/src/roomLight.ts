@@ -7,7 +7,7 @@ import { visibleWalls } from './gardenDesign';
 import { defaultFrontDoor } from './frontDoor';
 import { clearKitchenGlass,eastBank } from './eastKitchen';
 import { cinemaScreen,eastGlass } from './cinemaDesign';
-import { centralHearth,uncoveredGlass } from './centralDesign';
+import { centralHearth } from './centralDesign';
 import type { GardenDesign,GroundOptions } from './gardenDesign';
 import type { Level,Rect } from './plan';
 import type { Palette } from './materials';
@@ -32,7 +32,7 @@ export class RoomLight {
   private key='';
   constructor(private r:T.WebGLRenderer,private scene:T.Scene,p:Palette){
     RectAreaLightUniformsLib.init();
-    this.reflective=[p.lacquer,p.inset,p.sage,p.pine,p.brass,p.gold,p.television,p.travertine,p.smokedQuartz,p.paleQuartz,p.marble,p.gunmetal,p.smokedGlass,p.chrome,p.bronze,p.steel,p.screen,p.glass,p.windowGlass,p.mirror,p.oakFloor,p.water,p.porcelain];
+    this.reflective=[p.lacquer,p.inset,p.sage,p.pine,p.brass,p.gold,p.television,p.travertine,p.smokedQuartz,p.paleQuartz,p.marble,p.gunmetal,p.smokedGlass,p.chrome,p.bronze,p.steel,p.screen,p.glass,p.windowGlass,p.frosted,p.reeded,p.mirror,p.oakFloor,p.water,p.porcelain];
     this.eye.layers.enable(1);this.pmrem=new T.PMREMGenerator(r);
     for(let k=0;k<3;k++){
       const a=new T.RectAreaLight(0xe9f1ff,0,1,1);a.userData.daylightProxy=true;this.portals.push(a);scene.add(a);
@@ -53,12 +53,14 @@ export class RoomLight {
         for(const part of bench.parts)if(part.low<1.6&&part.high>1.6)blockers.push(placedRect(i,part.r));
       }else if(cubbies||(i.k==='closet'&&i.style===1))blockers.push(footprint(i));
     }
-    const apertures=indoor&&light!=='night'?walls.flatMap(w=>(bank?w.gaps.flatMap(g=>clearKitchenGlass(g,bank)):covered?w.gaps.flatMap(uncoveredGlass):w.gaps).filter(g=>g.id&&!g.leaf).map(g=>{
+    const apertures=indoor&&light!=='night'?walls.flatMap(w=>(bank?w.gaps.flatMap(g=>clearKitchenGlass(g,bank)):w.gaps).filter(g=>g.id&&!g.leaf).map(g=>{
       const cx=w.axis==='x'?g.at+g.w/2:w.line,cy=w.axis==='y'?g.at+g.w/2:w.line;
       const into=l.floor.some(r=>inside(r,cx+(w.axis==='y'?.30:0),cy+(w.axis==='x'?.30:0)))?1:-1;
       const dx=w.axis==='y'?into:0,dy=w.axis==='x'?into:0,px=cx+dx*.16,py=cy+dy*.16;
       const area=g.w*g.h;
-      const open=g.id===eastGlass&&screenDown?1-cinemaScreen.width*(g.h-cinemaScreen.bottom)/area:1;
+      const coveredHeight=Math.max(0,sillOf(g)+g.h-Math.max(sillOf(g),cinemaScreen.bottom));
+      const occlusion=g.id===eastGlass&&screenDown?Math.min(g.w,cinemaScreen.width)*coveredHeight/area:0;
+      const open=(1-occlusion)*(g.glass==='frosted'?.90:g.glass==='reeded'?.96:1);
       return {id:g.id!,px,py,dx,dy,z:sillOf(g)+g.h/2,w:g.w,h:g.h,open,score:open*area/(1+(px-x)**2+(py-y)**2)};
     })).filter(v=>!blockers.some(r=>crosses(x,y,v.px,v.py,r))).sort((a,b)=>b.score-a.score).slice(0,3):[];
     const next=[l.id,light,indoor,fast,screenDown,covered,bank?.y,entry.worktopWindow,entry.openWest,Math.floor(x/4),Math.floor(y/5),...apertures.map(g=>g.id).sort()].join('/');

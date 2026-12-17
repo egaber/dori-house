@@ -24,7 +24,7 @@ export function writeLiving(params:URLSearchParams,d:LivingDesign){
   }
 }
 
-export const sideLiving=(l:Level)=>l.id==='G'&&!l.cinema&&!l.central;
+export const sideLiving=(l:Level)=>l.id==='G'&&!l.cinema&&!l.central&&!l.sketch;
 export const northSeat=(l:Level,i:Item)=>sideLiving(l)&&i.y>9&&
   (i.k==='sofa'||i.k==='entryArmchair'||i.k==='coffee'||(i.k==='rug'&&i.style===0));
 const face=(i:Item,x:number,y:number,target:Item):Item=>

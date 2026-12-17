@@ -2,23 +2,33 @@
 
 **Double-click [Dori House.html](./Dori%20House.html)** in File Explorer and open it in a current Edge or Chrome with hardware graphics acceleration. It is the entire viewer, including the 3D engine, geometry, photographs, furniture and materials. No installation, server, sign-in or internet connection is needed. If a cloud-storage preview only displays a document or source code, download the HTML and open the local copy in a browser.
 
-The tour starts at eye height (1.62 m) in the ground-floor garden living room. **Plan** reloads the walkthrough with one of five drawn layouts or the **North · Glass & cinema** and **North · Entry dining** studies. Click the tiny PDF map to enlarge the original floor drawing, or switch to **Interactive model** for measurements. The ground-floor marker is approximate. The 19 November sheet has no attic drawing.
+The tour starts at eye height (1.62 m) in the ground-floor garden living room. **Plan** reloads the walkthrough with one of five drawn layouts or the **North · Glass & cinema**, **North · Entry dining** and **North · Recessed entry** studies. Click the map to enlarge the original drawing or the interactive model. The recessed entry opens on the model; its 19 November drawing is a reference, not a drawing of the proposal. The ground-floor marker is approximate. The 19 November sheet has no attic drawing.
 
-The options compare ground-floor kitchens, seating, entrances and the garden-wing stair within the December model. The four comparison plans also follow their sheets' shared basement around the switchback stair. The service rooms and upper floors are otherwise shared, not separate reconstructions. The original drawings show differences beyond the model. The kitchen pairs oyster lacquer, pale quartz, oak and brass.
+The options compare ground-floor kitchens, seating, entrances and the garden-wing stair within the December model. The four comparison plans also follow their sheets' shared basement around the switchback stair. The service rooms and upper floors are otherwise shared except for the rotated stair in the recessed entry study. The original drawings show differences beyond the model. The kitchen pairs oyster lacquer, pale quartz, oak and brass.
 
 The new-build interiors keep the white linen sofas, oak floors and black window frames. **The windows are bare throughout**: the model has no curtains or curtain rods.
 
-### Furniture · 2D and 3D
+### Edit furniture and windows · 2D and 3D
 
 Open **Furniture** beside Walk, Cutaway and Exterior, or **Floor plan → Arrange furniture**. Select a floor, then **North**, **South** or **Garden** on the ground floor. Drag the outlined pieces on the plan. Drag empty floor to pan and use the wheel or **+ / −** to zoom. The list selects hard-to-grab items, including rugs under seats. The focus button beside the list frames that piece.
 
 - **3D edit** opens the same layout as a cutaway. Grab a piece to move it on its floor, or drag empty space to orbit. **Walk through** returns to eye level. **Done** leaves the active layout in the walkthrough and photos. 2D remains available if WebGL cannot start.
 - Use the rotation buttons or **R** / **Shift+R** for 15° turns, even while dragging. Use the move pad for 1, 5 or 10 cm steps. Keyboard arrows move 1 cm, or 10 cm with Shift. X and Y are changes from the preset, positive right and up on the sheet. **Esc** cancels a drag. Blocked drops return to the previous position. Some beds and desks touch walls or cabinets in the source drawings; drag them clear before fine-tuning with the arrows.
 - **Original** is a read-only comparison with the current presets. Edit **Layout A** and **Layout B** independently. **Copy to B** (or A) replaces the other layout and switches to it. Undo and redo are per layout (Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z). Reset one piece or the active layout. A drag counts as one edit.
-- The browser address carries both layouts for this plan where local URL updates are allowed. For a later session, **Save A & B** stores a copy in this browser for this file and plan. Use **Restore saved** with the same presets. Switching plans clears the custom positions from the address; each plan has its own save. Moving or renaming a local file, private browsing or clearing browser data can affect browser storage.
-- Dining sets and desk chairs move as units. Walls, stairs, fitted joinery, kitchen runs, bathroom fixtures and the cinema sofas stay fixed. The living-room presets, including the south 45 cm default, remain shared; custom offsets follow them. Fit checks use plan footprints, not a swept path or a guarantee of door swings or walking clearances. Test circulation in the walkthrough.
+- **Scale** changes the whole piece, preserving proportions (25–250%). Enter a percentage or use **− / +**. **Delete piece** or the Delete key removes it from the current layout. Deleted items remain in the list; **Restore piece** brings one back, while **Reset piece** returns it to the preset.
+- Dining sets, desks with chairs and islands with stools move as units. Walls, stairs, fixed kitchen runs, bathroom fixtures and the cinema sofas are not free-standing objects. The living-room presets, including the south 45 cm default, remain shared; custom offsets follow them. Fit checks use plan footprints, not a swept path or a guarantee of door swings or walking clearances. Test circulation in the walkthrough.
+- **Windows** opens a full-height wall view. Pick a window or sliding assembly on the model, on the interactive plan or in the list. **Overhead** returns to the cutaway. Drag along the wall or set **Along wall** in centimetres from the preset centre. **Delete opening** fills the gap with wall. Select a deleted opening in the list to restore it.
+- Set **Width**, **Height**, **From floor** (sill) and **From ceiling** (top clearance) in centimetres; press Enter or move focus to apply, Esc to cancel typing. Moving either edge keeps the other edge fixed. Entering the height keeps the sill fixed. A 100 cm sill and 20 cm top clearance on a 316 cm wall give 196 cm of glazing. Raising a passage sill makes it fixed glass. **Clear**, **Frosted** and **Reeded** (vertical privacy flutes, זכוכית סבתא) affect only the selected opening. Switch layouts for a same-camera comparison.
 
-Run `npm run test:browser -- --furniture` in `viewer` for the standalone desktop and touch checks.
+### Saving complete designs
+
+Open **My plans** (folder icon, or Ctrl/Cmd+S) from the tour or the editor. Give the design a name, then **Save plan**. **Save as new** keeps another version. A named plan includes the base drawing, design choices, lighting, both layouts and the active one, not the camera or undo stack. **Open** a saved plan to resume it. **Recover draft** restores the latest unsaved changes in this tab, even after reloading, without replacing a named plan. Save or export before closing the tab. If another tab has updated the same named plan, reopen it or save your changes as a new version.
+
+Browser storage is local to this browser and file. Moving or renaming a local file, private browsing or clearing browser data can affect it. Use **Export JSON** to keep a portable backup and **Import JSON** in another copy of the viewer to open it. This works without a server or sign-in and does not edit the original drawings.
+
+The address still carries the current settings where local URL updates are allowed. **Save A & B** and **Restore saved** remain available for layout-only copies with matching presets, including older furniture saves. Use **My plans** to reopen a complete design with all its presets.
+
+Run `npm run test:browser -- --furniture` and `npm run test:browser -- --editor` in `viewer` for the standalone desktop and touch checks.
 
 ### Interior doors
 
@@ -77,7 +87,7 @@ Open **Entry → Front door** to change the north house front door (G11). **Outs
 - **Style**: **Paneled** (the original charred oak door with framed panels and a long brass pull), **Rustic** (a country plank door with a divided-light window, wrought-iron strap hinges and a thumb latch), **Modern** (a flush slab with inlaid steel lines and a full-height pull) or **Glazed** (a slim frame with satin glass and a brass lever).
 - **Leaves**: **Single** or **Leaf + half**. The half leaf stays bolted: only the main leaf opens as you approach, and you cannot walk through the half leaf.
 - **Width** 80–130 cm (main door), **Half leaf** 30–70 cm and **Height** 200–300 cm. The opening grows from the hinge jamb: beside the closets, or from the corner on the two east-corner sheets, as drawn there. A neighbouring window keeps a 20 cm pier. It narrows, or is omitted below 30 cm, and the panel says so. The wall, walking limits, porch lamp and plan follow the door.
-- **Room on each plan**: the opening stops 5 cm short of a kitchen counter, TV wall or closet against the inside face, and 10 cm short of a cross wall. That allows up to 187 cm on Alternate placement, 2 m on the cinema, entry dining and east sheets, 113 cm on North entry, and 105 or 108 cm beside the corner on the east-corner kitchen and living sheets, where **Leaf + half** is unavailable. The sliders stop at the limit and the panel names what sets it. A larger door chosen on another plan is narrowed to fit and comes back when you switch plans, unless you resize it here.
+- **Room on each plan**: the opening stops 5 cm short of a kitchen counter, TV wall or closet against the inside face, and 10 cm short of a cross wall. That allows up to 187 cm on Alternate placement, 2 m on the cinema, entry dining and east sheets, 169 cm on Recessed entry, 113 cm on North entry, and 105 or 108 cm beside the corner on the east-corner kitchen and living sheets, where **Leaf + half** is unavailable. The sliders stop at the limit and the panel names what sets it. A larger door chosen on another plan is narrowed to fit and comes back when you switch plans, unless you resize it here.
 - **Color**: charred oak, natural oak or walnut; black, white, sage, petrol blue or oxblood paint; or any custom color.
 
 The selection carries between plans and opens from the URL, for example `?doorStyle=rustic&doorLeaf=half&doorWidth=100&doorHalf=45&doorColor=sage`. **Reset** restores the original paneled door, 100 × 280 cm. The south and basement entrances, the original drawings and the opening register are unchanged. Run `npm run test:browser -- --door` in `viewer` for the offline checks.
@@ -130,11 +140,31 @@ Open **Kitchen** in the top bar. The labels with arrows are shortcuts to the rel
 - **Island & wine** shows **Waterfall** (stone down to the floor at the cooking end), **Plain oak** or **Fluted oak**. **Worktop** switches the island and sink counter between milk quartz and white marble with grey veins. The two-zone induction hob is at the opposite end from the stools. The four-zone hob is on the counter beside the sink and gold tap.
 - **Island front → Glass display** replaces the oak front with a single lit, glazed display. The wine fridge stays beside it in every design.
 - Click **Garden facade ↗** to face the garden from inside, or choose **Garden glazing** in Viewpoint to look in from outside. All floor-level windows now meet the local ceiling (3.16 m above the ground floor); raised windows and entrance doors retain their heights. **Plan openings** keeps the original spacing of the floor-level windows. **30 cm** and **10 cm** narrow the wall between neighbouring floor-level windows by widening both equally. The placement plan starts at 54 cm.
-- **Panorama** spans 11.53 m, with a 2.73 m central panel that slides aside on approach (in **North · Entry dining**, the 1.42 m slider is beside the dining area instead). The interactive plan, walking boundaries and daylight reflect the selected facade. These are model options, not structural proposals. The original PDF images and opening register do not change.
+- **Panorama** spans 11.53 m, with a 2.73 m central panel that slides aside on approach. In **North · Entry dining**, the 1.42 m slider is beside the dining area instead, and switching on the TV wall splits the glass into two runs. The interactive plan, walking boundaries and daylight reflect the selected facade. These are model options, not structural proposals. The original PDF images and opening register do not change.
+
+### North · Recessed entry · Sketch
+
+Choose **Plan → North · Recessed entry** or open `?plan=sketch&view=approach`. The south-facing front door in the 1.88 m recess opens north, beside a 3.00 × 3.15 m bedroom. The entrance is 1.89 m wide inside. For the illustrated 1.58 m opening add `&doorLeaf=half&doorWidth=102&doorHalf=56&doorHeight=300&entryDepth=40&entryBench=after`. The half leaf stays fixed during the walk.
+
+- Use **Viewpoint** or `view=threshold`, `lounge`, `table`, `kitchen`, `south` or `stair`. The L-shaped kitchen has a 2.04 × 1.04 m island with three east-side stools. The rectangular 2.06 × 0.90 m table seats eight; move it with **Dining**. Use **Furniture** for the three-chair lounge. **South dining → Entry** puts the southern table in the enlarged bay, with the fridge moved to the kitchen and the former shoe bench removed.
+- The common wall beside the southern stair stays put. The short return moves 74 cm south, transferring 2.1460 m². The bay grows 42 cm east and 21 cm south, returning 2.1462 m² to the south. Another 0.2583 m² goes to the north beside the room, while 2.4054 m² becomes outdoor entry space.
+- Open the map on **G** and click **Compare footprints** to see the boundary changes against **East entry · 19 Nov**. **Plan evidence** locates individual measurements. Gross ground area runs from exterior faces to the centre of the shared wall. Clear floor subtracts complete wall strips (including thresholds) and the union of stair openings, flights and landings. Neither metric counts porches, paving or other floors. No furniture, fittings or rails are deducted. The west partition setting applies to both comparisons.
+
+| Ground floor (m², west partition on) | Gross 19 Nov | Gross sketch | Clear 19 Nov | Clear sketch | Clear change |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| South | 71.81 | 71.81 | 57.97 | 58.28 | +0.31 |
+| North | 94.54 | 94.54 | 77.25 | 77.72 | +0.47 |
+| Both | 166.36 | 166.36 | 135.22 | 136.00 | +0.78 |
+
+Each figure is rounded independently. Gross values match to 0.01 m², not exactly. These are geometric model comparisons, not statutory measurements. The 3.38 × 2.04 m transverse core turns the north stair and its slab openings across all levels. Facing west, go right to B1 or left to 01. This changes the lower apartment and passage, steps back an upstairs bedroom corner, shortens storage, replaces the family sitting group with a reading chair and adjusts the attic landing. Verify structure, headroom, guards, accessibility, protected-room requirements, drainage, parking and setbacks with the design team.
+
+The 97 cm island-to-table gap is 65 cm to the tucked chair backs, not a through aisle for someone passing a seated diner. The other side of the island has a metre of working space. Check privacy at the bedroom window facing the approach and the outward swing of the compact washroom door.
+
+From `viewer`, run `node --import tsx tools/entrance-sheet.mjs <output-directory>` for the A3 PDF, SVG and editable Excalidraw study. Print the main plan at 100% (1:75). After `npm run build`, append `--tour` to the drawing command for a separate copy starting at the recessed entry. Run `npm run test:browser -- --sketch` to exercise the standalone file on desktop and phone.
 
 ### East entry · 19 Nov
 
-Choose **Kitchen → Worktop window ↗** to face the north counter. Drag the slider in 1 cm steps from the original 2.44 m to 4.98 m, or choose **Full width** to line up both jambs with the counter ends. The reset arrow restores the original opening. G03 keeps its French panes, 1.00 m sill and 2.16 m height. Try `?plan=east&view=worktop-window&worktopWindow=498`.
+Choose **Kitchen → Worktop window ↗** to face the north counter. Drag the slider in 1 cm steps from the original 2.44 m to 4.98 m, or choose **Full width** to line up both jambs with the counter ends. The reset arrow restores the original width. G03 starts with French panes, a 1.00 m sill and 2.16 m height. Change its top clearance or glass independently in **Windows**. Try `?plan=east&view=worktop-window&worktopWindow=498`.
 
 The width is independent of **Plan openings**, **30 cm** and **10 cm**. **Panorama** replaces the entire facade with continuous glass. Choose **Use worktop window** to return to plan openings with the last width, or select either gap directly.
 
@@ -169,9 +199,9 @@ The interactive ground-floor plan shows the outline and posts. The selection app
 Choose **Plan → North · Entry dining** (`?plan=central`). The round oak table sits by the entrance and a fixed east window, 3.30 m wide with the original door. **Dining** still lets you move the table and choose four or six chairs. Reset returns it to this window. The three-seat sofa now faces the garden, between dining and the west kitchen.
 
 - Try **Viewpoint → Entry dining**, **Central living** or **Seating from above**. Click **TV & fireplace ↗** for the straight-on comparison.
-- The switch starts **Off** with the centre window uncovered. Turn it on to add the complete TV, fire and 1.98 m surround. Choose **Original**, **Natural stone** or **Exposed concrete**. A finish also turns the wall on. Switching it off keeps the finish for next time and never moves the camera. The same controls are in the interactive ground-floor plan.
-- G02 remains fixed glass. In all four glazing modes, the automatic slider and paved crossing are between the lounge and dining area, at G03. This is a design study, not a change to the source drawings. The southern TV wall is independent.
-- Reopen the comparison with `?plan=central&view=wall&glazing=gap10&centralTv=on&tvWall=concrete`. Other saved views are `view=dining`, `view=living` and `view=layout`. Run `npm run test:browser -- --central` in `viewer` for the offline checks.
+- The switch starts **Off** with fixed glass at G02. Turn it on to replace the middle 1.98 m with a full-height, 22 cm thick wall. The windows end at its edges, including in **Panorama**. The outside matches the white plaster of the house. **Original**, **Natural stone** and **Exposed concrete** change only the interior surround. Selecting a finish also turns the wall on.
+- Switching off restores the glazing without moving the camera or forgetting the finish. The ground-floor map follows the switch. The automatic slider and paved crossing stay at G03, between the lounge and dining area. The source drawing and southern TV wall are unchanged.
+- Choose **Viewpoint → Garden glazing** or open `?plan=central&view=facade&glazing=gap10&centralTv=on&tvWall=concrete` for the exterior. Use `view=wall` for the interior. Other saved views are `view=dining`, `view=living` and `view=layout`. Run `npm run test:browser -- --central` in `viewer` for the offline checks.
 
 ### North · Glass & cinema
 

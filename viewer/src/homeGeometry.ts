@@ -59,9 +59,10 @@ export function buildEntry(l:Level,p:Palette,design:EntryDesign){
     });
   }
   const storage=b.finish('Northern entry storage'),gap=welcomeWall.gaps[0];
-  interiorFrame(trim,welcomeWall,gap,l.clear,l.clear,p,projection);
-  const frame=trim.finish('Entry bedroom doorway'),door=roomDoor(welcomeWall,gap,p,projection);
-  for(const pivot of door.pivots)frame.add(pivot.mesh);
+  const hidden=l.walls.includes(welcomeWall);
+  if(hidden)interiorFrame(trim,welcomeWall,gap,l.clear,l.clear,p,projection);
+  const frame=trim.finish('Entry bedroom doorway'),door=hidden?roomDoor(welcomeWall,gap,p,projection):undefined;
+  if(door)for(const pivot of door.pivots)frame.add(pivot.mesh);
   function dispose(){
     for(const part of [storage,frame]){
       part.removeFromParent();

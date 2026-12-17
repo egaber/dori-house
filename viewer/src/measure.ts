@@ -46,10 +46,11 @@ const cm=(v:number)=>Math.round(v*100);
 // Width is side to side as you face the piece; depth is front to back.
 export function furnitureTags(items:Item[],room?:Rect):Tag[]{
   return items.flatMap(i=>{
-    const kind=names[i.k];if(!kind||room&&!inside(room,i.x,i.y))return [];
+    const kind=names[i.k];if(i.deleted||!kind||room&&!inside(room,i.x,i.y))return [];
     const label=i.k==='fridge'&&i.fit==='bank'?'Tall cabinets & fridge':kind[0];
-    const text=i.d<.12?`${label} · ${cm(i.w)} cm`:`${label} · ${cm(i.w)} × ${cm(i.d)} cm`;
-    return [{item:i,text,height:kind[1]}];
+    const scale=i.editScale??1;
+    const text=i.d<.12?`${label} · ${cm(i.w*scale)} cm`:`${label} · ${cm(i.w*scale)} × ${cm(i.d*scale)} cm`;
+    return [{item:i,text,height:kind[1]*scale}];
   });
 }
 

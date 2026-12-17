@@ -8,7 +8,7 @@ import { frontEntrance } from './gardenDesign';
 import { separateGlass } from './glassLayer';
 import { frontLeaf,leafThickness } from './entranceLeaves';
 import type { LeafPalette } from './entranceLeaves';
-import { doorFinishes,doorHex,doorLeaves,doorStyles,isFrontGap } from './frontDoor';
+import { doorFinishes,doorHex,doorLeaves,doorStyles,isFrontGap,porchSide } from './frontDoor';
 import type { DoorColor,DoorFinish,FrontDoorDesign } from './frontDoor';
 
 export type FrontPalette=LeafPalette&Pick<Palette,'charredOak'|'brushedOak'|'walnut'|'glass'>;
@@ -28,7 +28,7 @@ function leaves(w:Wall,anchor:'lo'|'hi',d:FrontDoorDesign,p:FrontPalette,m:Mater
   const label=doorStyles.find(([id])=>id===d.doorStyle)![1];
   const group=new Group();group.name='Front door leaves';
   function leaf(spec:{hinge:number;hand:1|-1;width:number},active:boolean){
-    const b=new Batch(),o=spec.hand*side;
+    const b=new Batch(),o=spec.hand*side*porchSide(w,g).sign;
     b.at(spec.width/2,0,0,0,()=>{
       frontLeaf(d.doorStyle,b,spec.width,height,o,p,m,glass,active);
       // The astragal on the opening leaf laps the fixed half leaf outside.

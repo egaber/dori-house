@@ -5,19 +5,26 @@ import { FinishSwitch } from './KitchenPanel';
 import { byId } from './levels';
 import { clearances,diningObstacles,nearestFit } from './diningSpace';
 import type { Gap,Obstacle } from './diningSpace';
-import { defaultNorthDining,northChairs,northTableDiameter } from './northDining';
+import { defaultNorthDining,northChairs,northTableDiameter,northTableSize } from './northDining';
 import type { NorthDiningDesign,NorthSeats } from './northDining';
 import { selectedPlan } from './options';
 import type { Finishes } from './engine';
 import type { Pt } from './plan';
 
+function tableSummary(d:NorthDiningDesign){
+  const size=northTableSize(d.northSeats),metres=(n:number)=>(n*(d.northScale??1)).toFixed(2);
+  return `${d.northSeats===8?`${metres(size.w)} × ${metres(size.d)} m`:`Ø ${metres(size.w)} m round`} oak · ${d.northSeats} chairs`;
+}
 export function NorthDiningMark({design}:{design:NorthDiningDesign}){
+  if(design.northDeleted)return null;
   const [x,y]=design.northTable,turn=(design.northDiagonal?180/design.northSeats:0)+(design.northTurn??0);
-  return <g data-north-dining={`${design.northSeats}${design.northDiagonal?'d':''}`} transform={`translate(${x} ${y})`}>
-    <title>North dining · Ø {Math.round(northTableDiameter*100)} cm oak · {design.northSeats} chairs</title>
-    <g transform={`rotate(${turn})`}>{northChairs(design.northSeats,false).map(c=><rect key={c.a} transform={`translate(${c.x} ${c.y}) rotate(${c.a})`}
+  const size=northTableSize(design.northSeats);
+  return <g data-north-dining={`${design.northSeats}${design.northDiagonal?'d':''}`} transform={`translate(${x} ${y})${design.northScale?` scale(${design.northScale})`:''}`}>
+    <title>North dining · {tableSummary(design)}</title>
+    <g transform={`rotate(${turn})`}>{northChairs(design.northSeats,false).map((c,j)=><rect key={j} transform={`translate(${c.x} ${c.y}) rotate(${c.a})`}
       x={-c.w/2} y={-c.d/2} width={c.w} height={c.d} rx=".08" className="fixture"/>)}</g>
-    <circle r={northTableDiameter/2} className="fixture diningTop"/>
+    {design.northSeats===8?<rect x={-size.w/2} y={-size.d/2} width={size.w} height={size.d} rx=".035" className="fixture diningTop" transform={`rotate(${turn})`}/>:
+      <circle r={northTableDiameter/2} className="fixture diningTop"/>}
   </g>;
 }
 
@@ -34,7 +41,7 @@ export function DiningPanel({design,select,place,nudge,frame,overview,close,noti
     [g,design.glazing,design.stools,design.southDining,design.southSetback,design.entryDepth,design.entryStorage,design.entryBench,design.entryEnd,
       design.northSofa,design.chairLayout,design.coffeeGap,design.furniture,design.centralTv,
       design.doorLeaf,design.doorWidth,design.doorHalf,design.doorHeight]);
-  const gaps=clearances(design.northTable,obstacles),home=defaultNorthDining(selectedPlan.id,design.northSofa).northTable;
+  const gaps=clearances(design.northTable,obstacles,6,design),home=defaultNorthDining(selectedPlan.id,design.northSofa).northTable;
   const [x,y]=design.northTable,atHome=x===home[0]&&y===home[1];
   const toPlan=(e:PointerEvent):Pt|null=>{
     const m=map.current?.getScreenCTM();if(!m)return null;
@@ -48,7 +55,7 @@ export function DiningPanel({design,select,place,nudge,frame,overview,close,noti
   function down(e:PointerEvent<SVGSVGElement>){
     const p=toPlan(e);if(!p||e.button!==0)return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    const near=Math.hypot(p[0]-x,p[1]-y)<=northTableDiameter/2+.45;
+    const near=Math.hypot(p[0]-x,p[1]-y)<=(northTableSize(design.northSeats).w/2+.45)*(design.northScale??1);
     grab.current={id:e.pointerId,offset:near?[x-p[0],y-p[1]]:[0,0]};
     if(!near)place(p);
   }
@@ -65,16 +72,16 @@ export function DiningPanel({design,select,place,nudge,frame,overview,close,noti
   const move=(dx:number,dy:number)=>()=>nudge(dx*step/100,dy*step/100);
   return <aside className="kitchenPanel diningPanel" id="dining-options" aria-label="North dining table">
     <div className="kitchenTitle">
-      <div><h2>Dining table</h2><span>Ø {northTableDiameter.toFixed(2)} m round oak · {design.northSeats} chairs</span></div>
+      <div><h2>Dining table</h2><span>{tableSummary(design)}</span></div>
       <button className="iconButton" onClick={()=>place(home)} aria-label="Reset table position" disabled={atHome} title="Return the table to its starting position"><RotateCcw/></button>
       <button className="iconButton" onClick={close} aria-label="Close dining options"><X/></button>
     </div>
-    <div className="kitchenFinishes">
+    {!g.sketch&&<div className="kitchenFinishes">
       <FinishSwitch<NorthSeats> label="Chairs" view={frame} value={design.northSeats} select={northSeats=>arrange({northSeats})}
         options={[[4,'4 chairs'],[6,'6 chairs']]}/>
       <FinishSwitch<'square'|'diagonal'> label="Arrangement" view={frame} value={design.northDiagonal?'diagonal':'square'}
         select={turn=>arrange({northDiagonal:turn==='diagonal'})} options={[['square','Square to room','Square'],['diagonal','Turned','Turned']]}/>
-    </div>
+    </div>}
     <div className="diningMap">
       <svg viewBox={`${view.x} ${-view.y-view.h} ${view.w} ${view.h}`} tabIndex={0} role="application"
         aria-label={`Drag to move the table. Arrow keys move it 1 cm, with Shift 10 cm.`}

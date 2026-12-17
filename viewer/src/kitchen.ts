@@ -260,7 +260,9 @@ function sinkNiche(b:Batch,i:KitchenRun,ceil:number,p:Palette){
   // The stair is behind the cabinetry, not a backing wall for the recess.
   b.box(0,d/2+.009,0,w,.018,ceil,p.sage);
   b.box(0,.005,head,w,d-.01,ceil-head,p.sage);
+  if(i.integratedFridge)b.at(l+tallBay,0,0,0,()=>tower(b,2*tallBay,d,ceil,p,true));
   for(const x of [l+tallBay/2,left-tallBay/2,right+tallBay/2,r-tallBay/2]){
+    if(i.integratedFridge&&x<left)continue;
     if(x===right+tallBay/2){
       b.at(x,0,0,0,()=>tower(b,tallBay,d,ceil,p,false));
     }else{
@@ -290,6 +292,14 @@ export function wallRun(b:Batch,i:KitchenRun,ceil:number,p:Palette,garden:boolea
   const {w,d,fit}=i,{l,r,workLeft,sinkX,sinkW,hob}=wallFit(i,garden),h=ceil-.025,f=-d/2;
   const tall=fit==='appliance-wall',small=fit==='window-run';
   const doors=p.sage,worktop=p.paleQuartz;
+  if(fit==='return'){
+    baseCase(b,l,r,d,p,doors);
+    b.box(0,0,top-slab,w,d,slab,worktop,.004);
+    const n=4,span=(w-.62)/n;
+    for(let j=0;j<n;j++)fronts(b,l+(j+.5)*span,f+.005,span,plinth,top-slab,[.354,.643],doors,p);
+    herb(b,l+.24,.08,top,p);
+    return;
+  }
   if(tall){
     b.at(l+.335+(swap?1.19:0),0,0,0,()=>tower(b,.67,d,ceil,p,false));
     coffeeBay(b,l+.675-(swap?1.475:0),1.19,d,h,p);

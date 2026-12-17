@@ -1,5 +1,5 @@
 import { H,V,rect,stop } from './plan';
-import type { Level,Pt } from './plan';
+import type { Level,Pt,Rect } from './plan';
 import type { Point3 } from './batch';
 import type { Step } from './navigation';
 import { stairSide } from './stairAccess';
@@ -60,7 +60,20 @@ export interface SwitchbackDesign { openWest:boolean }
 export const westPartition=shaftWall(core.west-.10,core.west,core.south,core.north,1);
 export const westRim=rect(core.west-.04,core.south,core.west,basementTop+.02);
 export const westStairView=stop('West stair wall',[1.24,11.08],[5.48,11.23],-.061,80,60);
-export const hasWestWall=(l:Level)=>l.walls.includes(westPartition);
+// One rigid quarter turn for all three flights, their slab cuts and guards.
+// The short basement flight still stops 50 cm before the stair above it.
+export const crossCore={west:4.27,east:7.65,south:10.83,north:12.87};
+export const across=([x,y]:Pt):Pt=>[crossCore.west+(y-core.south),crossCore.north-(x-core.west)];
+export function acrossRect(r:Rect){
+  const [x,y]=across([r.X,r.y]),[X,Y]=across([r.x,r.Y]);
+  return rect(x,y,X,Y);
+}
+export const acrossRail=(line:Point3[]):Point3[]=>line.map(([x,y,z])=>[...across([x,y]),z]);
+export const crossWest=shaftWall(crossCore.west-.10,crossCore.west,crossCore.south,crossCore.north,1);
+const crossRim=rect(crossCore.west-.04,crossCore.south,crossCore.west,crossCore.north);
+export const westWallFor=(l:Level)=>l.sketch?crossWest:westPartition;
+export const westRimFor=(l:Level)=>l.sketch?crossRim:westRim;
+export const hasWestWall=(l:Level)=>l.id==='G'&&l.walls.includes(westWallFor(l));
 export const westOpen=(l:Level,d?:Partial<SwitchbackDesign>)=>!!d?.openWest&&hasWestWall(l);
 // In the basement a plaster panel at the end of the upper flight closes the store beneath it.
 export const understairPanel=(x:number)=>H(basementTop+.05,x,spine.lo,.10);

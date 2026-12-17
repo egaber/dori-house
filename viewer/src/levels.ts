@@ -1,8 +1,9 @@
 import { H,V,win,door,entrance,rect as R,item as i,fitted,stop,dim,site,externalWell,rearWell,placedPoint,wardrobeDepth,wardrobeFront } from './plan';
 import type { Id, Level, Wall } from './plan';
 import { basementAccess,gardenDivider,gardenReturnWall,welcomeWall,stairSide } from './stairAccess';
-import { core } from './switchback';
-import { activePlan,arrange,selectedPlan } from './options';
+import { core,crossCore } from './switchback';
+import { activePlan,arrange,selectedPlan,sketch } from './options';
+import { sketchFloors,sketchStops } from './sketchStudy';
 import { cinemaOverview,cinemaSeating,cinemaView,gardenSofa,projectorView } from './cinemaDesign';
 import { centralOverview,centralSeating,centralViews } from './centralDesign';
 import type { OfficeLayout } from './options';
@@ -91,7 +92,7 @@ const officeEntry=door(4.96,2.47,1,'belgian'), officeCenter=officeEntry.at+offic
 export const officeFront=H(14.10,4.27,8.06,.1,[officeEntry]);
 export const officeDesks=[i('desk',4.61,15.05,1.65,.55,90),i('desk',7.71,15.06,1.65,.55,-90)];
 // The crossing runs from the bedroom hall to the suite, between the stairwell and the office bay.
-export const bridgeDeck=R(officeFront.lo,activePlan.id==='placement'?12.45:core.north,officeFront.hi,officeFront.line);
+export const bridgeDeck=R(officeFront.lo,activePlan.id==='placement'?12.45:sketch?crossCore.north:core.north,officeFront.hi,officeFront.line);
 export const bridgeGuard=R(bridgeDeck.x,bridgeDeck.Y-.06,bridgeDeck.X,bridgeDeck.Y-.02);
 const officeBay=R(officeFront.lo,officeFront.line,officeFront.hi,15.94);
 const studyLanding=stop('Study landing',[7.80,12.52],[5.16,14.49],-.10,90,67);
@@ -183,7 +184,14 @@ const A: Level = {
   dims:[dim('10.94 m enclosed width',[0,0],[10.94,0]),dim('11.37 m enclosed depth',[10.94,0],[10.94,11.37]),dim('1.60 m washroom band',[9.80,4.41],[9.80,6.01])],
   notes:'The enclosed rectangle is 10.94 x 11.37 m with 0.20 m outer walls, excluding the terraces. The two printed +0.00 tags have no confirmed link to the house datum. +6.61 m is an assumed display elevation. The tiled gable, exposed white timbers, 40% pitch and glass guards are illustrative; no roof section was supplied.',
 };
-arrange(G,activePlan.id,{B,F,A});
+// Capture the actual East ground model before making the independent sketch.
+export const eastReference=sketch?{...G,items:[...G.items],walls:[...G.walls],stops:[...G.stops]}:undefined;
+if(eastReference){
+  // Retain the two identified stair/entry walls for arrange(); isolate the facades it edits.
+  eastReference.walls=eastReference.walls.map(w=>w.line===16.05||w.line===11.86?{...w}:w);
+  arrange(eastReference,'east');
+  sketchFloors(G,B,F,A);
+}else arrange(G,activePlan.id,{B,F,A});
 export const roofFloorView=stop('Roof flooring',[5.64,-.56],[1.21,-1.72],-.46,76,64);
 A.stops.push(
   stop('Yaakov Dori · terrace',[5.14,-1.51],[5.65,-26],-.201,55,68),
@@ -193,7 +201,7 @@ A.stops.push(
 );
 if(central)G.stops.splice(1,0,centralViews.dining,centralViews.living,centralViews.layout);
 const media=G.items.find(i=>i.k==='media');
-G.items.push(...southFurniture);
+if(!sketch)G.items.push(...southFurniture);
 const island=G.items.find(isGardenIsland)!;
 const {hand}=islandLayout(island);
 const mainDoor=G.walls.flatMap(w=>w.gaps).find(g=>g.leaf==='entrance'&&g.id!=='G08')!;
@@ -230,7 +238,7 @@ G.stops.push(
     placedPoint(island,-hand*.60,0),-.42,71),
   stop('Island & wine',placedPoint(island,hand*(island.w/2+(island.a?.64:.42)),activePlan.id==='north'?-2.02:island.a?-2.32:-1.96),
     placedPoint(island,hand*.23,0),-.345,72),
-  stop('Garden glazing',[5.98,22.68],[5.98,16.05],.015,96),
+  centralViews.facade,
   central?stop('Facing the garden',[8.50,12.4],[8.55,16.05],-.07,106):
     stop('Facing the garden',activePlan.id==='placement'?[5.66,11.68]:[5.92,13.40],[5.98,16.05],-.025,104),
 );
@@ -258,6 +266,7 @@ F.stops.push(
   stop('Ensuite wardrobe',[2.64,15.44],[2.10,wardrobeFront(bathWall)],-.095,70,59),
   stop('Ensuite entrance',[bathCenter,wardrobeFront(bathWall)+.31],[bathCenter,10.18],-.19,70,66),
 );
+if(sketch)sketchStops(G,F);
 export const levels: Level[] = [B,G,F,A];
 export const byId: Record<Id,Level> = {B,G,F,A};
 export const bridgeView={...officeView,name:'Bedroom bridge',pitch:-.27};
@@ -273,6 +282,6 @@ export const layouts:Record<OfficeLayout,Record<Id,Level>>={
     G:{...G,openAbove:officeBay,stops:G.stops.map(s=>s===belowOffice?belowBridge:s)},
     F:{...F,openBelow:officeBay,subtitle:'Bedroom suites & open bridge',
       walls:F.walls.filter(w=>w!==officeFront),items:F.items.filter(i=>!officeDesks.includes(i)),
-      stops:F.stops.map(s=>bridgeViews.get(s)??s)},
+      stops:F.stops.map(s=>sketch&&s.name===studyLanding.name?{...s,name:'Bridge landing'}:bridgeViews.get(s)??s)},
   },
 };

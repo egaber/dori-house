@@ -9,11 +9,11 @@ import { rect } from './plan';
 // open side from the floor to just under each tread.
 export function stairCheek(b:Batch,s:Stair,max:number,m:M,gap:number,t:number){
   if(!s.cheek)return;
-  const {x,lo,hi}=s.cheek,floor=byId[s.lower].ffl;
+  const {x,lo,hi,across}=s.cheek,floor=byId[s.lower].ffl;
   for(const step of s.steps){
-    const y=Math.max(step.r.y,lo),Y=Math.min(step.r.Y,hi);
-    if(step.h>max||Y-y<.001||Math.abs(step.r.X-x)>.001)continue;
-    b.block(rect(x-t,y,x+.002,Y),floor,step.h-gap-floor,m);
+    const y=Math.max(across?step.r.x:step.r.y,lo),Y=Math.min(across?step.r.X:step.r.Y,hi);
+    if(step.h>max||Y-y<.001||Math.abs((across?step.r.y:step.r.X)-x)>.001)continue;
+    b.block(across?rect(y,x-.002,Y,x+t):rect(x-t,y,x+.002,Y),floor,step.h-gap-floor,m);
   }
 }
 

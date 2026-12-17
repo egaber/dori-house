@@ -63,14 +63,15 @@ export function withEntry(l:Level,design:EntryDesign=defaultEntry,items=l.items)
     const main=mainEntry(l,base),extra=extraEntry(l,base);
     if(extra&&!full)return [];
     const d=design.entryDepth/100;
-    const unit=main||extra?{...base,d,y:base.y+(d-base.d)/2}:base;
+    const [u,v]=placedPoint(base,0,(base.d-d)/2);
+    const unit=main||extra?{...base,d,x:u,y:v}:base;
     if(extra&&oak)return [oakEnd(unit,l.clear)];
     const bench=unit.k==='entryCloset'?benchLayout(unit.w,unit.d,l.clear,unit.style===1,main?design:defaultEntry):undefined;
     if(main&&bench&&!full){
       const [x,y]=placedPoint(unit,(bench.left+bench.right)/2,0);
       const pieces:EntryPiece[]=[{unit,bench,item:{...unit,x,y,w:bench.right-bench.left}}];
       if(oak){
-        const w=.48,[cx,cy]=placedPoint(unit,bench.right+w/2,0);
+        const w=.48,[cx,cy]=placedPoint(unit,bench.reverse?bench.left-w/2:bench.right+w/2,0);
         pieces.push(oakEnd({...unit,x:cx,y:cy,w},l.clear));
       }
       return pieces;

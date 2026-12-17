@@ -1,7 +1,7 @@
 import { footprint,inside,placedRect,rect,wallParts } from './plan';
 import type { Item,Level,Pt,Rect } from './plan';
 import { withEntry } from './entry';
-import { westOpen,westRim } from './switchback';
+import { westOpen,westRimFor } from './switchback';
 import { defaultFrontDoor } from './frontDoor';
 import type { LivingDesign } from './living';
 import { southTable,withFurniture,type Arrangement } from './furniture';
@@ -11,7 +11,7 @@ import { islandSeats,isGardenIsland,visibleWalls,withFitOut,type GroundOptions }
 import type { GardenDesign } from './gardenDesign';
 import { stairs } from './navigation';
 import { diningBounds } from './south';
-import { diningRects,northHouse,northTableDiameter,northTableHeight } from './northDining';
+import { diningRects,northHouse,northTableDiameter,northTableHeight,tableRects } from './northDining';
 import type { NorthDiningDesign } from './northDining';
 
 export interface Obstacle { r:Rect; name:string }
@@ -26,9 +26,10 @@ export function diningObstacles(l:Level,design:SpaceDesign):Obstacle[]{
   const out:Obstacle[]=[];
   for(const w of visibleWalls(l,design.glazing,{...defaultFrontDoor,...design}))for(const p of wallParts(w,l.clear))
     if(p.bottom<northTableHeight&&p.top>.05)out.push({r:p.bounds,name:p.type==='glass'?'glass':'wall'});
-  if(westOpen(l,design))out.push({r:westRim,name:'stair'});
+  if(westOpen(l,design))out.push({r:westRimFor(l),name:'stair'});
   const items=withFitOut(l,design,withFurniture(l,design));
   for(const {item:i} of withEntry(l,{...defaultEntry,...design},items)){
+    if(i.deleted)continue;
     const name=names[i.k];if(!name)continue;
     out.push({r:footprint(i),name});
     if(i.k==='island')for(const s of islandSeats(i,isGardenIsland(i)?design.stools:undefined))out.push({r:placedRect(i,s.bounds),name:'stool'});
@@ -84,10 +85,13 @@ export function slide(l:Level,d:NorthDiningDesign,target:Pt,obstacles:Obstacle[]
 }
 export interface Gap { dir:'west'|'east'|'south'|'north'; distance:number; name:string; from:Pt; to:Pt }
 // Free distance from the edge of the top to the nearest obstacle on each axis.
-export function clearances([x,y]:Pt,obstacles:Obstacle[],reach=6):Gap[]{
-  const r=northTableDiameter/2,band=.30;
+export function clearances([x,y]:Pt,obstacles:Obstacle[],reach=6,d?:NorthDiningDesign):Gap[]{
+  if(d?.northDeleted)return [];
+  const top=d?.northSeats===8?tableRects([x,y],d)[0]:undefined;
+  const scale=d?.northScale??1;
   const dirs=[['west',-1,0],['east',1,0],['south',0,-1],['north',0,1]] as const;
   return dirs.flatMap(([dir,ux,uy])=>{
+    const r=top?(ux?top.X-x:top.Y-y):northTableDiameter/2*scale,band=top?(ux?top.Y-y:top.X-x):.30*scale;
     let best:Gap|null=null;
     for(const o of obstacles){
       const b=o.r;

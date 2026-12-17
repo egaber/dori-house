@@ -169,4 +169,6 @@ export function buildArmchairs(seats:Item[],p:ChairPalette,initial:ArmchairStyle
 export function placeFurniture(group:Group,i:Item){
   group.position.set(i.x,0,-i.y);
   group.rotation.y=i.a*Math.PI/180;
+  group.scale.setScalar(i.editScale??1);
+  group.visible=!i.deleted;
 }

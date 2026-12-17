@@ -25,6 +25,11 @@ function photographSet(s:PhotoSet){
       let finish=finishes.get(o.material);
       if(!finish){
         finish=o.material.name==='Clear architectural glazing'?glass:o.material.clone();
+        if(finish instanceof T.MeshPhysicalMaterial&&finish.userData.glazing){
+          // The traced pane has two physical faces; don't use the live view's
+          // simulated travel distance for screen-space refraction.
+          finish.thickness=.014;finish.side=T.DoubleSide;finish.transparent=false;
+        }
         if(finish instanceof T.MeshStandardMaterial){
           finish.envMap=null;
           // The path tracer has no light-map channel. Retain the small garden lights'
@@ -75,10 +80,9 @@ export async function refinePhoto(set:PhotoSet,canvas:HTMLCanvasElement,format:F
     progress({stage:'Preparing geometry and light sources',samples:0,target:spec.samples});await next();if(signal.aborted)return 0;
     prepared=photographSet(set);tracer=new WebGLPathTracer(renderer);tracer.renderDelay=0;tracer.rasterizeScene=false;tracer.renderToCanvas=false;
     tracer.textureSize.setScalar(format==='proof'?512:768);tracer.bounces=6;tracer.transmissiveBounces=8;tracer.filterGlossyFactor=.55;
-    // Night has many local light sources. Submit smaller tiles on the detached
-    // canvas so a long batch cannot stall the GPU and take down the live tour.
-    const tiles=format==='proof'?2:4;
-    tracer.tiles.setScalar(set.night?tiles*2:tiles);tracer.setScene(prepared.scene,set.camera);
+    // Even clear glazing can stall the driver when a whole panorama is in view.
+    // Submit small tiles on the detached canvas for daylight as well as night.
+    tracer.tiles.setScalar(format==='proof'?4:8);tracer.setScene(prepared.scene,set.camera);
     film=new PhotoFilm(renderer,prepared.scene,set.camera,width,height,set.night);
     const ctx=canvas.getContext('2d');if(!ctx)throw new Error('Image preview canvas is unavailable.');
     canvas.width=width;canvas.height=height;
@@ -90,7 +94,7 @@ export async function refinePhoto(set:PhotoSet,canvas:HTMLCanvasElement,format:F
       tracer.renderSample();
       if(shaderFailed)throw new Error('The light transport shader could not compile on this GPU.');
       if(tracer.samples!==previous){
-        if(set.night)gl.flush();
+        gl.flush();
         lastAdvance=performance.now();previous=tracer.samples;
       }
       if(performance.now()-lastAdvance>90000)throw new Error('The GPU did not complete a tile. Try the clean snapshot instead.');

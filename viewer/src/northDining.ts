@@ -3,29 +3,34 @@ import type { Pt,Rect } from './plan';
 import { readLiving,type LivingDesign } from './living';
 import { entryDining } from './centralDesign';
 
-// A round oak pedestal table for the north house, moved freely by the owner.
+// Oak pedestal on the reference plans, rectangular eight-place table on the sketch.
 export const northTableDiameter=1.20;
 export const northTableHeight=.76;
 export const chairSize={w:.46,d:.52,seat:.46,back:.84};
-export type NorthSeats=4|6;
-export interface NorthDiningDesign { northTable:Pt; northSeats:NorthSeats; northDiagonal:boolean; northTurn?:number }
+export type NorthSeats=4|6|8;
+export const northTableSize=(seats:NorthSeats)=>seats===8?{w:2.06,d:.90}:{w:northTableDiameter,d:northTableDiameter};
+export interface NorthDiningDesign {
+  northTable:Pt; northSeats:NorthSeats; northDiagonal:boolean;
+  northTurn?:number; northScale?:number; northDeleted?:boolean;
+}
 export const northDiningKeys=['northTable','northSeats','northDiagonal'] as const;
 // Plan-local defaults, including the entry bay in the central lounge study.
 export const northDefaults:Record<string,Pt>={
-  placement:[5.15,14.05],central:entryDining,kitchen:[2.05,14.20],living:[2.56,15.00],north:[2.31,14.94],east:[2.31,14.94],
+  placement:[5.15,14.05],central:entryDining,kitchen:[2.05,14.20],living:[2.56,15.00],north:[2.31,14.94],east:[2.31,14.94],sketch:[2.42,14.48],
 };
 // On the three west-lounge sheets the fixed glass is normally occupied by the dining set.
 const westDining:Pt=[2.27,10.59];
 export function defaultNorthDining(plan?:string|null,sofa:LivingDesign['northSofa']='plan'):NorthDiningDesign{
   const west=plan==='kitchen'||plan==='east'||plan==='north';
   const northTable=west&&sofa!=='plan'?westDining:northDefaults[plan??'placement']??northDefaults.placement;
-  return {northTable,northSeats:4,northDiagonal:false};
+  return {northTable,northSeats:plan==='sketch'?8:4,northDiagonal:false};
 }
 
 const round=(v:number)=>Math.round(v*100)/100;
 export function readNorthDining(params:URLSearchParams,plan?:string|null):NorthDiningDesign{
   const d=defaultNorthDining(plan,readLiving(params).northSofa),at=params.get('northTable')?.match(/^(-?\d{1,2}(?:\.\d{1,2})?),(-?\d{1,2}(?:\.\d{1,2})?)$/);
   if(at)d.northTable=[round(+at[1]),round(+at[2])];
+  if(plan==='sketch')return d;
   if(params.get('northSeats')==='6')d.northSeats=6;
   d.northDiagonal=params.get('northChairs')==='diagonal';
   return d;
@@ -43,6 +48,13 @@ export function writeNorthDining(params:URLSearchParams,d:NorthDiningDesign&Part
 export const seatRadius=(seats:NorthSeats)=>seats===6?.70:.62;
 export interface Chair { x:number; y:number; a:number; w:number; d:number }
 export function northChairs(seats:NorthSeats,diagonal:boolean,turn=0):Chair[]{
+  if(seats===8){
+    const {w,d}=northTableSize(seats),rad=turn*Math.PI/180;
+    const chair=(x:number,y:number,a:number):Chair=>({x:x*Math.cos(rad)-y*Math.sin(rad),y:x*Math.sin(rad)+y*Math.cos(rad),
+      a:a+turn,w:chairSize.w,d:chairSize.d});
+    return [-1,1].flatMap(sign=>[...[-.65,0,.65].map(x=>chair(x,sign*(d/2+.06),sign===1?0:180)),
+      chair(sign*(w/2+.06),0,-sign*90)]);
+  }
   const start=(diagonal?180/seats:0)+turn,r=seatRadius(seats);
   return Array.from({length:seats},(_,j)=>{
     const phi=start+90+j*360/seats,rad=phi*Math.PI/180;
@@ -51,15 +63,22 @@ export function northChairs(seats:NorthSeats,diagonal:boolean,turn=0):Chair[]{
   });
 }
 // Three overlapping rectangles approximate the round top for walking and placement.
-export function tableRects([x,y]:Pt):Rect[]{
-  const r=northTableDiameter/2,s=.34,c=.49;
+export function tableRects([x,y]:Pt,design?:NorthDiningDesign):Rect[]{
+  if(design?.northDeleted)return [];
+  const scale=design?.northScale??1;
+  if(design?.northSeats===8){
+    const {w,d}=northTableSize(8);
+    return [placedRect({x,y,w,d,a:design.northTurn??0,editScale:scale,k:'dining',style:0},rect(-w/2,-d/2,w/2,d/2))];
+  }
+  const r=northTableDiameter*scale/2,s=.34*scale,c=.49*scale;
   return [rect(x-r,y-s,x+r,y+s),rect(x-s,y-r,x+s,y+r),rect(x-c,y-c,x+c,y+c)];
 }
 export function chairRects(d:NorthDiningDesign):Rect[]{
-  const [x,y]=d.northTable;
-  return northChairs(d.northSeats,d.northDiagonal,d.northTurn).map(c=>placedRect({...c,k:'armchair',style:0,x:c.x+x,y:c.y+y},
+  if(d.northDeleted)return [];
+  const [x,y]=d.northTable,scale=d.northScale??1;
+  return northChairs(d.northSeats,d.northDiagonal,d.northTurn).map(c=>placedRect({...c,k:'armchair',style:0,x:x+c.x*scale,y:y+c.y*scale,editScale:scale},
     rect(-c.w/2,-c.d/2,c.w/2,c.d/2)));
 }
-export const diningRects=(d:NorthDiningDesign)=>[...tableRects(d.northTable),...chairRects(d)];
+export const diningRects=(d:NorthDiningDesign)=>[...tableRects(d.northTable,d),...chairRects(d)];
 // The north house: garden-side kitchen, dining and living, north of the divider to the front house.
 export const northHouse=rect(0,9.25,11.97,16.16);

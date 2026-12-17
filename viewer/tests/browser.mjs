@@ -6,6 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { checkFurniture } from './furniture.mjs';
+import { checkSketch } from './sketch.mjs';
+import { checkEditing } from './editing.mjs';
 
 const dir=await mkdtemp(join(tmpdir(),'dori-offline-'));
 const file=join(dir,'Independent copy.html'),url=pathToFileURL(file).href;
@@ -701,7 +703,7 @@ async function checkCentral(p,mobile=false){
   assert.equal(setting(p,'centralTv'),'on');
   assert.equal(await tv('Exposed concrete').getAttribute('aria-pressed'),'true');
   assert.equal(await pose(p),point);
-  assert.ok(different(glass,concrete)>45,'The optional wall must cover the garden glass');
+  assert.ok(different(glass,concrete)>45,'The optional wall must replace the middle garden glass');
   if(!mobile)assert.ok(concrete.flame>glass.flame+40,'Missing fire in the new wall');
   await press(tv('Natural stone'));const stone=await shot('stone');
   await press(tv('Original'));const oak=await shot('original');
@@ -714,6 +716,13 @@ async function checkCentral(p,mobile=false){
   await press(switcher);await press(switcher);
   assert.equal(await tv('Exposed concrete').getAttribute('aria-pressed'),'true');
   if(mobile){assert.equal(setting(p,'clawpilotTheme'),'dark');return;}
+  await view('Garden glazing');
+  await p.waitForURL(u=>u.searchParams.get('view')==='facade');
+  const garden=await pose(p),white=await shot('facade-wall');
+  await press(switcher);const glazed=await shot('facade-glass');
+  assert.equal(await pose(p),garden);
+  assert.ok(different(white,glazed)>15,'The TV switch must change the garden elevation');
+  await press(switcher);await view('TV & fireplace');
   await press(button(p,'Night'));await shot('night');
   await p.reload({timeout:loadTimeout});await ready();
   assert.equal(await pose(p),point);assert.equal(setting(p,'glazing'),'gap10');
@@ -722,10 +731,15 @@ async function checkCentral(p,mobile=false){
   const png=await readFile(await dl.path());assert.equal(png.readUInt32BE(16),1920);
   await press(button(p,'Floor plan'));
   const dialog=p.getByRole('dialog'),media=dialog.locator('[data-central-tv]');
+  const slider=dialog.locator('[data-garden-slider]');
+  const gardenWindows=()=>slider.evaluate(door=>[...door.parentElement.querySelectorAll('rect.window')]
+    .map(r=>[Math.round(100*r.x.baseVal.value),Math.round(100*r.width.baseVal.value)]));
   assert.equal(await dialog.locator('[data-central-sofa]').count(),1);
-  assert.equal(await dialog.locator('[data-garden-slider]').count(),1);
+  assert.equal(await slider.count(),1);
   assert.equal(await dialog.locator('[data-north-dining]').getAttribute('transform'),'translate(10.08 14.03)');
+  assert.deepEqual(await gardenWindows(),[[94,322],[426,73],[697,73],[780,322]]);
   assert.equal(await media.count(),1);await press(toggle(dialog));assert.equal(await media.count(),0);
+  assert.deepEqual(await gardenWindows(),[[94,322],[426,344],[780,322]]);
   await press(button(dialog,'Close dialog'));assert.equal(await pose(p),point);
   await view('Seating from above');await shot('layout');
   assert.equal(await p.locator('main').getAttribute('data-mode'),'cutaway');
@@ -912,9 +926,21 @@ async function checkFrontDoor(p,mobile=false){
   }
 }
 const entryOnly=process.argv.includes('--entry');
+const sketchOnly=process.argv.includes('--sketch');
 const furnitureOnly=process.argv.includes('--furniture');
+const editorOnly=process.argv.includes('--editor');
 async function run(){
   const {page,ctx}=await open();
+  if(sketchOnly){
+    const helpers={url,loadTimeout,renders,different};
+    await checkSketch(page,helpers);await ctx.close();
+    const phone=await open({viewport:{width:390,height:790},isMobile:true,hasTouch:true,deviceScaleFactor:1});
+    await checkSketch(phone.page,{...helpers,mobile:true});await phone.ctx.close();return;
+  }
+  if(editorOnly){
+    await checkEditing(page,{url,loadTimeout,renders,different,open});
+    await ctx.close();return;
+  }
   if(furnitureOnly){
     await checkFurniture(page,{output,loadTimeout});await ctx.close();
     for(const fallback of [false,true]){
@@ -1324,7 +1350,9 @@ async function run(){
 try{
   await run();
   assert.deepEqual(problems,[]);assert.deepEqual([...requests],[]);
-  if(furnitureOnly)console.log('Passed: offline furniture editor, 2D and 3D dragging with mouse and touch, collision feedback, A/B, undo, walkthrough, save, reload, dining sync and no-WebGL plans. No external runtime requests.');
+  if(sketchOnly)console.log('Passed: offline recessed entry, measured footprint exchange, both homes, kitchen, dining, door, stair wall, four levels and touch.');
+  else if(editorOnly)console.log('Passed: per-opening dimensions, privacy glass renderings, resize, delete/restore, layouts, named plans, drafts, offline JSON transfer, mobile plan-only editing.');
+  else if(furnitureOnly)console.log('Passed: offline furniture editor, 2D and 3D dragging with mouse and touch, collision feedback, A/B, undo, walkthrough, save, reload, dining sync and no-WebGL plans. No external runtime requests.');
   else if(diningOnly)console.log('Passed: offline north dining table, 1 and 10 cm steps, clearances, chairs, arrangement, 3D drag, reset and touch.');
   else if(livingOnly)console.log('Passed: offline north lounge, chair direction and finish, coffee gap, plan, movement, viewpoints, restoration and touch.');
   else if(eastOnly)console.log('Passed: offline adjustable worktop window, panorama, east glazing and cabinets, adjustable entry, four open stair layouts, railings, plan, saved views and touch.');

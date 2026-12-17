@@ -1,5 +1,34 @@
 import * as T from 'three';
 import type { Assets } from './assets';
+import type { GlassStyle } from './edits';
+
+export function privacyGlass(style:Exclude<GlassStyle,'clear'>){
+  const reeded=style==='reeded';
+  const glass=new T.MeshPhysicalMaterial({
+    name:reeded?'Reeded architectural glazing':'Frosted architectural glazing',
+    transmission:reeded?.96:.90,roughness:reeded?.31:.68,ior:1.52,
+    transparent:true,thickness:reeded?.38:.1,clearcoat:.18,clearcoatRoughness:.24,
+  });
+  glass.userData.glazing=style;
+  if(reeded){
+    // Box UVs are in metres along the wall. A cylindrical flute deflects
+    // rays horizontally; mipmaps average its normal at a distance.
+    const n=128,profile=new Uint8Array(n*4);
+    for(let j=0;j<n;j++){
+      const x=((j+.5)/n*2-1)*.84;
+      profile.set([Math.round(127.5*(x+1)),128,Math.round(127.5*(Math.sqrt(1-x*x)+1)),255],j*4);
+    }
+    const ribs=new T.DataTexture(profile,n,1);
+    ribs.wrapS=ribs.wrapT=T.RepeatWrapping;ribs.repeat.set(32,1);
+    ribs.generateMipmaps=true;ribs.minFilter=T.LinearMipmapLinearFilter;ribs.magFilter=T.LinearFilter;
+    ribs.needsUpdate=true;glass.normalMap=ribs;
+  }
+  return glass;
+}
+
+export function paneGlass(p:Pick<Palette,'windowGlass'|'reeded'|'frosted'>,style?:GlassStyle){
+  return style==='reeded'||style==='frosted'?p[style]:p.windowGlass;
+}
 
 export function random(seed: number) {
   let v=seed>>>0;
@@ -258,6 +287,7 @@ export function palette(assets:Assets,rail:RailFinish='black'){
     // Window panes are closed solids. Blend only the first interface so two
     // sunlit diffuse faces do not put a white veil across the view.
     windowGlass:new T.MeshPhysicalMaterial({name:'Clear architectural glazing',color:0xa2b8bf,metalness:.66,roughness:.06,ior:1.52,clearcoat:1,clearcoatRoughness:.035,transparent:true,opacity:.063,depthWrite:false}),
+    frosted:privacyGlass('frosted'),reeded:privacyGlass('reeded'),
     glass:new T.MeshPhysicalMaterial({name:'Clear architectural glazing',color:0xe9f3f0,roughness:.065,ior:1.52,clearcoat:1,clearcoatRoughness:.035,transparent:true,opacity:.095,depthWrite:false,side:T.DoubleSide}),
     mirror:mat(0xf4f2ee,.045,.995),glow,
     art1:mat(0xffffff,.95,0,printTexture(0)),art2:mat(0xffffff,.95,0,printTexture(1)),

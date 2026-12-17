@@ -3,7 +3,7 @@ import type { M,Point3 } from './batch';
 import { random } from './materials';
 import type { Palette } from './materials';
 import type { Item } from './plan';
-import { screenHeight,wallTvCenter } from './plan';
+import { screenHeight,wallTvCenter,showerScreen } from './plan';
 import { linenSofa,caneChair,closedCloset,cushion } from './atelier';
 import { welcomeBench,paneledCloset,type cubbyLayout } from './entry';
 import { upholstered } from './seating';
@@ -14,7 +14,7 @@ import { opalFloorLamp } from './fixtures';
 import { diningChairs,diningLocations,shoeBench,tableDiameter } from './south';
 import { gardenSeat,gardenTable,prepCounter } from './patio';
 import type { SouthDining } from './south';
-import { chairSize,defaultNorthDining,northChairs,northTableDiameter,northTableHeight } from './northDining';
+import { chairSize,defaultNorthDining,northChairs,northTableDiameter,northTableHeight,northTableSize } from './northDining';
 import type { NorthDiningDesign,NorthSeats } from './northDining';
 import type { Group } from 'three';
 
@@ -209,17 +209,24 @@ function oakDiningChair(b:Batch,p:Palette){
   b.tube(arc(.60),.011,oak,false,30);
   for(const x of [-.075,0,.075])b.rod(x,back(x),h+.03,x,back(x),.79,.0075,oak,.0075,8);
 }
-export function buildNorthDining(p:Palette){
+export function buildNorthDining(p:Palette,long=false){
   const top=new Batch(),r=northTableDiameter/2,z=northTableHeight;
-  top.disc(0,0,.013,1.62,1.62,p.shadow);
-  top.turned(0,0,0,[[0,0],[.33,0],[.345,.012],[.335,.03],[.24,.052],[.15,.085],[.098,.15],[.082,.36],[.088,.56],[.118,.645],[.165,.68],[0,.68]],p.brushedOak,64);
-  top.cyl(0,0,.68,.36,.36,.044,p.brushedOak,64);
-  top.turned(0,0,z-.038,[[0,0],[r-.022,0],[r-.004,.008],[r,.02],[r-.002,.031],[r-.012,.038],[0,.038]],p.brushedOak,120);
+  if(long){
+    const {w,d}=northTableSize(8);
+    top.disc(0,0,.013,w+.5,d+.5,p.shadow);
+    for(const x of [-.56,.56])top.box(x,0,0,.14,.54,z-.046,p.brushedOak,.03);
+    top.box(0,0,z-.046,w,d,.046,p.brushedOak,.014);
+  }else{
+    top.disc(0,0,.013,1.62,1.62,p.shadow);
+    top.turned(0,0,0,[[0,0],[.33,0],[.345,.012],[.335,.03],[.24,.052],[.15,.085],[.098,.15],[.082,.36],[.088,.56],[.118,.645],[.165,.68],[0,.68]],p.brushedOak,64);
+    top.cyl(0,0,.68,.36,.36,.044,p.brushedOak,64);
+    top.turned(0,0,z-.038,[[0,0],[r-.022,0],[r-.004,.008],[r,.02],[r-.002,.031],[r-.012,.038],[0,.038]],p.brushedOak,120);
+  }
   vase(top,.09,-.05,z,.62,p,true);
   top.turned(-.16,.09,z,[[0,0],[.075,0],[.115,.022],[.14,.058],[.135,.06],[.108,.03],[.07,.012],[0,.012]],p.ceramic,40);
-  const group=top.finish('North dining · Ø 1.20 m round oak');
+  const group=top.finish(long?'North dining · rectangular oak':'North dining · Ø 1.20 m round oak');
   const rings=new Map<NorthSeats,Group>();
-  for(const seats of [4,6] as const){
+  for(const seats of long?[8] as const:[4,6] as const){
     const b=new Batch();
     for(const c of northChairs(seats,false))b.at(c.x,c.y,0,c.a,()=>oakDiningChair(b,p));
     const ring=b.finish(`North dining · ${seats} oak chairs`);rings.set(seats,ring);group.add(ring);
@@ -227,12 +234,14 @@ export function buildNorthDining(p:Palette){
   function select(d:NorthDiningDesign){
     const [x,y]=d.northTable;group.position.set(x,0,-y);
     group.rotation.y=(d.northTurn??0)*Math.PI/180;
+    group.scale.setScalar(d.northScale??1);
+    group.visible=!d.northDeleted;
     for(const [seats,ring] of rings){
       ring.visible=seats===d.northSeats;
-      ring.rotation.y=d.northDiagonal?Math.PI/seats:0;
+      ring.rotation.y=d.northDiagonal&&seats!==8?Math.PI/seats:0;
     }
   }
-  select(defaultNorthDining());
+  select(defaultNorthDining(long?'sketch':undefined));
   return {group,select};
 }
 function faucet(b:Batch,x:number,y:number,z:number,p:Palette){
@@ -368,8 +377,9 @@ export function furnish(b:Batch,i:Item,p:Palette,ceil:number){
         b.box(0,d*.475-.022,1.105,w*.84-.034,.012,.766,p.mirror);break;
       }
       case 'shower':{
-        b.box(0,0,.008,w,d,.025,p.limestone);b.box(-w/2+.016,0,.033,.020,d,1.91,p.glass);
-        b.box(-w/2+.016,0,1.94,.027,d,.016,p.bronze);
+        const {length,center}=showerScreen(d,style);
+        b.box(0,0,.008,w,d,.025,p.limestone);b.box(-w/2+.016,center,.033,.020,length,1.91,p.glass);
+        b.box(-w/2+.016,center,1.94,.027,length,.016,p.bronze);
         b.rod(0,d*.44,.82,0,d*.44,1.97,.012,p.chrome);b.rod(0,d*.44,1.97,0,d*.20,1.97,.012,p.chrome);
         b.cyl(0,d*.20,1.94,.092,.092,.016,p.chrome,24);b.box(0,0,.036,.13,.096,.003,p.steel);break;
       }

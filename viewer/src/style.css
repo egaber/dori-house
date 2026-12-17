@@ -197,6 +197,8 @@ dialog::backdrop{background:var(--cp-overlay)}.dialogBody{padding:24px}.dialogTi
 .mapPanel .planDrawing{width:100%;height:clamp(265px,42vh,405px);touch-action:manipulation;cursor:crosshair}.mapScale{display:flex;align-items:center;gap:8px;justify-content:flex-end;font:11px Consolas,"Courier New",monospace;padding:6px 12px}
 .planDrawing .plot{fill:var(--cp-surface-soft);stroke:var(--cp-border-strong);stroke-width:.025}.slab{fill:var(--cp-surface)}.wet{fill:var(--cp-bg)}.wall{fill:var(--cp-text)}.lowWall{fill:var(--cp-text-muted)}
 .fixture{fill:var(--cp-bg);stroke:var(--cp-border-strong);stroke-width:.034}.tread{fill:var(--cp-surface-soft);stroke:var(--cp-border-strong);stroke-width:.035}.yardFeature{fill:var(--cp-border)}.window{fill:var(--cp-accent)}
+.planDrawing .window[data-glass-type=frosted]{fill:var(--cp-border-strong);stroke:var(--cp-accent);stroke-width:.024}
+.planDrawing .window[data-glass-type=reeded]{stroke:var(--cp-text);stroke-dasharray:.034 .06;stroke-width:.04}
 .pin,.you,.measureDot,.measureLine circle{fill:var(--cp-accent)}.pinText{fill:var(--cp-accent-fg);font-size:.28px;font-weight:600}.heading{fill:var(--cp-accent-soft);stroke:var(--cp-accent);stroke-width:.043}.you{stroke:var(--cp-surface);stroke-width:.075}
 .measureLine line{stroke:var(--cp-accent);stroke-width:.083;stroke-dasharray:.18 .09}
 .fiveTreads,.seatOpening{fill:var(--cp-accent-soft);stroke:var(--cp-accent);stroke-width:.034}
@@ -207,6 +209,14 @@ dialog::backdrop{background:var(--cp-overlay)}.dialogBody{padding:24px}.dialogTi
 .stops b{background:var(--cp-accent-soft);color:var(--cp-accent);font:600 11px Consolas,monospace;width:20px;height:20px;display:grid;place-items:center;border-radius:5px}.stops svg{margin-left:auto;width:14px}.dimList button[aria-pressed=true]{color:var(--cp-accent);background:var(--cp-accent-soft)}.dimList{margin-top:-6px}
 details{margin-top:12px;font-size:12px}summary{cursor:pointer;font-weight:650;color:var(--cp-accent)}table{margin-top:6px;border-collapse:collapse;font:12px/1.4 Consolas,"Courier New",monospace;width:100%}td,th{text-align:left;padding:4px;border-bottom:1px solid var(--cp-border)}
 .sourceLine{margin-top:16px;display:flex;align-items:center;gap:7px;font-size:11px;color:var(--cp-text-muted)}.sourceLine svg.lucide{width:14px;height:14px}
+.areaComparison{margin:12px 0;padding:12px;background:var(--cp-surface);border:1px solid var(--cp-border);border-radius:.625rem}
+.areaComparison table{font:inherit;font-size:12px;font-variant-numeric:tabular-nums}
+.areaComparison td,.areaComparison th:not(:first-child){text-align:right}
+.areaComparison th,.areaComparison td{padding:3px 2px}.areaComparison tbody th{font-weight:500}.areaComparison tbody tr:first-child{color:var(--cp-accent);font-weight:600}
+.areaComparison p,.areaComparison details{margin:8px 0 0;font-size:12px}
+.compareFootprint{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;padding:8px 12px 0}
+.compareFootprint small{color:var(--cp-text-muted);font-size:12px;line-height:1.45}
+.compareFootprint .planButton[aria-pressed=true]{color:var(--cp-accent);background:var(--cp-accent-soft);border-color:var(--cp-accent)}
 .helpGrid{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:12px}.helpGrid dl{margin:0}.helpGrid dt{font-weight:620;font-size:13px;margin-top:8px}.helpGrid dd{margin:2px 0 0}.helpGrid p{margin-bottom:9px}.note{border-left:2px solid var(--cp-accent);padding-left:12px}
 .primary{background:var(--cp-accent);color:var(--cp-accent-fg)}
 .sceneTools .photoButton{color:var(--cp-accent);border-right:1px solid var(--cp-border)}

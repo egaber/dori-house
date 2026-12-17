@@ -5,7 +5,7 @@ import type { Palette } from './materials';
 import { inside,placedPoint,pools,site,trees } from './plan';
 import { driveGate,gardenGate,outdoorKitchen,patioTable,poolBed } from './south';
 import { frontEntrance } from './gardenDesign';
-import { defaultFrontDoor,isFrontGap,type FrontDoorDesign } from './frontDoor';
+import { defaultFrontDoor,isFrontGap,porchSide,type FrontDoorDesign } from './frontDoor';
 import type { Gap,Id,Level,Pt,Wall } from './plan';
 import type { Pose } from './navigation';
 import type { Mode } from './engine';
@@ -48,7 +48,7 @@ const uplights=[
 
 // The ground batches already have metre-scale plan UVs. Bake the local spill once
 // rather than adding a fragment-shader light for every marker on the plot.
-export function gardenIrradiance(table=patioTable){
+export function gardenIrradiance(table=patioTable,kitchen=outdoorKitchen){
   const resolution=16,width=21*resolution,height=40*resolution;
   const data=new Uint8Array(width*height*4);
   function spill(x:number,y:number,radius:number,power:number,tint=amber){
@@ -68,8 +68,8 @@ export function gardenIrradiance(table=patioTable){
   for(const [x,y] of pathLights)spill(x,y,2.18,.93);
   for(const [x,y] of terrace)spill(x,y,1.35,.42);
   for(const [x,y] of trees)spill(x,y,2.05,.82);
-  spill(table.x,table.y,1.48,.52);
-  spill(outdoorKitchen.x-outdoorKitchen.d/2,outdoorKitchen.y,1.56,.74);
+  if(!table.deleted)spill(table.x,table.y,1.48*(table.editScale??1),.52);
+  if(!kitchen.deleted)spill(...placedPoint(kitchen,0,-kitchen.d/2),1.56*(kitchen.editScale??1),.74);
   for(const [x,y] of poolLights)spill(x,y,2.25,1.5,ice);
   const map=new T.DataTexture(data,width,height);
   map.repeat.set(resolution/width,resolution/height);map.offset.set(3*resolution/width,9*resolution/height);
@@ -113,7 +113,7 @@ const bounce:Record<Id,Pt[]>={
 };
 export function nightLighting(p:Palette,levels:Level[],skyWidth:number,door:FrontDoorDesign=defaultFrontDoor){
   const sky=nightSky(skyWidth),group=new T.Group();
-  let spill=gardenIrradiance(),current=patioTable;
+  let spill=gardenIrradiance(),current=patioTable,counter=outdoorKitchen;
   const garden=gardenLamps(p);
   group.add(garden);
   const sources:{id:Id;porch:boolean;position:T.Vector3;intensity?:number}[]=levels.flatMap(l=>bounce[l.id].map(([x,y])=>({
@@ -121,15 +121,16 @@ export function nightLighting(p:Palette,levels:Level[],skyWidth:number,door:Fron
   })));
   const ground=levels.find(l=>l.id==='G')!;
   const lantern=new T.Vector3(patioTable.x-patioTable.w*.25,ground.ffl+.56,-patioTable.y);
+  const prep=new T.Vector3(outdoorKitchen.x-.46,ground.ffl+1.37,-outdoorKitchen.y);
   sources.push(
     {id:'G',porch:true,position:lantern,intensity:.48},
-    {id:'G',porch:true,position:new T.Vector3(outdoorKitchen.x-.46,ground.ffl+1.37,-outdoorKitchen.y),intensity:.85},
+    {id:'G',porch:true,position:prep,intensity:.85},
   );
   for(const gate of [gardenGate,driveGate]){
     sources.push({id:'G',porch:true,position:new T.Vector3((gate.x+gate.X)/2,2.05,-gate.Y-.62)});
   }
   const porchLamp=(w:Wall,g:Gap)=>{
-    const face=w.line+w.t/2+.24,at=g.at-.17;
+    const {sign,lamp:at}=porchSide(w,g),face=w.line+sign*(w.t/2+.24);
     return new T.Vector3(w.axis==='x'?at:face,ground.ffl+2.16,w.axis==='x'?-face:-at);
   };
   for(const w of ground.walls)for(const g of w.gaps)if(g.leaf==='entrance'&&!isFrontGap(g))
@@ -147,12 +148,15 @@ export function nightLighting(p:Palette,levels:Level[],skyWidth:number,door:Fron
   group.add(...fills);
   const receivers=[p.grass,p.pavers,p.water];
   for(const m of receivers)m.lightMap=spill;
-  function placeLantern(table:typeof patioTable){
-    if(current.x===table.x&&current.y===table.y&&current.a===table.a)return;
+  const same=(a:typeof patioTable,b:typeof patioTable)=>a.x===b.x&&a.y===b.y&&a.a===b.a&&a.editScale===b.editScale&&a.deleted===b.deleted;
+  function placeLantern(table:typeof patioTable,kitchen=outdoorKitchen){
+    if(same(current,table)&&same(counter,kitchen))return;
     const [x,y]=placedPoint(table,-table.w*.25,0);
-    lantern.set(x,ground.ffl+.56,-y);
-    current=table;
-    spill.dispose();spill=gardenIrradiance(table);
+    lantern.set(x,ground.ffl+.56*(table.editScale??1),-y);
+    const [u,v]=placedPoint(kitchen,0,-.46);
+    prep.set(u,ground.ffl+1.37*(kitchen.editScale??1),-v);
+    current=table;counter=kitchen;
+    spill.dispose();spill=gardenIrradiance(table,kitchen);
     for(const m of receivers)m.lightMap=spill;
   }
   function update(enabled:boolean,mode:Mode,pose:Pose){
@@ -162,6 +166,7 @@ export function nightLighting(p:Palette,levels:Level[],skyWidth:number,door:Fron
 
     const eye=new T.Vector3(pose.x,pose.h+1.62,-pose.y);
     const nearby=enabled?sources.filter(s=>{
+      if(s.position===lantern&&current.deleted||s.position===prep&&counter.deleted)return false;
       if(mode==='house')return (s.id==='G'||s.id==='F')&&!s.porch;
       if(mode==='cutaway')return s.id===pose.id&&!s.porch;
       return s.id!=='B'||pose.id==='B';

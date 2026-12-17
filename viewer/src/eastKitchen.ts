@@ -18,13 +18,15 @@ export const eastBankFace=11.75-.02-depth;
 export function worktopWidth(cm:number){
   return Number.isFinite(cm)?Math.max(worktopSpan.min,Math.min(worktopSpan.max,Math.round(cm))):worktopSpan.min;
 }
+export function worktopGeometry(width:number){
+  // The drawn window centre is 5 cm east of the counter centre. Grow to both ends without a jump.
+  const t=(width-worktopSpan.min)/(worktopSpan.max-worktopSpan.min);
+  return {at:worktopSpan.at+(footprint(eastRun).x-worktopSpan.at)*t,w:width/100};
+}
 export function withWorktopWindow(w:Wall,cm=worktopSpan.min):Wall{
   const width=worktopWidth(cm);
   if(width===worktopSpan.min)return w;
-  // The drawn window centre is 5 cm east of the counter centre. Grow to both ends without a jump.
-  const t=(width-worktopSpan.min)/(worktopSpan.max-worktopSpan.min);
-  return {...w,gaps:w.gaps.map(g=>g.id===worktopSpan.id?
-    {...g,at:g.at+(footprint(eastRun).x-g.at)*t,w:width/100}:g)};
+  return {...w,gaps:w.gaps.map(g=>g.id===worktopSpan.id?{...g,...worktopGeometry(width)}:g)};
 }
 
 // G11 can grow towards the kitchen. Keep the same pier for the glass and the cabinet travel.
@@ -60,5 +62,6 @@ export function withEastKitchen(l:Level,d:Settings,items:Item[]){
 }
 export function clearKitchenGlass(g:Gap,bank:Rect){
   if(g.id!==eastKitchenGlass)return [g];
+  if(bank.Y<=g.at||bank.y>=g.at+g.w)return [g];
   return [{...g,id:g.id+'-entry',w:bank.y-g.at},{...g,id:g.id+'-sink',at:bank.Y,w:g.at+g.w-bank.Y}].filter(g=>g.w>.001);
 }

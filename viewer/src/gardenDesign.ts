@@ -1,12 +1,14 @@
-import { H,rect,sillOf,win } from './plan';
+import { H,footprint,rect,sillOf,win } from './plan';
+import { openingEdits,openingKey,type Arrangement } from './edits';
+import { editedWall,glazedGap,wallOpenings,wallProblem } from './openings';
 import { eastFront } from './cinemaDesign';
-import { centralSlider,withCentralWall,type CentralDesign } from './centralDesign';
+import { centralHearth,centralSlider,uncoveredGlass,withCentralWall,type CentralDesign } from './centralDesign';
 import { kitchenFront,withEastKitchen,withWorktopWindow,type EastKitchenDesign } from './eastKitchen';
-import { hasWestWall,westPartition,type SwitchbackDesign } from './switchback';
+import { hasWestWall,westWallFor,type SwitchbackDesign } from './switchback';
 import type { FittedKitchen,Gap,Item,Level,Wall } from './plan';
 import { defaultSetback,maxSetback,southFront } from './south';
 import type { SouthDining } from './south';
-import { defaultFrontDoor,doorRoom,fitFrontDoor,isFrontGap,isFrontWall,withFrontDoor,type FrontDoorDesign } from './frontDoor';
+import { defaultFrontDoor,doorRanges,doorRoom,fitFrontDoor,isFrontGap,isFrontWall,withFrontDoor,type FrontDoorDesign } from './frontDoor';
 
 export type Island=Extract<FittedKitchen,{k:'island'}>;
 export type KitchenRun=Extract<FittedKitchen,{k:'kitchen'}>;
@@ -23,22 +25,22 @@ export interface GardenDesign {
   southSetback:number;
   stools:readonly number[];
 }
-export function readDesign(params:URLSearchParams):GardenDesign{
+export function readDesign(params:URLSearchParams,sketch=false):GardenDesign{
   const end=params.get('islandEnd'),glazing=params.get('glazing'),stools=params.get('stools')?.split(',').map(Number);
   const setback=params.get('southSetback');
   const cm=setback&&/^\d+$/.test(setback)?Number(setback):defaultSetback;
   return {
     islandEnd:end==='oak'||end==='fluted'?end:'waterfall',
     worktop:params.get('worktop')==='marble'?'marble':'quartz',
-    southDining:params.get('southDining')==='island'?'island':'west',
+    southDining:params.get('southDining')==='island'?'island':sketch&&params.get('southDining')!=='west'?'entry':'west',
     southSetback:cm<=maxSetback?cm:defaultSetback,
     islandFront:params.get('islandFront')==='glass'?'glass':'oak',
     glazing:glazing==='panorama'||glazing==='gap30'||glazing==='gap10'?glazing:'plan',
     stools:stools?.length===6&&stools.every(n=>Number.isInteger(n)&&n>=0&&n<=maxPull)?stools:tucked,
   };
 }
-export function writeDesign(params:URLSearchParams,d:GardenDesign){
-  const defaults=readDesign(new URLSearchParams());
+export function writeDesign(params:URLSearchParams,d:GardenDesign,sketch=false){
+  const defaults=readDesign(new URLSearchParams(),sketch);
   for(const key of ['islandEnd','worktop','islandFront','glazing','southDining'] as const){
     if(d[key]===defaults[key])params.delete(key);else params.set(key,d[key]);
   }
@@ -64,14 +66,15 @@ export function wallFit(i:KitchenRun,garden:boolean){
   const bank=fit==='sink-niche'?2*tallBay:0;
   const workLeft=tall?l+.675+1.19:l+bank,workRight=r-bank,hand=i.a===-90?-1:1;
   const sinkX=tall?workLeft+(r-workLeft)*.34:small?(garden?hand:1)*(l+w*.34):0;
-  const hob=garden?{x:hand*(r-.80),y:0,w:.60,d:.50}:small?{x:r-.38,y:.012,w:.32,d:.43}:null;
+  const hob=fit==='return'?null:garden?{x:hand*(r-.80),y:0,w:.60,d:.50}:small?{x:r-.38,y:.012,w:.32,d:.43}:null;
   return {l,r,workLeft,workRight,sinkX,sinkW:garden||!small?.575:.445,hob};
 }
 
 // Work from the dining end toward the hob. The two east-wall kitchens are mirrored.
 export function islandLayout(i:Island){
-  const {w,d}=i,hand=i.a===-90?-1:1,seatEnd=-w/2,cookEnd=w/2;
-  const start=seatEnd+.43,deep=seatEnd+1.335,last=cookEnd-.052;
+  // The mirrored layout is a property of the source, not the edited rotation.
+  const {w,d}=i,hand=(i.sourceAngle??i.a)===-90?-1:1,seatEnd=-w/2,cookEnd=w/2;
+  const start=seatEnd+(i.row?.055:.43),deep=i.row?start:seatEnd+1.335,last=cookEnd-.052;
   const face=-d/2+.38,spine=d/2-.38,back=d/2-.038;
   const wineW=.42,wineX=last-.014-wineW/2;
   const displayEnd=wineX-wineW/2-.014;
@@ -87,10 +90,11 @@ export function frontBody(i:Island){
 export function islandSeats(i:Island,pulls:readonly number[]=tucked){
   const {w,d}=i;
   function seat(x:number,y:number,a:number){
-    const sideways=Math.abs(a)===90,u=sideways?.245:.209,v=sideways?.209:.245;
-    return {x,y,a,bounds:rect(x-u,y-v,x+u,y+v)};
+    const w=.418,d=.49,sideways=Math.abs(a)===90,u=(sideways?d:w)/2,v=(sideways?w:d)/2;
+    return {x,y,a,w,d,bounds:rect(x-u,y-v,x+u,y+v)};
   }
   if(i.fit==='pine')return Array.from({length:6},(_,j)=>seat((j-2.5)*w/6,-d/2-.072,180));
+  if(i.row)return [-1,0,1].map((k,j)=>seat(k*.61,-d/2+.085-pulls[j]/100,180));
   const {hand,seatEnd}=islandLayout(i);
   // The two end seats occupy the corners; start the opposing pairs past their legs.
   const inset=(index:number)=>.085-pulls[index]/100;
@@ -121,21 +125,22 @@ export function withFitOut(l:Level,d:GroundOptions,items:Item[]){
   return withEastKitchen(l,d,withCentralWall(l,d,items));
 }
 const shaped=(l:Level,w:Wall)=>kitchenFront(l,eastFront(l,southFront(l,modelWall(l,w))));
-export function permanentWalls(l:Level){
-  return l.walls.filter(w=>w!==westPartition&&!isGardenWall(l,w)&&!isFrontWall(l,w)).map(w=>shaped(l,w));
+export function permanentWalls(l:Level,d:Arrangement={}){
+  return l.walls.filter(w=>w!==westWallFor(l)&&!isGardenWall(l,w)&&!isFrontWall(l,w)).map(w=>editedWall(l,shaped(l,w),d));
 }
 // Like the garden glazing, the front door wall follows the chosen door, fitted to the plan.
-export function frontEntrance(l:Level,door:FrontDoorDesign=defaultFrontDoor){
+export function frontEntrance(l:Level,door:FrontDoorDesign&Arrangement=defaultFrontDoor){
   const w=l.walls.find(w=>isFrontWall(l,w));
   if(!w)return;
   const wall=shaped(l,w),room=doorRoom(l,wall,wall.gaps.find(isFrontGap)!),design=fitFrontDoor(door,room.limit);
-  return {...withFrontDoor(wall,design),...room,design};
+  const fitted=withFrontDoor(wall,design);
+  return {...fitted,wall:editedWall(l,fitted.wall,door),...room,design};
 }
-export function frontWalls(l:Level,door?:FrontDoorDesign){
+export function frontWalls(l:Level,door?:FrontDoorDesign&Arrangement){
   const entrance=frontEntrance(l,door);
   return entrance?[entrance.wall]:[];
 }
-export function gardenFront(l:Level,glazing:Glazing,worktopWindow?:number){
+function gardenGlazing(l:Level,glazing:Glazing,worktopWindow?:number){
   const walls=l.walls.filter(w=>isGardenWall(l,w));
   if(glazing!=='panorama')return walls.map(w=>{
     const front=modelWall(l,w,glazing==='plan'?undefined:pierWidths[glazing]);
@@ -149,6 +154,11 @@ export function gardenFront(l:Level,glazing:Glazing,worktopWindow?:number){
   const glass=win('Panorama',lo+t,hi-lo-2*t,l.clear,0,true);
   return [H(line,lo,hi,t,[{...glass,slider:l.central?centralSlider():{lo:4.62,hi:7.35}}])];
 }
+export function gardenFront(l:Level,glazing:Glazing,worktopWindow?:number,design:GroundOptions&Arrangement={}){
+  const front=gardenGlazing(l,glazing,worktopWindow);
+  // Set the outer jambs first. A narrow-pier preset must never widen a window back into the TV wall.
+  return front.map(w=>editedWall(l,l.central&&design.centralTv?{...w,gaps:w.gaps.flatMap(uncoveredGlass)}:w,design));
+}
 export function gardenGapCm(l:Level){
   for(const w of gardenFront(l,'plan')){
     for(let j=1;j<w.gaps.length;j++){
@@ -157,7 +167,58 @@ export function gardenGapCm(l:Level){
     }
   }
 }
-export function visibleWalls(l:Level,glazing:Glazing,design?:FrontDoorDesign&GroundOptions){
-  const west=hasWestWall(l)&&!design?.openWest?[westPartition]:[];
-  return [...permanentWalls(l),...west,...frontWalls(l,design),...gardenFront(l,glazing,design?.worktopWindow)];
+export function visibleWalls(l:Level,glazing:Glazing,design:GroundOptions&Arrangement={}){
+  const west=hasWestWall(l)&&!design.openWest?[westWallFor(l)]:[];
+  return [...permanentWalls(l,design),...west,...frontWalls(l,{...defaultFrontDoor,...design}),
+    ...gardenFront(l,glazing,design.worktopWindow,design)];
+}
+type WindowDesign=GroundOptions&Arrangement&{glazing:Glazing};
+function presetWalls(l:Level,d:WindowDesign){
+  return visibleWalls(l,d.glazing,{...d,furniture:undefined});
+}
+export function openingsFor(l:Level,d:WindowDesign){
+  return presetWalls(l,d).flatMap(w=>wallOpenings(l,w,d));
+}
+export function knownOpeningKeys(levels:Iterable<Level>){
+  const keys=new Set<string>();
+  for(const l of levels){
+    // Include dormant facade variants and windows temporarily covered by the entry door.
+    const walls=l.walls.filter(w=>!isGardenWall(l,w)).map(w=>shaped(l,w));
+    for(const mode of ['plan','panorama'] as const){
+      walls.push(...gardenFront(l,mode));
+      if(l.central)walls.push(...gardenFront(l,mode,undefined,{centralTv:true}));
+    }
+    for(const w of walls)for(const g of w.gaps)if(glazedGap(g))keys.add(openingKey(l.id,g.id));
+  }
+  return keys;
+}
+export function openingProblem(l:Level,d:WindowDesign){
+  const pending=new Set(Object.keys(openingEdits(d)).filter(key=>key.startsWith(l.id+':')));
+  if(!pending.size)return '';
+  function check(w:Wall,centralTv=false){
+    const keys=w.gaps.filter(glazedGap).map(g=>openingKey(l.id,g.id)).filter(key=>pending.has(key));
+    if(!keys.length)return '';
+    const blocked=l.central&&centralTv&&isGardenWall(l,w)?footprint(centralHearth):undefined;
+    const error=wallProblem(l,w,d,blocked);
+    if(!error)for(const key of keys)pending.delete(key);
+    return error;
+  }
+  for(const w of presetWalls(l,d)){
+    const error=check(w,d.centralTv);
+    if(error)return error;
+  }
+  if(!pending.size)return '';
+  // A wide door can hide a window; Panorama and the TV wall replace whole
+  // openings. A dormant edit must fit at least one preset that exposes it.
+  for(const w of frontWalls(l,{...defaultFrontDoor,doorWidth:doorRanges.doorWidth[0]})){
+    const error=check(w);
+    if(error)return error;
+  }
+  for(const centralTv of l.central?[false,true]:[false]){
+    for(const mode of ['plan','gap30','gap10','panorama'] as const){
+      if(!pending.size)return '';
+      for(const w of gardenFront(l,mode,d.worktopWindow,{centralTv}))check(w,centralTv);
+    }
+  }
+  return pending.size?`No matching wall fits the edits for ${[...pending].join(', ')}.`:'';
 }

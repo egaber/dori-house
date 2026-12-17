@@ -1,11 +1,14 @@
-import { useId,useState } from 'react';
+import { useId,useRef,useState } from 'react';
 import { ArrowUpRight,RotateCcw,X } from 'lucide-react';
 import { byId } from './levels';
 import { gardenGapCm,islandSeats,isGardenIsland,islandLayout,maxPull,pierWidths,tucked } from './gardenDesign';
 import type { GardenDesign,Glazing } from './gardenDesign';
+import type { CentralDesign } from './centralDesign';
 import { defaultSetback,maxSetback } from './south';
-import { eastGlassWidth,eastKitchenView,eastTravel,islandShift,worktopSpan,worktopView,type EastKitchenDesign } from './eastKitchen';
+import { eastGlassWidth,eastKitchenGlass,eastKitchenView,eastTravel,islandShift,worktopSpan,worktopView,type EastKitchenDesign } from './eastKitchen';
 import type { FrontDoorDesign } from './frontDoor';
+import { isDeleted,moves,openingEdits,openingKey,scaleOf,type Arrangement } from './edits';
+import { pieceKey } from './furniture';
 
 interface Visibility {label:string;on:boolean;toggle:()=>void}
 export function SwitchHeading({label,on,toggle,children}:Visibility&{children:React.ReactNode}){
@@ -46,7 +49,9 @@ export function SouthDiningSwitch({design,select,visit}:{
   design:GardenDesign;select:(d:Partial<GardenDesign>)=>void;visit:(name:string)=>void;
 }){
   return <FinishSwitch label="South dining" view={()=>visit('South dining')} value={design.southDining}
-    select={southDining=>select({southDining})} options={[['west','West window','West'],['island','By island']]}/>;
+    select={southDining=>select({southDining})} options={byId.G.sketch?
+      [['entry','Entry bay','Entry'],['west','West window','West'],['island','By island','Island']]:
+      [['west','West window','West'],['island','By island']]}/>;
 }
 
 export function SouthSetback({design,select}:{design:GardenDesign;select:(d:Partial<GardenDesign>)=>void}){
@@ -72,10 +77,12 @@ const sx=(x:number)=>136+x*scale;
 const sy=(y:number)=>70-y*scale;
 
 export function EastKitchenOptions({design,select,visit}:{
-  design:EastKitchenDesign&FrontDoorDesign&Pick<GardenDesign,'glazing'>;
-  select:(d:Partial<EastKitchenDesign&Pick<GardenDesign,'glazing'>>)=>void;visit:(name:string)=>void;
+  design:EastKitchenDesign&FrontDoorDesign&Pick<GardenDesign,'glazing'>&Arrangement;
+  select:(d:Partial<EastKitchenDesign&Pick<GardenDesign,'glazing'>>,gesture?:object)=>void;visit:(name:string)=>void;
 }){
-  const id=useId(),{min,max}=worktopSpan,cm=design.worktopWindow,panorama=design.glazing==='panorama';
+  const edit=openingEdits(design)[openingKey('G',worktopSpan.id)];
+  const gesture=useRef<object|undefined>(undefined);
+  const id=useId(),{min,max}=worktopSpan,cm=edit?.width??design.worktopWindow,panorama=design.glazing==='panorama';
   const metres=(width:number)=>`${(width/100).toFixed(2)} m`;
   return <>
     <div className="fitOption">
@@ -83,15 +90,19 @@ export function EastKitchenOptions({design,select,visit}:{
         <button className="wallJump eyebrow" aria-label="View worktop window" onClick={()=>visit(worktopView.name)}>
           {worktopView.name}<ArrowUpRight/>
         </button>
-        {!panorama&&<button className="fitAction" disabled={cm===max} title={`Cover the entire ${metres(max)} counter`}
+        {!panorama&&!edit?.deleted&&<button className="fitAction" disabled={cm===max} title={`Cover the entire ${metres(max)} counter`}
           onClick={()=>select({worktopWindow:max})}>Full width</button>}
       </div>
       {panorama?<><small>Panorama replaces the {metres(cm)} window with continuous glass.</small>
         <button className="fitAction" onClick={()=>select({glazing:'plan'})}>Use worktop window</button>
+      </>:edit?.deleted?<><small>This opening has been filled with wall.</small>
+        <button className="fitAction" onClick={()=>select({worktopWindow:cm})}>Restore worktop window</button>
       </>:<div className="setback">
         <label htmlFor={id}>Width above counter <span>{metres(cm)}</span></label>
         <input id={id} type="range" aria-label="Worktop window width" aria-valuetext={metres(cm)}
-          min={min} max={max} step={1} value={cm} onChange={e=>select({worktopWindow:e.target.valueAsNumber})}/>
+          min={min} max={max} step={1} value={cm} onPointerDown={()=>{gesture.current={};}}
+          onPointerUp={()=>{gesture.current=undefined;}} onPointerCancel={()=>{gesture.current=undefined;}}
+          onChange={e=>select({worktopWindow:e.target.valueAsNumber},gesture.current)}/>
         <button aria-label="Reset worktop window width" title={`Reset to ${metres(min)}`} disabled={cm===min}
           onClick={()=>select({worktopWindow:min})}><RotateCcw/></button>
       </div>}
@@ -100,9 +111,12 @@ export function EastKitchenOptions({design,select,visit}:{
   </>;
 }
 function EastStorage({design,select,visit}:{
-  design:EastKitchenDesign&FrontDoorDesign;select:(d:Partial<EastKitchenDesign>)=>void;visit:(name:string)=>void;
+  design:EastKitchenDesign&FrontDoorDesign&Arrangement;select:(d:Partial<EastKitchenDesign>)=>void;visit:(name:string)=>void;
 }){
   const id=useId(),on=design.eastCabinets,cm=design.eastOffset,max=eastTravel(design);
+  const glass=openingEdits(design)[openingKey('G',eastKitchenGlass)];
+  const width=glass?.width===undefined?eastGlassWidth(design):glass.width/100;
+  const height=glass?.height===undefined?byId.G.clear:glass.height/100;
   const label='Tall cabinets & fridge';
   return <div className="fitOption">
     <SwitchHeading label={label} on={on} toggle={()=>select({eastCabinets:!on})}>
@@ -117,28 +131,32 @@ function EastStorage({design,select,visit}:{
       <button aria-label="Reset cabinet position" title="Return to counter" disabled={!cm} onClick={()=>select({eastOffset:0})}><RotateCcw/></button>
     </div>:null}
     <small>{on?`Island shifts ${Math.round(islandShift*100)} cm west to keep the aisle clear.`:
-      `East glass · ${eastGlassWidth(design).toFixed(2)} × ${byId.G.clear.toFixed(2)} m`}</small>
+      glass?.deleted?'East glass · filled wall':`East glass · ${width.toFixed(2)} × ${height.toFixed(2)} m`}</small>
   </div>;
 }
 export function KitchenPanel({design,select,visit,close,south=false}:{
-  design:GardenDesign&EastKitchenDesign&FrontDoorDesign;select:(d:Partial<GardenDesign&EastKitchenDesign>)=>void;visit:(name:string)=>void;close:()=>void;south?:boolean;
+  design:GardenDesign&EastKitchenDesign&FrontDoorDesign&CentralDesign&Arrangement;select:(d:Partial<GardenDesign&EastKitchenDesign>,gesture?:object)=>void;visit:(name:string)=>void;close:()=>void;south?:boolean;
 }){
   const [one,setOne]=useState<number|null>(null),[moving,setMoving]=useState(false);
   const {stools}=design,positions=islandSeats(island,stools);
-  const mixed=one===null&&stools.some(n=>n!==stools[0]);
-  const pull=one===null?Math.round(stools.reduce((a,b)=>a+b,0)/stools.length):stools[one];
-  const move=(cm:number)=>select({stools:stools.map((n,j)=>one===null||one===j?cm:n)});
+  const active=stools.slice(0,positions.length);
+  const mixed=one===null&&active.some(n=>n!==active[0]);
+  const pull=one===null?Math.round(active.reduce((a,b)=>a+b,0)/active.length):active[one];
+  const move=(cm:number)=>select({stools:stools.map((n,j)=>j<positions.length&&(one===null||one===j)?cm:n)});
   const go=(name:string)=>()=>visit(name);
   const glazing=design.glazing==='panorama'||planGap!==undefined?design.glazing:'plan';
   const gap=glazing==='panorama'?0:glazing==='plan'?planGap:pierWidths[glazing];
+  const panorama=design.centralTv?'Glass beside TV wall':'Continuous glass';
   const title=south?'South kitchen':'Garden kitchen',shown=south?front:island;
+  const edit=moves(design)[pieceKey(byId.G,shown)],size=scaleOf(edit),removed=isDeleted(edit);
   const islandView=go(south?'Front kitchen':'Island & wine');
   return <aside className="kitchenPanel" aria-label={`${title} options`} id="kitchen-panel" data-moving={moving&&!south} data-south={south}>
     <div className="kitchenTitle">
-      <div><h2>{title}</h2><span>{shown.w.toFixed(2)} × {shown.d.toFixed(2)} m · 6 seats</span></div>
+      <div><h2>{title}</h2><span>{removed?'Island deleted · Restore in Furniture':
+        `${(shown.w*size).toFixed(2)} × ${(shown.d*size).toFixed(2)} m · ${south?6:positions.length} seats`}</span></div>
       {!south&&<div className="seg compactTabs">
         <button aria-pressed={!moving} onClick={()=>setMoving(false)}>Finishes</button>
-        <button aria-pressed={moving} onClick={()=>setMoving(true)}>Move stools</button>
+        <button aria-pressed={moving} disabled={removed} onClick={()=>setMoving(true)}>Move stools</button>
       </div>}
       <button aria-label="Close kitchen options" className="iconButton" onClick={close}><X/></button>
     </div>
@@ -153,7 +171,7 @@ export function KitchenPanel({design,select,visit,close,south=false}:{
       {south?<SouthDiningSwitch design={design} select={select} visit={visit}/>:<div className="facadeChoice">
         <FinishSwitch label="Garden facade" view={go('Facing the garden')} value={glazing} select={glazing=>select({glazing})}
           options={facadeChoices}/>
-        <span aria-live="polite">{gap===undefined?'Recessed entry':gap===0?'Continuous glass':`Gap: ${gap} cm`} · {byId.G.clear.toFixed(2)} m high</span>
+        <span aria-live="polite">{gap===undefined?'Recessed entry':gap===0?panorama:`Gap: ${gap} cm`} · {byId.G.clear.toFixed(2)} m high</span>
       </div>}
     </div>
     {south?<>
@@ -163,7 +181,7 @@ export function KitchenPanel({design,select,visit,close,south=false}:{
     <div className="stoolControls">
       <div className="stoolTitle">
         <button className="wallJump eyebrow" title="View bar stools" onClick={go('Oak bar stools')}>Bar stools<ArrowUpRight/></button>
-        <button aria-pressed={one===null} onClick={()=>setOne(null)}>All 6</button>
+        <button aria-pressed={one===null} onClick={()=>setOne(null)}>All {positions.length}</button>
         <button onClick={()=>{select({stools:tucked});setOne(null);}} aria-label="Tuck all stools under the island" title="Tuck all stools under the island"><RotateCcw/>Reset</button>
       </div>
       <div className="stoolMap" role="group" aria-label="Select a stool to move">

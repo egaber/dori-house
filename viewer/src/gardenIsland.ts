@@ -1,14 +1,15 @@
 import { Group,Mesh } from 'three';
 import { Batch } from './batch';
 import { fronts,frontIsland,fruitDish,induction,slab,spinPendant,top,wallRun,wineCooler,cup,tower,tallCabinets } from './kitchen';
-import { eastBank,islandShift } from './eastKitchen';
+import { eastBank,withEastKitchen } from './eastKitchen';
+import { moves,pieceKey,shifted,type Arrangement } from './furniture';
 import type { HomeDesign } from './homeDesign';
 import { placedPoint } from './plan';
 import { frontBody,isGardenRun,isGardenIsland,islandLayout,islandSeats } from './gardenDesign';
 import type { GardenDesign,GroundOptions } from './gardenDesign';
 import type { Palette } from './materials';
-import type { Level,Pt } from './plan';
-import { counterStool } from './seating';
+import type { Item,Level,Pt } from './plan';
+import { counterStool,placeFurniture } from './seating';
 
 const under=top-slab,toe=.099;
 
@@ -80,7 +81,7 @@ function islandPanels(body:Group,p:Palette,fit:{start:number;displayEnd:number;l
   };
 }
 
-function southKitchen(l:Level,p:Palette,group:Group){
+function southKitchen(l:Level,p:Palette,group:Group,nodes:Map<Item,Group>){
   const fixed=new Batch();
   for(const item of l.items)if(item.k==='kitchen'&&item.fit==='sink-niche')
     fixed.at(item.x,item.y,0,item.a,()=>wallRun(fixed,item,l.clear,p,false));
@@ -89,19 +90,23 @@ function southKitchen(l:Level,p:Palette,group:Group){
   if(!i||i.k!=='island')return;
   const base=new Group(),island=new Batch();
   base.name='South island';base.position.set(i.x,0,-i.y);base.rotation.y=i.a*Math.PI/180;
+  nodes.set(i,base);
   frontIsland(island,i,l.clear,p);
   base.add(island.finish('Six oak stools, induction and brass pendants'));group.add(base);
   const {left,right,front,back,w}=frontBody(i);
   return islandPanels(base,p,{start:left,displayEnd:right,face:front,back,last:w/2,cookEnd:i.w/2,d:i.d});
 }
 
-export function buildGardenKitchen(l:Level,p:Palette){
+export function buildGardenKitchen(l:Level,p:Palette,nodes=new Map<Item,Group>()){
   const i=l.items.find(isGardenIsland);
   if(!i)return;
   const group=new Group(),base=new Group(),fixed=new Batch();
   group.name='Ground floor kitchens';base.name='Garden island';
-  const selectSouth=southKitchen(l,p,group);
-  base.position.set(i.x,0,-i.y);base.rotation.y=i.a*Math.PI/180;group.add(base);
+  const selectSouth=southKitchen(l,p,group,nodes);
+  const key=pieceKey(l,i);
+  group.add(base);
+  base.position.set(i.x,0,-i.y);base.rotation.y=i.a*Math.PI/180;
+  nodes.set(i,base);
   const bank=l.eastKitchen?new Batch():undefined;
   if(bank)tallCabinets(bank,eastBank({}).d,l.clear,p);
   const storage=bank?.finish('East tall cabinets & fridge');
@@ -116,10 +121,10 @@ export function buildGardenKitchen(l:Level,p:Palette){
         run.disc(0,0,.019,item.w*1.29,item.d*1.38,p.shadow);
         wallRun(run,item,l.clear,p,true,swap);
       });
-      if(item.fit==='appliance-wall'){
+      if(item.fit==='appliance-wall'||item.fit==='return'){
         const fridge=l.items.find(q=>q.k==='fridge'&&q.fit==='tower');
         if(fridge){
-          const [dx,dy]=placedPoint({...item,x:0,y:0},swap?1.19:0,0);
+          const [dx,dy]=placedPoint({...item,x:0,y:0},swap&&item.fit==='appliance-wall'?1.19:0,0);
           run.at(fridge.x+dx,fridge.y+dy,0,fridge.a,()=>tower(run,fridge.w,fridge.d,l.clear,p,true));
         }
       }
@@ -141,7 +146,7 @@ export function buildGardenKitchen(l:Level,p:Palette){
   fixed.box(wineX,(face+.296+back)/2,toe,wineW,back-face-.296,under-toe,p.brushedOak);
   fixed.box(start+.008,(face+shelfBack)/2,toe,.016,shelfBack-face,under-toe,p.brushedOak);
   for(const x of [displayEnd+.007,last-.007])fixed.box(x,(face+back)/2,toe,.014,back-face,under-toe,p.brushedOak);
-  fixed.box(short,spine+.008,toe,deep-start,.016,under-toe,p.brushedOak,.003);
+  if(deep>start)fixed.box(short,spine+.008,toe,deep-start,.016,under-toe,p.brushedOak,.003);
   const drawers=Math.round((last-deep)/.62),pitch=(last-deep)/drawers;
   for(let j=0;j<drawers;j++)fronts(fixed,deep+(j+.5)*pitch,back+.022,pitch,toe,under,[.357,.623],p.brushedOak,p,1);
   // Cut from the same slab, with a grey vein crossing the fold on every island width.
@@ -162,17 +167,20 @@ export function buildGardenKitchen(l:Level,p:Palette){
   });
   const tops:Mesh[]=[];
   group.traverse(o=>{if(o instanceof Mesh&&o.material===p.paleQuartz)tops.push(o);});
-  const select=(d:GardenDesign&Partial<HomeDesign>&GroundOptions)=>{
+  const place=(d:GroundOptions&Arrangement&Partial<Pick<GardenDesign,'stools'>>)=>{
     if(storage){
       const {x,y}=eastBank(d);
       storage.position.set(x,0,-y);
       storage.visible=!!d.eastCabinets;
-      base.position.x=i.x-(storage.visible?islandShift:0);
     }
+    placeFurniture(base,shifted(withEastKitchen(l,d,[i])[0],moves(d)[key]));
+    islandSeats(i,d.stools).forEach(({x,y},j)=>stools[j].position.set(x,0,-y));
+  };
+  const select=(d:GardenDesign&Partial<HomeDesign>&GroundOptions&Arrangement)=>{
+    place(d);
     runs[0].visible=!d.kitchenSwap;runs[1].visible=!!d.kitchenSwap;
     for(const m of tops)m.material=d.worktop==='marble'?p.marble:p.paleQuartz;
     selectGarden(d);selectSouth?.(d);
-    islandSeats(i,d.stools).forEach(({x,y},j)=>stools[j].position.set(x,0,-y));
   };
-  return {group,select};
+  return {group,select,place};
 }

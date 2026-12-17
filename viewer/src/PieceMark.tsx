@@ -1,5 +1,5 @@
-import { seatParts } from './furniture';
-import type { NorthDiningDesign } from './northDining';
+import { northSet,seatParts,type SeatDesign } from './furniture';
+import { frontBody,islandLayout } from './gardenDesign';
 import type { Item } from './plan';
 
 function Seat({i}:{i:Item}){
@@ -11,16 +11,21 @@ function Seat({i}:{i:Item}){
   </>;
 }
 
+export const pieceTransform=({x,y,a,editScale=1}:Item)=>
+  `translate(${x} ${y}) rotate(${a})${editScale===1?'':` scale(${editScale})`}`;
+
 export function PieceMark({i,id,design,label,selected=false,blocked=false,interactive=false}:{
-  i:Item;id:string;design?:NorthDiningDesign;label:string;selected?:boolean;blocked?:boolean;interactive?:boolean;
+  i:Item;id:string;design?:SeatDesign;label:string;selected?:boolean;blocked?:boolean;interactive?:boolean;
 }){
-  const {w,d,x,y,a,k,style}=i;
+  if(i.deleted)return null;
+  const {w,d,x,y,a,k,style,editScale=1}=i;
+  const hob=i.k==='island'?(i.fit==='oak'?islandLayout(i):frontBody(i)).hob:null;
   const chair=k==='armchair'||k==='entryArmchair'||k==='lounge'||k==='sofa'||k==='patioSeat';
-  const oval=k==='coffee'||k==='patioTable'||k==='dining'||k==='plant'||k==='hamper'||k==='lamp'||(k==='rug'&&style!==0);
-  return <g transform={`translate(${x} ${y}) rotate(${a})`} className={`pieceMark ${k}${selected?' selected':''}${blocked?' blocked':''}`}
+  const oval=k==='coffee'||k==='patioTable'||k==='dining'&&!(id===northSet&&design?.northSeats===8)||k==='plant'||k==='hamper'||k==='lamp'||(k==='rug'&&style!==0);
+  return <g transform={pieceTransform(i)} className={`pieceMark ${k}${selected?' selected':''}${blocked?' blocked':''}`}
     data-piece={interactive?id:undefined} data-pose={`${x.toFixed(3)},${y.toFixed(3)},${a.toFixed(2)}`} aria-label={label}>
-    <title>{label} · {Math.round(w*100)} × {Math.round(d*100)} cm</title>
-    {seatParts(i,id,design).map((c,j)=><g key={j} transform={`translate(${c.x} ${c.y}) rotate(${c.a})`}><Seat i={c}/></g>)}
+    <title>{label} · {Math.round(w*editScale*100)} × {Math.round(d*editScale*100)} cm</title>
+    {seatParts(i,id,design).map((c,j)=><g key={j} transform={pieceTransform(c)} data-stool={hob?j+1:undefined}><Seat i={c}/></g>)}
     {chair?<Seat i={i}/>:oval?<ellipse rx={w/2} ry={d/2} className="fixture"/>:
       <rect x={-w/2} y={-d/2} width={w} height={d} rx={k==='rug'?0:.045} className="fixture"/>}
     {k==='bed'&&<>
@@ -28,6 +33,7 @@ export function PieceMark({i,id,design,label,selected=false,blocked=false,intera
       <path className="seam" d={`M${-w/2} ${d/2-.59}h${w}M${-w/2} ${-d/2+.4}h${w}`}/>
     </>}
     {k==='desk'&&<rect x="-.2" y={d/2-.14} width=".4" height=".045" rx=".02" className="seam"/>}
+    {hob&&<rect x={hob.x-hob.w/2} y={hob.y-hob.d/2} width={hob.w} height={hob.d} rx=".025" className="seam"/>}
     {k==='plant'&&[0,60,120].map(a=><ellipse key={a} rx={w*.39} ry={d*.11} transform={`rotate(${a})`} className="seam"/>)}
     {(k==='coffee'||k==='dining'||k==='patioTable'||k==='lamp')&&<circle r={Math.min(w,d)*.125} className="seam"/>}
     {selected&&<>

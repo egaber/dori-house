@@ -99,7 +99,7 @@ export function FrontDoorOptions({design:d,select,visit}:{design:FrontDoorDesign
       <span>Opening <b>{cm(entrance.gap.w)} × {cm(entrance.gap.h)} cm</b></span>
       <strong>{leaves.half?`Leaves ${cm(leaves.main.width)} + ${cm(leaves.half.width)} cm`:`Leaf ${cm(leaves.main.width)} cm`}</strong>
     </div>}
-    <p className="stairNote doorNote">{entrance.anchor==='hi'?'Hung from the corner jamb; a wider door grows away from the corner.':
+    <p className="stairNote doorNote">{entrance.wall.axis==='x'?'South-facing entry. The leaf swings inward against the east wall.':entrance.anchor==='hi'?'Hung from the corner jamb; a wider door grows away from the corner.':
       'Hung beside the closets; a wider door grows away from them.'}{half&&' The half leaf stays bolted; the main leaf opens.'}
       {entrance.windows.map(c=><span key={c.id}> {c.to?`${windowName(c.id)} narrows from ${cm(c.from)} to ${cm(c.to)} cm.`:
         `${windowName(c.id)} (${cm(c.from)} cm) is omitted to fit the door.`}</span>)}</p>
@@ -112,9 +112,9 @@ export function FrontDoorOptions({design:d,select,visit}:{design:FrontDoorDesign
 }
 
 const box=(r:Rect)=>({x:r.x,y:r.y,width:r.X-r.x,height:r.Y-r.y});
-// The main leaf swings out over the landing; the bolted half leaf is drawn closed.
+// Positive normal: outside on the east facade, inside in the south recess.
 export function FrontDoorPlan({w,g,anchor,design}:{w:Wall;g:Gap;anchor:'lo'|'hi';design:FrontDoorDesign}){
-  const {main,half}=doorLeaves(g,anchor,design),alongX=w.axis==='x',out=w.line+w.t/2;
+  const {main,half}=doorLeaves(g,anchor,design),alongX=w.axis==='x',out=alongX?w.line:w.line+w.t/2;
   const pt=(along:number,across:number)=>alongX?`${along} ${across}`:`${across} ${along}`;
   const r=main.width,tip=pt(main.hinge,out+r),latch=pt(main.hinge+main.hand*r,out),sweep=(main.hand>0)===alongX?0:1;
   const label=doorStyles.find(([id])=>id===design.doorStyle)![1];

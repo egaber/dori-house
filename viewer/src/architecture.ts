@@ -6,7 +6,8 @@ import { buildArmchairs,placeFurniture } from './seating';
 import { movable,northDiningAt,northSet,pieceKey,southSet,southTable,withFurniture,type Setup } from './furniture';
 import { defaultLiving,livingRoom,northSeat,sideLiving,type LivingDesign } from './living';
 import { buildGardenKitchen } from './gardenIsland';
-import { gardenFront,permanentWalls } from './gardenDesign';
+import { frontEntrance,gardenFront,permanentWalls } from './gardenDesign';
+import { openingEdits,type Arrangement } from './edits';
 import { worktopSpan } from './eastKitchen';
 import { separateGlass } from './glassLayer';
 import type { Glazing } from './gardenDesign';
@@ -15,10 +16,10 @@ import { centralHearth,type CentralDesign } from './centralDesign';
 import type { TvWall,StairWall,StairStyle,Railing,OfficeLayout } from './options';
 import type { ArmchairStyle } from './seating';
 import { floors, floorTiles, stairs,enclosureParts,basementFlight,landingGuards,soffit,gardenUp,westFlight } from './navigation';
-import { hasWestWall,westPartition,westRim,type SwitchbackDesign } from './switchback';
+import { hasWestWall,westWallFor,westRimFor,type SwitchbackDesign } from './switchback';
 import { buildDoors,interiorFrame } from './doors';
 import { buildFrontEntrance } from './frontDoorMesh';
-import { defaultFrontDoor,isFrontWall,type FrontDoorDesign } from './frontDoor';
+import { defaultFrontDoor,isFrontWall,porchSide,type FrontDoorDesign } from './frontDoor';
 import { defaultEntry,northEntry } from './homeDesign';
 import type { EntryDesign } from './homeDesign';
 import { buildEntry } from './homeGeometry';
@@ -34,13 +35,14 @@ import { byId,layouts,bridgeDeck,bridgeGuard,officeFront,officeDesks } from './l
 import type { Item, Level, Wall, Gap, Pt, Rect } from './plan';
 import { inside,wallRect,sillOf } from './plan';
 import type { Palette } from './materials';
+import { paneGlass } from './materials';
 
 function porch(b:Batch,w:Wall,g:Gap,p:Palette){
-  const alongX=w.axis==='x',face=w.line+w.t/2,center=g.at+g.w/2,out=alongX?1:-1;
+  const alongX=w.axis==='x',{sign,lamp}=porchSide(w,g),face=w.line+sign*w.t/2,center=g.at+g.w/2,out=alongX?sign:-1;
   b.at(alongX?center:face,alongX?face:center,0,alongX?0:90,()=>{
     for(const hand of [-1,1])b.box(hand*(g.w/2+.014),out*.009,.014,.028,.020,g.h-.014,p.bronze,.002);
     b.box(0,out*.009,g.h,g.w+.056,.020,.028,p.bronze,.002);
-    const x=-g.w/2-.17;
+    const x=lamp-center;
     b.box(x,out*.012,1.966,.115,.026,.398,p.coal,.005);
     b.box(x,out*.048,2.006,.076,.058,.318,p.led,.009);
     for(const z of [1.982,2.324])b.box(x,out*.048,z,.091,.078,.024,p.bronze,.003);
@@ -83,7 +85,7 @@ function walls(l:Level,b:Batch,p:Palette,cap:number,sections:Wall[]){
     for(const s of enclosureParts(l,w)){
       const top=Math.min(cap,s.top);if(top<=s.bottom)continue;
       if(s.type==='wall')stairPartition(b,w,s.bounds,s.bottom,top,p);
-      else b.block(s.bounds,s.bottom,top-s.bottom,p.windowGlass);
+      else b.block(s.bounds,s.bottom,top-s.bottom,paneGlass(p,s.glass));
       if(s.type==='wall' && s.bottom===0){
         const r=s.bounds,edge=.011;
         b.block({x:r.x-edge,y:r.y-edge,X:r.X+edge,Y:r.Y+edge},0,Math.min(top,.077),p.trim);
@@ -99,6 +101,7 @@ function walls(l:Level,b:Batch,p:Palette,cap:number,sections:Wall[]){
         continue;
       }
       const lo=g.at,hi=g.at+g.w,s=sillOf(g),top=s+g.h, jamb=g.leaf==='entrance'?.04:.035,mat=g.leaf==='entrance'?p.black:p.coal;
+      const panoramic=g.id?.startsWith('Panorama');
       bar(lo,lo+jamb,g.id?.078:w.t+.017,s,g.h,mat);bar(hi-jamb,hi,g.id?.078:w.t+.017,s,g.h,mat);
       bar(lo,hi,g.id?.078:w.t+.017,top-jamb,jamb,mat);
       if(g.leaf==='entrance'){
@@ -107,7 +110,7 @@ function walls(l:Level,b:Batch,p:Palette,cap:number,sections:Wall[]){
       }else if(g.slider){
         bar(lo,hi,.102,s,.012,mat);
         bar(lo,hi,.102,top-.040,.040,mat);
-        if(g.id!=='Panorama'){
+        if(!panoramic){
           const fixed=g.slider.right?hi-g.slider.hi:g.slider.lo-lo,panes=Math.ceil(fixed/1.6);
           for(let j=1;j<=panes;j++){
             const x=g.slider.right?hi-j*fixed/panes:lo+j*fixed/panes;
@@ -121,7 +124,7 @@ function walls(l:Level,b:Batch,p:Palette,cap:number,sections:Wall[]){
           const cols=Math.max(2,Math.round(g.w/.5)),rows=Math.max(3,Math.round(g.h/.54));
           for(let j=1;j<cols;j++){const x=lo+g.w*j/cols;bar(x-.0105,x+.0105,.046,s,g.h,mat);}
           for(let k=1;k<rows;k++){const z=s+g.h*k/rows;bar(lo,hi,.046,z-.0105,.021,mat);}
-        }else if(g.w>=1.40){
+        }else if(!panoramic&&g.w>=1.40){
           const n=g.pass?1:Math.max(1,Math.floor(g.w/1.26)),step=g.w/(n+1);
           for(let j=1;j<=n;j++){const pos=g.pass?lo+g.w*.46:lo+step*j;bar(pos-.011,pos+.011,.048,s,g.h,mat);}
         }
@@ -132,7 +135,7 @@ function walls(l:Level,b:Batch,p:Palette,cap:number,sections:Wall[]){
 function slidingPanel(wall:Wall,gap:Gap,p:Palette,name:string){
   const {lo,hi,right}=gap.slider!;
   const center=(lo+hi)/2,width=hi-lo,leaf=new Batch();
-  leaf.box(center,wall.line-.028,.012,width,.012,gap.h-.052,p.windowGlass);
+  leaf.box(center,wall.line-.028,.012,width,.012,gap.h-.052,paneGlass(p,gap.glass));
   for(const edge of [lo,hi])leaf.box(edge,wall.line-.028,.012,.017,.027,gap.h-.052,p.gunmetal);
   for(const side of [-1,1]){
     const at=wall.line-.028,handle=right?lo+.04:hi-.04;
@@ -148,15 +151,24 @@ function slidingPanel(wall:Wall,gap:Gap,p:Palette,name:string){
   }
   return {slider,position};
 }
+function releaseSection(section:Group){
+  section.traverse(o=>{if(o instanceof Mesh)o.geometry.dispose();});
+  section.clear();
+}
+
 export function buildGardenFront(l:Level,p:Palette){
   if(!gardenFront(l,'plan').length)return;
   const panels=new Map<Glazing,ReturnType<typeof slidingPanel>>();
-  const widths:Partial<Record<Glazing,number>>={};
+  const signatures=new Map<Glazing,string>();
   let selected:Glazing='plan';
-  function make(mode:Glazing,cap:number,cm=worktopSpan.min){
-    const front=gardenFront(l,mode,cm),batch=new Batch();
+  let design:Arrangement&Partial<CentralDesign>={};
+  function make(mode:Glazing,cap:number,front=gardenFront(l,mode)){
+    const batch=new Batch();
     walls(l,batch,p,cap,front);
     const group=batch.finish(`Garden glazing: ${mode}`);
+    if(cap===l.clear){
+      signatures.set(mode,JSON.stringify(front));panels.delete(mode);
+    }
     if(cap===l.clear)for(const wall of front){
       const gap=wall.gaps.find(g=>g.slider);
       if(!gap)continue;
@@ -172,23 +184,62 @@ export function buildGardenFront(l:Level,p:Palette){
   function position(walking:boolean,x:number,y:number){
     return panels.get(selected)?.position(walking,x,y)??false;
   }
-  function select(mode:Glazing,cm=worktopSpan.min){
-    // The cut plane is below the 1 m sill. Only the active full-height wall needs new geometry.
-    if(l.eastKitchen&&mode!=='panorama'&&cm!==(widths[mode]??worktopSpan.min)){
-      const group=full[mode],next=make(mode,l.clear,cm);
-      separateGlass(next);
-      group.traverse(o=>{if(o instanceof Mesh)o.geometry.dispose();});
-      group.clear().add(...next.children);
-      widths[mode]=cm;
+  function select(mode:Glazing,cm=worktopSpan.min,d:Arrangement&Partial<CentralDesign>={}){
+    design={furniture:d.furniture,centralTv:d.centralTv??design.centralTv};
+    const front=gardenFront(l,mode,cm,design);
+    if(signatures.get(mode)!==JSON.stringify(front)){
+      for(const [group,cap] of [[full[mode],l.clear],[cut[mode],.99]] as const){
+        const next=make(mode,cap,front);
+        separateGlass(next);releaseSection(group);group.add(...next.children);
+      }
     }
     selected=mode;
     for(const parts of [full,cut])for(const group of Object.values(parts))group.visible=group===parts[mode];
   }
+  function selectTv(centralTv:boolean){
+    if(l.central&&!!design.centralTv!==centralTv)select(selected,undefined,{...design,centralTv});
+  }
   select('plan');
-  return {full,cut,select,position};
+  return {full,cut,select,selectTv,position};
 }
 export function buildSouthPanels(walls:Wall[],p:Palette){
   return walls.flatMap(w=>w.gaps.filter(g=>g.slider).map(g=>slidingPanel(w,g,p,`South slider ${g.id}`)));
+}
+
+const glazed=(wall:Wall)=>wall.gaps.some(g=>g.id&&!g.leaf);
+// Keep the slot of a solid infill even if the last window in its wall is deleted.
+function editableFacades(l:Level,p:Palette,base:Wall[],full:Group,cut:Group){
+  const panels:ReturnType<typeof buildSouthPanels>=[];
+  const sections=base.flatMap((wall,index)=>{
+    if(!glazed(wall))return [];
+    const high=new Group(),low=new Group();
+    full.add(high);cut.add(low);
+    return [{index,high,low,signature:'',panels:buildSouthPanels([],p)}];
+  });
+  let last:ReturnType<typeof openingEdits>|undefined;
+  function select(d:Arrangement){
+    const edits=openingEdits(d);
+    if(edits===last)return;
+    const effective=permanentWalls(l,d);
+    panels.length=0;
+    for(const section of sections){
+      const wall=effective[section.index],signature=JSON.stringify(wall.gaps);
+      if(signature!==section.signature){
+        for(const [parent,cap] of [[section.high,l.clear],[section.low,.99]] as const){
+          const batch=new Batch();
+          walls(l,batch,p,cap,[wall]);
+          releaseSection(parent);parent.add(batch.finish(`Opening wall ${l.id}/${section.index}`));
+        }
+        section.panels=buildSouthPanels([wall],p);
+        for(const unit of section.panels)section.high.add(unit.slider);
+        separateGlass(section.high);separateGlass(section.low);
+        section.signature=signature;
+      }
+      panels.push(...section.panels);
+    }
+    last=edits;
+  }
+  return {panels,select};
 }
 type StairPalette=Pick<Palette,'pavers'|'concrete'|'stairOak'|'oakFloor'|'stairRail'|'coal'|'plaster'>;
 function foldedStep(b:Batch,s:Stair,t:Step,rise:number,p:StairPalette){
@@ -345,8 +396,6 @@ function buildNorthSeating(l:Level,p:Palette,style:ArmchairStyle,design:LivingDe
 function buildCentralWall(l:Level,p:Palette){
   const unit=new Batch(),pair=new Batch(),i=centralHearth;
   furnish(unit,i,p,l.clear);
-  // The other surrounds back onto plaster. Finish the rear here too, as seen through the glass.
-  unit.box(i.x,i.y+i.d/2,.002,i.w,.012,l.clear-.004,p.charredOak);
   const group=unit.finish('Central TV & fireplace'),surround=buildTvWall(i,l.clear,p);
   group.add(surround.group);
   centralFittings(l,pair,p);
@@ -358,6 +407,7 @@ function buildCentralWall(l:Level,p:Palette){
   return {group,lights,select};
 }
 function buildWestSide(l:Level,p:Palette,full:Group,cut:Group,group:Group){
+  const westPartition=westWallFor(l),westRim=westRimFor(l);
   const panel=(parent:Group,height:number)=>{
     const b=new Batch();walls(l,b,p,height,[westPartition]);
     const wall=b.finish('West stair wall');parent.add(wall);return wall;
@@ -374,11 +424,12 @@ function buildWestSide(l:Level,p:Palette,full:Group,cut:Group,group:Group){
     rim.select(railing);run.select(railing);
   }};
 }
-export function buildLevel(l:Level,p:Palette,style:ArmchairStyle='upholstered',design:EntryDesign&Partial<PergolaDesign&LivingDesign&FrontDoorDesign&CentralDesign&SwitchbackDesign>=defaultEntry){
+export function buildLevel(l:Level,p:Palette,style:ArmchairStyle='upholstered',design:EntryDesign&Arrangement&Partial<PergolaDesign&LivingDesign&FrontDoorDesign&CentralDesign&SwitchbackDesign>=defaultEntry){
   const shell=new Batch(),short=new Batch(),decor=new Batch(),outside=new Batch();
   const nodes=new Map<Item,Group>();
   const shared=layouts.bridge[l.id],permanent=permanentWalls(shared);
-  walls(l,shell,p,10,permanent);walls(l,short,p,.99,permanent);
+  const fixed=permanent.filter(w=>!glazed(w));
+  walls(l,shell,p,10,fixed);walls(l,short,p,.99,fixed);
   const seats=l.items.filter(i=>i.k==='entryArmchair'&&!southSeating.includes(i));
   for(const i of shared.items){
     if(northEntry(l,i)||northSeat(l,i))continue;
@@ -402,17 +453,17 @@ export function buildLevel(l:Level,p:Palette,style:ArmchairStyle='upholstered',d
     seats.forEach((i,j)=>nodes.set(i,armchairs.roots[j]));
     furniture.add(armchairs.group);
   }
-  const kitchen=buildGardenKitchen(l,p),gardenWall=buildGardenFront(l,p);
+  const kitchen=buildGardenKitchen(l,p,nodes),gardenWall=buildGardenFront(l,p);
   if(kitchen)furniture.add(kitchen.group);
   if(gardenWall){
     full.add(...Object.values(gardenWall.full));
     cut.add(...Object.values(gardenWall.cut));
   }
-  const southPanels=buildSouthPanels(permanent,p);
-  for(const panel of southPanels)full.add(panel.slider);
+  const facades=editableFacades(shared,p,permanent,full,cut),southPanels=facades.panels;
+  facades.select(design);
   const dining=l.id==='G'?buildSouthDining(p,l.clear):undefined;
   if(dining)furniture.add(dining.group);
-  const northDining=l.id==='G'?buildNorthDining(p):undefined;
+  const northDining=l.id==='G'?buildNorthDining(p,l.sketch):undefined;
   if(northDining)furniture.add(northDining.group);
   const seating=l.id==='G'?buildSouthSeating(p,l.clear,style,nodes):undefined;
   if(seating)furniture.add(seating.group);
@@ -426,6 +477,7 @@ export function buildLevel(l:Level,p:Palette,style:ArmchairStyle='upholstered',d
   const west=hasWestWall(l)?buildWestSide(l,p,full,cut,group):undefined;
   const stairFaces=[...full.children,...cut.children,...(west?.panels.flatMap(q=>q.children)??[])].filter((o):o is Mesh=>o instanceof Mesh&&o.material===p.exposedConcrete);
   function selectWalls(tvWall:TvWall,stairWall:StairWall,southTv:TvWall='concrete',centralTv=false,openWest=false,railing:Railing='mesh'){
+    gardenWall?.selectTv(centralTv);
     central?.select(centralTv,tvWall);
     west?.select(openWest,railing);
     for(const {tv,south} of surrounds)tv.select(south?southTv:tvWall);
@@ -445,17 +497,20 @@ export function buildLevel(l:Level,p:Palette,style:ArmchairStyle='upholstered',d
     if(l.id!=='G')return;
     const next=buildEntry(l,p,design);
     if(entry){
-      doors.splice(doors.indexOf(entry.door),1);
+      if(entry.door)doors.splice(doors.indexOf(entry.door),1);
       entry.dispose();
     }
     entry=next;
-    furniture.add(entry.storage);full.add(entry.frame);doors.push(entry.door);
+    furniture.add(entry.storage);full.add(entry.frame);
+    if(entry.door)doors.push(entry.door);
   }
   selectEntry(design);
   // The front door wall is rebuilt with its door, like the entry storage.
   let front:ReturnType<typeof buildFrontEntrance>;
-  function selectDoor(d:FrontDoorDesign,colorOnly=false){
+  let frontKey='';
+  function selectDoor(d:FrontDoorDesign&Arrangement,colorOnly=false){
     if(colorOnly&&front){front.paint(d.doorColor);return;}
+    frontKey=JSON.stringify(frontEntrance(shared,d)?.wall.gaps??[]);
     const next=buildFrontEntrance(shared,p,d,(b,cap,ws)=>walls(l,b,p,cap,ws));
     if(front){
       doors.splice(doors.indexOf(front.door),1);
@@ -465,6 +520,10 @@ export function buildLevel(l:Level,p:Palette,style:ArmchairStyle='upholstered',d
     if(front){full.add(front.full);cut.add(front.cut);doors.push(front.door);}
   }
   selectDoor({...defaultFrontDoor,...design});
+  function selectOpenings(d:FrontDoorDesign&Arrangement){
+    facades.select(d);
+    if(front&&frontKey!==JSON.stringify(frontEntrance(shared,d)?.wall.gaps??[]))selectDoor(d);
+  }
   let pergola:ReturnType<typeof buildPergola>|undefined;
   function selectPergola(d:PergolaDesign,tintOnly=false){
     if(l.id!=='G')return;
@@ -507,14 +566,15 @@ export function buildLevel(l:Level,p:Palette,style:ArmchairStyle='upholstered',d
     if(seating)seating.group.position.x=dx;
     l.items.forEach((source,j)=>{
       const node=nodes.get(source);
-      if(!node)return;
+      if(!node||source.k==='island'&&source.fit==='oak')return; // kitchen.place includes the cabinet offset
       placeFurniture(node,positions[j]);
       if(southSeating.includes(source))node.position.x-=dx;
     });
     if(dining)placeFurniture(dining.group,southTable(d));
     northDining?.select(northDiningAt(d));
+    kitchen?.place(d);
   }
-  return {group,full,cut,ceiling,furniture,doors,armchairs,kitchen,dining,northDining,seating,living,gardenWall,southPanels,landing,selectWalls,selectOffice,selectEntry,selectDoor,selectPergola,arrange};
+  return {group,full,cut,ceiling,furniture,doors,armchairs,kitchen,dining,northDining,seating,living,gardenWall,southPanels,landing,selectWalls,selectOffice,selectEntry,selectDoor,selectOpenings,selectPergola,arrange};
 }
 export function buildFlight(s:Stair,p:Palette,max=Infinity){
   const original=stairsMesh(s,p,max,false);

@@ -1,14 +1,14 @@
-import { inside,placedRect,rect,trees,wallRect,site } from './plan';
+import { inside,placedPoint,placedRect,rect,trees,wallRect,site } from './plan';
 import type { Item,Level,Rect } from './plan';
 import { withEntry } from './entry';
-import { westOpen,westRim } from './switchback';
+import { westOpen,westRimFor } from './switchback';
 import { defaultFrontDoor } from './frontDoor';
 import type { EntryDesign } from './homeDesign';
-import { islandSeats,isGardenIsland,visibleWalls,withFitOut,type GardenDesign,type GroundOptions } from './gardenDesign';
+import { islandSeats,isGardenIsland,knownOpeningKeys,openingProblem,visibleWalls,withFitOut,type GardenDesign,type GroundOptions } from './gardenDesign';
 import { bridgeGuard,byId,layouts } from './levels';
 import type { OfficeLayout } from './options';
 import { floorHoles,landingGuards,shift,stairs,tiles } from './navigation';
-import { apron,southBeds,southWalls } from './south';
+import { southBeds,southWalls } from './south';
 import { northHouse,tableRects } from './northDining';
 import { decodeFurniture,groundWing,movable,moves,northSet,partsOf,pieceBox,piecesFor,type Piece,type Setup,type Variations } from './furniture';
 
@@ -23,8 +23,14 @@ function separation(a:Box,b:Box){
     Math.abs(x*b.c+y*b.s)-b.u-a.u*c-a.v*s,Math.abs(y*b.c-x*b.s)-b.v-a.u*s-a.v*c);
 }
 function boxes(i:Item,key:string,d:Design){
+  if(i.deleted)return [];
+  if(i.k==='outdoorKitchen'){
+    // The prep aisle moves with the counter, not with the original paving.
+    const aisle=1.20/(i.editScale??1),[x,y]=placedPoint(i,0,-aisle/2);
+    return [pieceBox({...i,x,y,d:i.d+aisle})];
+  }
   const parts=partsOf(i,key,d);
-  if(key===northSet)return [...tableRects([i.x,i.y]).map(straight),...parts.slice(1).map(pieceBox)];
+  if(key===northSet&&d.northSeats!==8)return [...tableRects([i.x,i.y],{...d,northScale:i.editScale}).map(straight),...parts.slice(1).map(pieceBox)];
   return parts.map(pieceBox);
 }
 
@@ -41,11 +47,11 @@ export function placementTest(l:Level,d:Design,piece:Piece,pieces=piecesFor(l,d)
   for(const w of visibleWalls(l,d.glazing,{...defaultFrontDoor,...d}))add(w.guard?'glass rail':'wall or doorway',wallRect(w,w.lo,w.hi));
   for(const r of floorHoles(l))add('floor opening',r);
   for(const r of landingGuards[l.id])add('stair rail',shift(r,-l.offset[0],-l.offset[1]));
-  if(westOpen(l,d))add('west stair rail',westRim);
+  if(westOpen(l,d))add('west stair rail',westRimFor(l));
   for(const s of stairs)if(s.lower===l.id)for(const t of s.steps)add('stairs',shift(t.r,-l.offset[0],-l.offset[1]));
   if(l.openBelow)add('bridge guard',bridgeGuard);
   if(patio){
-    add('pool',site.southPool);add('kitchen aisle',apron);
+    add('pool',site.southPool);
     for(const r of southBeds)add('planting',r);
     for(const r of southWalls)add('garden wall',r);
     for(const [x,y] of trees)add('tree',rect(x-.53,y-.53,x+.53,y+.53));
@@ -56,14 +62,22 @@ export function placementTest(l:Level,d:Design,piece:Piece,pieces=piecesFor(l,d)
     if(i.k==='island')for(const seat of islandSeats(i,isGardenIsland(i)?d.stools:undefined))add('stool',placedRect(i,seat.bounds));
   }
   for(const p of pieces){
-    if(p.key===piece.key||rug!==(p.item.k==='rug'))continue;
+    if(p.key===piece.key||p.item.deleted||rug!==(p.item.k==='rug'))continue;
     for(const shape of boxes(p.item,p.key,d))obstacles.push({shape,name:p.label});
   }
+  const home=boxes(piece.home,piece.key,d);
   return (i:Item)=>{
+    if(i.deleted)return '';
     if(l.id==='G'&&!outside&&groundWing(i)!==groundWing(piece.source))return 'other house';
-    for(const part of boxes(i,piece.key,d)){
+    // A few drawn beds and wardrobes already overlap their wall. Let a user
+    // shrink them in place, but never introduce a new or deeper overlap.
+    const shrink=i.x===piece.home.x&&i.y===piece.home.y&&i.a===piece.home.a&&(i.editScale??1)<1;
+    for(const [j,part] of boxes(i,piece.key,d).entries()){
       if(!Number.isFinite(part.x+part.y+part.c+part.s)||Math.abs(part.x)>25||Math.abs(part.y)>32)return 'floor boundary';
-      for(const o of obstacles)if(separation(part,o.shape)<-.00001)return o.name;
+      for(const o of obstacles){
+        const gap=separation(part,o.shape);
+        if(gap<-.00001&&!(shrink&&home[j]&&gap>=separation(home[j],o.shape)-.00001))return o.name;
+      }
     }
     return '';
   };
@@ -72,9 +86,11 @@ export function placementTest(l:Level,d:Design,piece:Piece,pieces=piecesFor(l,d)
 export function layoutProblem(d:Design){
   const edits=moves(d),keys=Object.keys(edits);
   for(const l of Object.values(layouts[d.office])){
+    const error=openingProblem(l,d);
+    if(error)return error;
     if(!keys.some(key=>key.startsWith(l.id+'-')))continue;
     const pieces=piecesFor(l,d);
-    for(const piece of pieces)if(edits[piece.key]){
+    for(const piece of pieces)if(edits[piece.key]&&!piece.item.deleted){
       const obstacle=placementTest(l,d,piece,pieces)(piece.item);
       if(obstacle)return `${piece.label} overlaps ${obstacle}.`;
     }
@@ -90,6 +106,6 @@ export function variationProblem(d:Design,book:Variations){
 }
 export function readFurniture(raw:string,plan:string,d:Design){
   const known=new Set(Object.values(byId).flatMap(l=>piecesFor(l,d).map(p=>p.key)));
-  const book=decodeFurniture(raw,plan,known);
+  const book=decodeFurniture(raw,plan,known,knownOpeningKeys(Object.values(byId)));
   return book&&!variationProblem(d,book)?book:null;
 }
