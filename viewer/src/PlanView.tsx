@@ -28,6 +28,7 @@ import type { GardenDesign,GroundOptions } from './gardenDesign';
 import { wallParts,wallRect,doorSpan,footprint,placedRect,pools,southLawns,wardrobeFront } from './plan';
 import { apron,diningChairs,driveGate,drivePaving,gardenGate,outdoorFit,shoeBench,southBeds,southSeating,southWalls,tableDiameter } from './south';
 import type { Level,Pt,Rect,Wall,Gap } from './plan';
+import { structureRevision } from './structure';
 
 const box=(r:Rect)=>({x:r.x,y:r.y,width:r.X-r.x,height:r.Y-r.y});
 function InteriorDoor({w,g}:{w:Wall;g:Gap}){
@@ -74,7 +75,8 @@ function RoofJoints({decks,finish}:{decks:Rect[];finish:RoofFloor}){
     {decks.map((r,i)=><rect key={i} {...box(r)} fill={`url(#${pattern})`}><title>{s.label}</title></rect>)}
   </g>;
 }
-export const Drawing=memo(function Drawing({l,mini,structure=false,stools,glazing,southDining,southSetback,roofFloor,...entry}:{l:Level;mini:boolean;structure?:boolean;roofFloor:RoofFloor}&Pick<GardenDesign,'stools'|'glazing'|'southDining'|'southSetback'>&EntryDesign&LivingDesign&Arrangement&GroundOptions){
+// rev changes when the plan editor edits the level in place, so the memo redraws.
+export const Drawing=memo(function Drawing({l,mini,structure=false,stools,glazing,southDining,southSetback,roofFloor,rev:_rev,...entry}:{l:Level;mini:boolean;structure?:boolean;roofFloor:RoofFloor;rev?:number}&Pick<GardenDesign,'stools'|'glazing'|'southDining'|'southSetback'>&EntryDesign&LivingDesign&Arrangement&GroundOptions){
   const projection=l.id==='G'?entryProjection(entry):undefined;
   const door={...defaultFrontDoor,...entry},front=frontEntrance(l,door);
   const table=southTable({...entry,southDining}),edits=moves(entry);
@@ -260,7 +262,7 @@ export function PlanView({l,design,mini=false,compare=false,position,yaw=0,point
   }
   return <svg className={`planDrawing ${mini?'miniDrawing':''}`} aria-label={`${l.name} model plan, sheet-up orientation`} role="img" viewBox={bounds.join(' ')} onClick={click}>
     <g ref={ref} transform="scale(1 -1)">
-      <Drawing l={l} mini={mini||!!overlay} furniture={design.furniture} roofFloor={design.roofFloor} stools={design.stools} glazing={design.glazing} southDining={design.southDining} southSetback={design.southSetback}
+      <Drawing l={l} mini={mini||!!overlay} rev={structureRevision()} furniture={design.furniture} roofFloor={design.roofFloor} stools={design.stools} glazing={design.glazing} southDining={design.southDining} southSetback={design.southSetback}
         northSofa={design.northSofa} chairLayout={design.chairLayout} coffeeGap={design.coffeeGap} centralTv={design.centralTv}
         eastCabinets={design.eastCabinets} eastOffset={design.eastOffset} worktopWindow={design.worktopWindow} openWest={design.openWest}
         entryDepth={design.entryDepth} entryStorage={design.entryStorage} entryBench={design.entryBench} entryEnd={design.entryEnd}

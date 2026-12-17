@@ -57,6 +57,16 @@ export function changeOpening(book:Variations,key:string,edit:OpeningEdit|undefi
 export function replaceLayout(book:Variations,source:Variations){
   return replaceOpenings(replaceMoves(book,moves({furniture:source})),openingEdits({furniture:source}));
 }
+// Drop entries for pieces and windows that are not in the current model.
+export function keepKnown(book:Variations,known:Set<string>,windows:Set<string>):Variations{
+  const pick=<T,>(map:Readonly<Record<string,T>>|undefined,keys:Set<string>)=>
+    map&&Object.fromEntries(Object.entries(map).filter(([key])=>keys.has(key)));
+  const next:Variations={active:book.active,A:pick(book.A,known)!,B:pick(book.B,known)!};
+  const A=pick(book.openings?.A,windows),B=pick(book.openings?.B,windows);
+  const openings={...(A&&Object.keys(A).length?{A}:{}),...(B&&Object.keys(B).length?{B}:{})};
+  if(Object.keys(openings).length)next.openings=openings;
+  return next;
+}
 export class FurnitureHistory {
   private past:Record<Slot,Variations[]>={A:[],B:[]};
   private future:Record<Slot,Variations[]>={A:[],B:[]};

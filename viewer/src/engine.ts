@@ -1,6 +1,8 @@
 import * as T from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { ArchitecturalLight } from './ambient';
+import { separateGlass } from './glassLayer';
+import { Reality } from './reality';
 import { RoomLight } from './roomLight';
 import { nightLighting } from './night';
 import { fixtures } from './fixtures';
@@ -41,7 +43,7 @@ import { photographedSite,initialSite,setSiteNight } from './site';
 import { southStreet } from './street';
 import type { SiteMode } from './site';
 import { levels,byId,layouts,bridgeView,officeView,bridgeDeck,roofView,roofFloorView,pergolaAbove } from './levels';
-import { EYE,move,standing,tryStep,reachableBench,atOffice,closedOffice,onOfficeThreshold,walkLimits,clearAt } from './navigation';
+import { EYE,move,standing,tryStep,reachableBench,atOffice,closedOffice,onOfficeThreshold,walkLimits,clearAt,ensureNavigation } from './navigation';
 import type { Pose,BenchSpot } from './navigation';
 import { inside,placedPoint,sillOf } from './plan';
 import { defaultNorthDining,northDiningKeys,northTableDiameter,northTableHeight } from './northDining';
@@ -49,8 +51,11 @@ import type { NorthDiningDesign } from './northDining';
 import { clearances,diningObstacles,fits,slide,stepAside,tableView,underTable } from './diningSpace';
 import type { Obstacle } from './diningSpace';
 import type { Id, Pt, Level, Stop } from './plan';
+import { currentEdits,isEmpty } from './structure';
+import { modelUnreadable } from './options';
 
 export type Mode='walk'|'cutaway'|'house';
+export type Quality='standard'|'fast'|'insane';
 export interface Finishes extends GardenDesign,EntryDesign,PergolaDesign,LivingDesign,NorthDiningDesign,FrontDoorDesign,CentralDesign,EastKitchenDesign,SwitchbackDesign {
   furniture:Variations;
   office:OfficeLayout;
@@ -60,18 +65,19 @@ export interface Finishes extends GardenDesign,EntryDesign,PergolaDesign,LivingD
 }
 export interface Room { w:number; d:number; h:number|null }
 export interface Measuring { measuring:boolean; dimensions:boolean; tape:Reading|null; anchored:boolean; aligned:boolean; tapes:number; room:Room|null }
-export interface State extends Finishes, Measuring { id:Id; mode:Mode; light:Light; zoom:number; minZoom:number; maxZoom:number; x:number; y:number; yaw:number; spot:string; locked:boolean; seated:boolean; canSit:false|'entry'|'garden'|'cinema'; officeOpen:boolean|null; cinemaBusy:boolean }
+export interface State extends Finishes, Measuring { id:Id; mode:Mode; quality:Quality; light:Light; zoom:number; minZoom:number; maxZoom:number; x:number; y:number; yaw:number; spot:string; locked:boolean; seated:boolean; canSit:false|'entry'|'garden'|'cinema'; officeOpen:boolean|null; cinemaBusy:boolean }
 const noMeasure:Measuring={measuring:false,dimensions:false,tape:null,anchored:false,aligned:false,tapes:0,room:null};
-export const initial:State={...initialDesign,...noMeasure,id:'G',mode:'walk',light:initialLight,rail:initialRail,chairs:initialChairs,site:initialSite,
+export const initial:State={...initialDesign,...noMeasure,id:'G',mode:'walk',quality:'standard',light:initialLight,rail:initialRail,chairs:initialChairs,site:initialSite,
   stairs:initialStairs,railing:initialRailing,office:initialOffice,roofFloor:initialRoofFloor,
   projection:initialProjection,cinemaBusy:false,furniture:emptyVariations(),
   tvWall:initialTvWall,southTv:initialSouthTv,stairWall:initialStairWall,zoom:100,minZoom:50,maxZoom:200,x:11.19,y:11.75,yaw:0,spot:'Garden living',locked:false,seated:false,canSit:false,officeOpen:null};
-const furnitureParam=typeof window!=='undefined'&&new URLSearchParams(window.location.search).get('furniture');
+const params=new URLSearchParams(typeof window==='undefined'?'':window.location.search);
+const furnitureParam=params.get('furniture');
 const loaded=furnitureParam?readFurniture(furnitureParam,selectedPlan.id,initial):initial.furniture;
 if(loaded)initial.furniture=loaded;
 // A shared link can carry a table from a different lounge. Check the actual
 // arrangement, not a default table overlaid on the unedited furniture.
-const tableConflict=(initial.northSofa!=='plan'||initial.eastCabinets||byId.G.sketch)&&!byId.G.cinema&&!byId.G.central&&
+const tableConflict=isEmpty(currentEdits())&&(initial.northSofa!=='plan'||initial.eastCabinets||byId.G.sketch)&&!byId.G.cinema&&!byId.G.central&&
   !moves(initial)[northSet]&&!fits(byId.G,initial,diningObstacles(byId.G,initial));
 if(tableConflict)initial.northTable=defaultNorthDining(selectedPlan.id,initial.northSofa).northTable;
 const keys=new Set(['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight']);
@@ -117,8 +123,13 @@ export class Tour {
   private pressed=new Set<string>();
   private joy:Pt=[0,0];
   private pointers=new Map<number,Pt>();
-  private disabled=false;
-  private fast=false;
+  private disabled=true;
+  private get fast(){return this.state.quality==='fast';}
+  private reality?:Reality;
+  private preparing=true;
+  ready:Promise<void>;
+  private refinement=0;
+  private looking=false;
   private motion:'idle'|'full'|'preview'='idle';
   private raf=0;
   private time=0;
@@ -143,6 +154,7 @@ export class Tour {
   private publishedAt=0;
   private publishTimer=0;
   private wallCache={key:'',walls:[] as ReturnType<typeof visibleWalls>};
+  private paints:ReturnType<typeof palette>;
   state:State={...initial};
 
   constructor(private canvas:HTMLCanvasElement,assets:Assets,private notify:(s:State)=>void,private message:(s:string)=>void,overlay?:HTMLElement){
@@ -156,6 +168,7 @@ export class Tour {
     this.sky=assets.sky;
     this.siteSky=assets.siteSky;
     const p=palette(assets,this.state.rail);
+    this.paints=p;
     this.privacyMaterials=[p.frosted,p.reeded];
     this.terrace=roofFlooring(assets,p);this.terrace.select(this.state.roofFloor);
     this.night=nightLighting(p,levels,this.sky.image.width,this.state);
@@ -165,6 +178,7 @@ export class Tour {
     this.stairRail=p.stairRail;
     for(const l of levels){const model=buildLevel(l,p,this.state.chairs,this.state);this.scene.add(model.group);this.models.set(l.id,model);}
     if(!loaded)this.message('The edits do not fit this plan. Opened the original furniture and windows.');
+    else if(modelUnreadable)this.message('The plan editor changes in this address are damaged. Opened the plan without them.');
     this.arrangeModels();
     if(byId.G.cinema){
       this.cinema=buildCinema(byId.G.clear,p,sunsetFrame(),initialProjection);
@@ -190,10 +204,11 @@ export class Tour {
         const zoom=100*this.orbitDistance/this.orbit.getDistance();
         if(Math.abs(zoom-this.state.zoom)>.001){this.state.zoom=zoom;this.emit();}
       }
-      this.drawSoon();
+      this.drawMotion();
     });
     this.roomLight=new RoomLight(this.renderer,this.scene,p);
     this.lightingPass=new ArchitecturalLight(this.renderer,this.scene,this.camera);
+    if(params.get('quality')==='insane')this.configureQuality('insane');
     this.ro=new ResizeObserver(()=>this.resize());this.ro.observe(canvas);
     this.bind();this.applyLight();
     if(startCentralView)this.visit('G',byId.G.stops.indexOf(startCentralView));
@@ -202,11 +217,21 @@ export class Tour {
     else if(startTerrace)this.visit('A',byId.A.stops.indexOf(roofFloorView));
     else this.visit('G',startSouth?byId.G.stops.indexOf(southLiving):0);
     if(tableConflict)this.message('The saved dining position conflicts with this layout. The table is back at its starting position.');
+    this.ready=this.prepareGraphics();
+  }
+  private async prepareGraphics(){
+    // The room probe draws most of the scene. Let the driver finish compiling
+    // its materials before that draw can block the UI or a refinement frame.
+    try{await this.lightingPass.prime(this.renderer,this.scene,this.fast);}
+    finally{this.preparing=false;}
+    if(!this.alive)return;
+    this.captureRoom();
     this.resize();
     // A background editor tab may not receive its first animation frame until it is focused.
     cancelAnimationFrame(this.raf);this.tick(performance.now());
   }
   private resize(){
+    if(this.preparing)return;
     const w=this.canvas.clientWidth,h=this.canvas.clientHeight;if(!w||!h)return;
     const draft=this.fast||this.motion==='preview';
     this.renderer.setPixelRatio(Math.min(Math.max(1.3,window.devicePixelRatio||1),draft?.90:1.65,(draft?1024:2048)/w,(draft?720:1320)/h));
@@ -273,7 +298,7 @@ export class Tour {
         }
         dx=e.clientX-prev[0];dy=e.clientY-prev[1];
       }
-      this.state.yaw-=dx*.0034;this.pitch=T.MathUtils.clamp(this.pitch-dy*.0034,-1.55,1.55);this.drawSoon();
+      this.state.yaw-=dx*.0034;this.pitch=T.MathUtils.clamp(this.pitch-dy*.0034,-1.55,1.55);this.drawMotion();
     },o);
     document.addEventListener('pointerlockchange',()=>{this.state.locked=document.pointerLockElement===c;this.clearInput();this.emit();},o);
     document.addEventListener('pointerlockerror',()=>this.message('Free look is unavailable here. Drag the scene to look around.'),o);
@@ -301,6 +326,7 @@ export class Tour {
   private selectedOpening?:OpeningTarget;
   private selection?:{piece:Piece;blocked:boolean};
   private arrangeModels(){
+    this.reality?.invalidate();
     for(const model of this.models.values()){
       model.selectOpenings(this.state);
       model.arrange(this.state);
@@ -316,6 +342,39 @@ export class Tour {
     this.models.get(this.state.id)!.arrange({...this.state,furniture});
     this.renderer.shadowMap.needsUpdate=true;
     this.drawSoon();
+  }
+  // Rebuild the house after plan editor changes, keeping the view, finishes and lighting.
+  rebuildModel(){
+    ensureNavigation();
+    if(this.seatedAt)this.stand();
+    const p=this.paints,old:T.Object3D[]=[];
+    if(this.cinema)this.cinema.group.parent?.remove(this.cinema.group);
+    for(const model of this.models.values()){this.scene.remove(model.group);old.push(model.group);}
+    for(const q of this.steps){this.scene.remove(q.full.group,q.cut.group);old.push(q.full.group,q.cut.group);}
+    this.models.clear();
+    for(const l of levels){const model=buildLevel(l,p,this.state.chairs,this.state);this.scene.add(model.group);this.models.set(l.id,model);}
+    if(this.cinema)this.models.get('G')!.ceiling.add(this.cinema.group);
+    this.steps=buildStairs(p);for(const q of this.steps)this.scene.add(q.full.group,q.cut.group);
+    separateGlass(this.scene);
+    for(const l of this.lighting.keys())this.lighting.set(l,fixtures(l,false,this.state));
+    this.arrangeModels();
+    // Free GPU buffers that only the previous model used.
+    const live=new Set<T.BufferGeometry>();
+    this.scene.traverse(o=>{if(o instanceof T.Mesh)live.add(o.geometry);});
+    for(const group of old)group.traverse(o=>{if(o instanceof T.Mesh&&!live.has(o.geometry))o.geometry.dispose();});
+    this.limits=walkLimits(this.state);
+    const {x,y,h}=this.pose;
+    if(!clearAt(x,y,h,this.limits)){
+      // Step out of a wall or fitting that now occupies the viewpoint.
+      const l=this.rooms[this.pose.id],pos:Pt=[x-l.offset[0],y-l.offset[1]];
+      const clear=this.clearStop(l,{name:'Free walk',pos,look:[pos[0]-Math.sin(this.state.yaw),pos[1]+Math.cos(this.state.yaw)],pitch:this.pitch});
+      this.pose={x:clear.pos[0]+l.offset[0],y:clear.pos[1]+l.offset[1],id:l.id,h:l.ffl};
+      this.eye=l.ffl+EYE;this.state.spot='Free walk';
+      if(this.state.mode==='walk')this.walkCamera();
+    }
+    this.roomLight.invalidate();
+    this.reality?.invalidate();
+    this.visibility();this.emit();this.drawSoon();
   }
   highlightPiece(piece:Piece|undefined,blocked:boolean,opening?:OpeningTarget){
     this.selection=piece?{piece,blocked}:undefined;
@@ -685,7 +744,40 @@ export class Tour {
     if(value&&document.pointerLockElement===this.canvas)document.exitPointerLock();
   }
   joystick(side:number,forward:number){if(!this.disabled){this.joy=[side,forward];this.drawSoon();}}
-  performanceMode(fast:boolean){this.fast=fast;this.refreshLighting();this.resize();}
+  private configureQuality(quality:Quality){
+    if(quality==='insane'&&!this.renderer.extensions.has('EXT_color_buffer_float')){
+      this.message('Insane Reality needs floating-point WebGL 2 render targets. The current rendering mode is unchanged.');
+      return false;
+    }
+    this.reality?.dispose();
+    this.reality=quality==='insane'?new Reality(this.scene,this.paints,this.sun):undefined;
+    this.lightingPass.reality(!!this.reality);
+    this.state.quality=quality;this.refinement=0;this.preparing=true;
+    this.roomLight.invalidate();
+    return true;
+  }
+  private async switchQuality(quality:Quality){
+    if(!this.configureQuality(quality))return false;
+    this.visibility();
+    this.ready=this.prepareGraphics();
+    await this.ready;
+    if(!this.alive)return false;
+    this.emit();
+    return true;
+  }
+  async quality(quality:Quality){
+    const previous=this.state.quality;
+    if(this.preparing||quality===previous)return false;
+    try{return await this.switchQuality(quality);}
+    catch(e){
+      if(this.alive)await this.switchQuality(previous);
+      throw e;
+    }
+  }
+  private render(sample:number,moving:boolean){
+    this.reality?.prepare(this.renderer,this.camera,this.landscape.water.visible,moving,sample);
+    this.lightingPass.render(this.state.light,sample,moving);
+  }
   photoSet():PhotoSet{
     this.camera.updateMatrixWorld();
     const night=this.state.light==='night';
@@ -697,7 +789,8 @@ export class Tour {
     const {width,height}=dimensions(this.camera.aspect,1920);
     try{
       this.renderer.setPixelRatio(1);this.renderer.setSize(width,height,false);
-      this.lightingPass.size(width,height,1);this.lightingPass.render();
+      this.lightingPass.size(width,height,1);
+      for(let i=0;i<this.lightingPass.samples;i++)this.render(i,false);
       // Request the pixels in the same frame; WebGL need not preserve its backbuffer.
       return png(this.canvas);
     }finally{this.resize();}
@@ -780,7 +873,8 @@ export class Tour {
     if(this.state.light===l)return;
     this.state.light=l;this.applyLight();this.visibility();this.emit();this.drawSoon();
   }
-  finishes(change:Partial<Finishes>){
+  // force: the plan editor moves pieces freely, without the furniture editor's fit checks.
+  finishes(change:Partial<Finishes>,force=false){
     // Dining emits absolute plan points. If this layout owns the table, edit
     // its offset instead of moving the original under both layouts.
     const turn=moves(this.state)[northSet];
@@ -821,7 +915,7 @@ export class Tour {
     const arranging=changed.includes('furniture');
     if(arranging||gardenChanged||changed.includes('office')){
       const problem=variationProblem(next,next.furniture);
-      if(problem){this.message(problem);return false;}
+      if(problem&&!force){this.message(problem);return false;}
       if(arranging)this.stand();
       const limits=walkLimits(next),{x,y,h}=this.pose;
       if(gardenChanged&&!this.seatedAt&&!clearAt(x,y,h,limits)){
@@ -852,6 +946,7 @@ export class Tour {
     if(this.state.roofFloor!==next.roofFloor)this.terrace.select(next.roofFloor);
     const previous=this.rooms[this.state.id];
     Object.assign(this.state,change);
+    if(doorMoved||wallChanged||westChanged||changed.some(k=>k==='glazing'||k==='worktopWindow'||k==='office'))this.reality?.invalidate();
     if(arranging)this.arrangeModels();
     else if(livingChanged||northChanged||changed.includes('southSetback')||changed.includes('southDining'))this.models.get('G')!.arrange(next);
     if(arranging||wallChanged||entryChanged){
@@ -971,6 +1066,10 @@ export class Tour {
     }
     window.clearTimeout(this.finishRefresh);this.finishRefresh=undefined;
     this.lightRooms();
+    this.reality?.update(Object.values(this.rooms),this.state);
+    if(!this.preparing)this.captureRoom();
+  }
+  private captureRoom(){
     const l=this.rooms[this.state.id];this.lastLightAt=[this.pose.x,this.pose.y];
     this.roomLight.update(l,this.pose.x-l.offset[0],this.pose.y-l.offset[1],this.state.light,this.state.mode==='walk',this.fast,this.state.glazing,this.state,this.state.projection!=='up');
   }
@@ -1011,6 +1110,7 @@ export class Tour {
       q.cut.select?.(this.state.stairs,this.state.railing);
     }
     const real=this.state.site==='real';
+    this.landscape.selectFoliage(real&&!!this.reality,m==='walk');
     this.landscape.site.visible=m!=='cutaway';this.landscape.context.visible=m==='walk';
     this.landscape.water.visible=m!=='cutaway'||id==='G';
     this.landscape.court.group.visible=m!=='cutaway'||id==='G';
@@ -1072,11 +1172,13 @@ export class Tour {
     this.camera.rotation.order='YXZ';this.camera.rotation.set(this.pitch,this.state.yaw,0,'YXZ');
   }
   private drawSoon(){if(!this.alive)return;this.dirty=true;if(!this.raf)this.raf=requestAnimationFrame(this.tick);}
+  private drawMotion(){this.looking=!!this.reality;this.drawSoon();}
   private markSoon(){if(!this.alive)return;this.overlayDirty=true;if(!this.raf)this.raf=requestAnimationFrame(this.tick);}
   private tick=(now:number)=>{
-    this.raf=0;const dt=Math.min(.085,Math.max(.008,(now-this.time)/1000));this.time=now;
+    this.raf=0;if(this.preparing)return;
+    const dt=Math.min(.085,Math.max(.008,(now-this.time)/1000));this.time=now;
     this.advanceCinema(now);
-    let active=this.state.cinemaBusy;
+    let active=this.state.cinemaBusy||this.looking;this.looking=false;
     if(this.state.mode==='walk'){
       const k=(s:string)=>this.pressed.has(s)?1:0;
       if(!this.disabled){
@@ -1102,7 +1204,8 @@ export class Tour {
       }
       const want=this.pose.h+this.seatHeight;this.eye+= (want-this.eye)*(1-Math.exp(-dt*17));
       if(Math.abs(want-this.eye)>.003)active=true;
-      this.walkCamera();if(now-this.announceTime>74||!active){this.emit();this.announceTime=now;}
+      else if(this.reality)this.eye=want;
+      this.walkCamera();if((this.dirty||active||!this.refinement)&&(now-this.announceTime>74||!active)){this.emit();this.announceTime=now;}
     }
     if(this.dirty||active){
       // Ignore time spent idle. If walking is slow, keep a consistent preview
@@ -1113,16 +1216,24 @@ export class Tour {
       else if(dt>.055)this.motion='preview';
       const preview=this.motion==='preview';
       if(!this.fast&&preview!==wasPreview)this.resize();
-      if(this.fast||preview)this.renderer.render(this.scene,this.camera);
-      else this.lightingPass.render();
+      if(this.fast||preview&&!this.reality)this.renderer.render(this.scene,this.camera);
+      else this.render(0,active);
+      this.refinement=!active&&this.lightingPass.samples>1?1:0;
+    }else if(this.refinement){
+      this.render(this.refinement,false);
+      if(++this.refinement>=this.lightingPass.samples)this.refinement=0;
     }
     if(this.dirty||active||this.overlayDirty){this.overlayDirty=false;this.annotate();}
     this.dirty=false;
     if(active)this.drawSoon();
+    else if(this.refinement&&!this.raf)this.raf=requestAnimationFrame(this.tick);
   };
-  dispose(){
+  async dispose(){
     window.clearTimeout(this.finishRefresh);window.clearTimeout(this.publishTimer);this.picker.dispose();
     this.alive=false;cancelAnimationFrame(this.raf);this.events.abort();this.ro.disconnect();this.orbit.dispose();
+    // Three polls the material programs until compileAsync has settled.
+    if(this.preparing)await Promise.allSettled([this.ready]);
+    this.reality?.dispose();
     const geometries=new Set<T.BufferGeometry>(),materials=new Set(this.privacyMaterials),textures=new Set(this.terrace.maps.values());
     this.scene.traverse(obj=>{if(obj instanceof T.Mesh){geometries.add(obj.geometry);for(const m of Array.isArray(obj.material)?obj.material:[obj.material])materials.add(m);}});
     for(const g of geometries)g.dispose();for(const m of materials){for(const v of Object.values(m))if(v instanceof T.Texture)textures.add(v);m.dispose();}

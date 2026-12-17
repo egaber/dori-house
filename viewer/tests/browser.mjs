@@ -685,6 +685,14 @@ async function checkCentral(p,mobile=false){
     await p.getByLabel('Plan option').selectOption(id);
     await p.waitForURL(u=>u.searchParams.get('plan')===id,{timeout:loadTimeout});await ready();
   }
+  async function northTv(){
+    await plan('north-tv');
+    for(const key of ['view','centralTv','glazing','northTable','northSeats','northChairs'])assert.equal(setting(p,key),null,key);
+    assert.equal(await switcher.count(),0);
+    assert.equal(await p.locator('.mini [data-central-tv]').count(),1);
+    assert.equal(await p.locator('.mini [data-north-dining]').getAttribute('data-north-dining'),'6');
+    await shot('north-tv');
+  }
   if(!mobile){
     await p.goto(url+'?plan=placement&tvWall=concrete&glazing=gap10&northSofa=glass&northTable=5.24,14.05',{timeout:loadTimeout});await ready();
   }else await press(tv('Exposed concrete'));
@@ -715,7 +723,7 @@ async function checkCentral(p,mobile=false){
   assert.equal(await switcher.getAttribute('aria-checked'),'true');
   await press(switcher);await press(switcher);
   assert.equal(await tv('Exposed concrete').getAttribute('aria-pressed'),'true');
-  if(mobile){assert.equal(setting(p,'clawpilotTheme'),'dark');return;}
+  if(mobile){await northTv();assert.equal(setting(p,'clawpilotTheme'),'dark');return;}
   await view('Garden glazing');
   await p.waitForURL(u=>u.searchParams.get('view')==='facade');
   const garden=await pose(p),white=await shot('facade-wall');
@@ -752,6 +760,34 @@ async function checkCentral(p,mobile=false){
   await press(switcher);await view('Front living');assert.equal(await switcher.count(),0);
   await press(tv('Natural stone'));assert.equal(setting(p,'southTv'),'stone');
   await view('Garden living');assert.equal(await tv('Exposed concrete').getAttribute('aria-pressed'),'true');
+  await press(button(p,'Daylight'));await northTv();
+  await view('Seating from above');await shot('north-tv-layout');
+  await press(button(p,'Floor plan'));
+  assert.equal(await media.count(),1);assert.equal(await toggle(dialog).count(),0);
+  assert.deepEqual(await gardenWindows(),[[94,300],[447,50],[697,50],[802,300]]);
+  assert.equal(await dialog.locator('[data-north-dining]').getAttribute('transform'),'translate(9.82 14.26)');
+  await press(button(dialog,'Original PDF'));
+  const drawing=await readFile(new URL('../src/assets/plan-5-G.webp',import.meta.url));
+  assert.ok(await dialog.locator('.sheetImage').evaluate(async (img,base64)=>{
+    await img.decode();return img.src.endsWith(base64);
+  },drawing.toString('base64')),'The original drawing must come from the 16 Dec sheet');
+  await press(button(dialog,'Close dialog'));
+  await view('Entry dining');await shot('north-tv-dining');
+  await view('TV & fireplace');await p.waitForURL(u=>u.searchParams.get('view')==='wall');
+  await p.reload({timeout:loadTimeout});await ready();
+  assert.equal(await pose(p),point);
+  assert.ok((await shot('north-tv-wall')).flame>glass.flame+40,'Missing fixed fireplace after reload');
+  await press(button(p,'Dining'));await press(button(panel,'4 chairs'));
+  assert.equal(setting(p,'northSeats'),'4');
+  await press(button(panel,'Close dining options'));
+  await press(button(p,'My plans'));await dialog.getByLabel('Plan name').fill('Four by the entrance');
+  await press(button(dialog,'Save plan'));await dialog.locator('.planSaved').waitFor();
+  await press(button(dialog,'Close dialog'));await plan('central');
+  assert.equal(setting(p,'northSeats'),null);assert.equal(await switcher.getAttribute('aria-checked'),'false');
+  await press(button(p,'My plans'));await press(button(dialog,'Open Four by the entrance'));
+  await p.waitForURL(u=>u.searchParams.get('plan')==='north-tv',{timeout:loadTimeout});await ready();
+  assert.equal(await p.locator('.mini [data-north-dining]').getAttribute('data-north-dining'),'4');
+  assert.equal(await p.locator('.mini [data-central-tv]').count(),1);
   await plan('cinema');assert.equal(setting(p,'centralTv'),null);
   await button(p,'Lower screen').waitFor();await plan('placement');await press(button(dock,'View TV wall'));
   assert.equal(await switcher.count(),0);assert.equal(await tv('Exposed concrete').getAttribute('aria-pressed'),'true');
@@ -1356,7 +1392,7 @@ try{
   else if(diningOnly)console.log('Passed: offline north dining table, 1 and 10 cm steps, clearances, chairs, arrangement, 3D drag, reset and touch.');
   else if(livingOnly)console.log('Passed: offline north lounge, chair direction and finish, coffee gap, plan, movement, viewpoints, restoration and touch.');
   else if(eastOnly)console.log('Passed: offline adjustable worktop window, panorama, east glazing and cabinets, adjustable entry, four open stair layouts, railings, plan, saved views and touch.');
-  else if(centralOnly)console.log('Passed: offline entry dining, central lounge, TV, fire, all finishes, plan, reload, photo, study switching and touch.');
+  else if(centralOnly)console.log('Passed: offline entry dining, 16 Dec drawing, fixed and optional TV walls, finishes, plan, named save, reload, photo, switching and touch.');
   else if(cinemaOnly)console.log('Passed: offline north cinema, sofa, screen, power, plan, night, reload, image, TV restoration and touch.');
   else if(pergolaOnly)console.log('Passed: offline north pergola, three roofs, dimensions, finishes, plan, persistence, PNG and touch controls.');
   else if(doorOnly)console.log('Passed: offline front door styles, leaf and a half, width, height, colors, views, plan, persistence, reset and touch.');

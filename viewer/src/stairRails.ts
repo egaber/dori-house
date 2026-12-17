@@ -152,30 +152,24 @@ export function metalGuard(b:Batch,run:GuardRun,metal:M,style:Exclude<Railing,'g
   }
 }
 
-type RailPalette=Pick<Palette,'stairRail'|'glass'|'glassEdge'|'stairOak'>;
+type RailPalette=Pick<Palette,'stairRail'|'glass'|'glassEdge'>;
 function glassGuard(b:Batch,run:GuardRun,p:RailPalette){
   const {line,side}=run;
   for(let i=1;i<line.length;i++){
     const [x,y,h]=line[i-1],[X,Y,H]=line[i],length=Math.hypot(X-x,Y-y),rise=H-h;
-    if(!length){
-      // A single inside corner bridges the two pitches around the winders.
-      b.box(x,y,h+railTop,.024,.024,rise,p.stairRail,.002);
-      continue;
-    }
+    if(!length)continue;
     const count=Math.ceil(length/1.15),grade=rise/length;
-    const sill=rise===0?.034:side?.065:railBottom,top=railTop-.018;
+    const sill=rise===0?.034:side?.065:railBottom,height=railTop-sill;
     b.at(x,y,h,Math.atan2(Y-y,X-x)*180/Math.PI,()=>{
-      b.slope(0,0,railTop,length,0,rise+railTop,.044,.034,p.stairOak,.004);
-      b.slope(0,0,top,length,0,rise+top,.022,.010,p.stairRail);
       for(let j=0;j<count;j++){
         // Vertical ends, even on a sloping flight. Leave a joint between panes.
         const a=length*j/count+.007,c=length*(j+1)/count-.007;
         for(const hand of [-1,1])b.surface(1,1,(u,v)=>{
           const t=a+(c-a)*u;
-          return [t,hand*.007,grade*t+sill+(top-sill)*v];
-        },p.glass,c-a,top-sill,hand<0);
-        for(const u of [a,c])b.box(u,0,grade*u+sill,.003,.014,top-sill,p.glassEdge);
-        b.slope(a,0,grade*a+sill,c,0,grade*c+sill,.014,.004,p.glassEdge);
+          return [t,hand*.007,grade*t+sill+height*v];
+        },p.glass,c-a,height,hand<0);
+        for(const u of [a,c])b.box(u,0,grade*u+sill,.003,.014,height,p.glassEdge);
+        for(const z of [sill,railTop])b.slope(a,0,grade*a+z,c,0,grade*c+z,.015,.004,p.glassEdge);
         for(const t of [.15,.85]){
           const u=a+(c-a)*t,z=u*grade;
           const level=fixingLevel(run,i,u/length),foot=side?level-.061:level;

@@ -1,11 +1,17 @@
 import { useState,useRef,useEffect,useCallback } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Footprints,Layers3,Box,Map as MapIcon,HelpCircle,Sun,Sunset,Moon,Minus,Plus,Focus,Compass,SlidersHorizontal,ArrowUpRight,ArrowUp,ArrowLeft,ArrowRight,ArrowDown,X,ChevronDown,MousePointer2,Ruler,Proportions,Eraser,Navigation,Info,Move,RotateCcw,Camera,Armchair,DoorOpen,DoorClosed,Power,Utensils,PanelsTopLeft } from 'lucide-react';
+import { Footprints,Layers3,Box,Map as MapIcon,HelpCircle,Sun,Sunset,Moon,Minus,Plus,Focus,Compass,SlidersHorizontal,ArrowUpRight,ArrowUp,ArrowLeft,ArrowRight,ArrowDown,X,ChevronDown,MousePointer2,Ruler,Proportions,Eraser,Navigation,Info,Move,RotateCcw,Camera,Aperture,Armchair,DoorOpen,DoorClosed,Power,Utensils,PanelsTopLeft } from 'lucide-react';
 import { Tour,initial } from './engine';
 import { FurnitureEditor } from './FurnitureEditor';
 import { isDeleted,moves,openingEdits,changeOpening,openingKey } from './edits';
 import { PlanLibrary,PlansButton } from './PlanLibrary';
 import { usePlanLibrary } from './usePlanLibrary';
+import { PencilRuler } from 'lucide-react';
+import { PlanEditor,type CommitOptions } from './PlanEditor';
+import { ModelHistory,type DesignState } from './modelHistory';
+import { applyModelEdits,currentEdits,currentEditsRaw,readModelEdits,sameEdits,structureRevision } from './structure';
+import { decodeFurniture } from './edits';
+import type { PlanVersion } from './planVersions';
 import { answerLayoutCheck } from './planNavigation';
 import { encodeFurniture,FurnitureHistory,groundWing,northDiningAt,northSet,type Variations } from './furniture';
 import { loadAssets } from './assets';
@@ -15,7 +21,7 @@ import { MetalFinish,OfficeSwitch,StairPanel,WestWall } from './StairPanel';
 import { EntryPanel,EntryPlacement } from './EntryPanel';
 import { LivingChoices,LivingPanel } from './LivingPanel';
 import { defaultLiving,livingAbove,livingOverview,sideLiving,writeLiving } from './living';
-import { centralViews } from './centralDesign';
+import { centralViews,isCentralPlan } from './centralDesign';
 import { writeEntry } from './homeDesign';
 import { doorViews,writeFrontDoor } from './frontDoor';
 import { PergolaPanel } from './PergolaPanel';
@@ -27,25 +33,27 @@ import { readNorthDining,writeNorthDining } from './northDining';
 import { writeDesign } from './gardenDesign';
 import { maxSetback } from './south';
 import { SiteGallery,StreetLink } from './SiteGallery';
-import type { State,Mode,Finishes } from './engine';
+import type { State,Mode,Quality,Finishes } from './engine';
 import { layouts,belowOffice,belowBridge,bridgeView,roofFloorView,northPergola,pergolaAbove } from './levels';
 import { roofFloors,roofSize,roofStyle,type RoofFloor } from './roofFloor';
 import { PlanView,FloorTabs,elevation,floorTag } from './PlanView';
-import { activePlan,planChoices,selectedPlan,lightLabels,comparisonViews,switchbackPlan,sketch } from './options';
+import { activePlan,central,northTv,planChoices,referencePlan,selectedPlan,lightLabels,comparisonViews,switchbackPlan,sketch } from './options';
 import { eastKitchenView,worktopView,writeEastKitchen } from './eastKitchen';
 import { westStairView } from './switchback';
 import type { Light } from './options';
 import { cinemaScreen,cinemaView,type Projection } from './cinemaDesign';
 const drawings=import.meta.glob<string>('./assets/plan-*.webp',{eager:true,import:'default'});
-const drawing=(id:Id)=>drawings[`./assets/plan-${activePlan.sheet}-${id}.webp`];
+const drawing=(id:Id)=>drawings[`./assets/plan-${referencePlan.sheet}-${id}.webp`];
 const inSouth=(s:State)=>s.id==='G'&&groundWing(s)!=='North';
-const centralViewId=(s:State)=>selectedPlan.id==='central'&&s.id==='G'?
+const centralViewId=(s:State)=>central&&s.id==='G'?
   Object.entries(centralViews).find(([,v])=>v.name===s.spot&&s.mode===(v===centralViews.layout?'cutaway':'walk'))?.[0]:undefined;
 const comparisonId=(s:State)=>s.id==='G'&&s.mode==='walk'?Object.entries(comparisonViews).find(([,v])=>v.name===s.spot)?.[0]:undefined;
 function viewUrl(finish:State,designOnly=false){
   const {rail,chairs,site,tvWall,stairWall,light}=finish;
   const url=new URL(location.href);
   if(designOnly)url.search='';
+  else if(finish.quality==='insane')url.searchParams.set('quality','insane');
+  else url.searchParams.delete('quality');
   writeDesign(url.searchParams,finish,sketch);
   writeEntry(url.searchParams,finish);
   writeFrontDoor(url.searchParams,finish);
@@ -55,11 +63,15 @@ function viewUrl(finish:State,designOnly=false){
   writeLiving(url.searchParams,finish);
   writePergola(url.searchParams,finish);
   writeNorthDining(url.searchParams,finish,selectedPlan.id);
-  if(finish.centralTv)url.searchParams.set('centralTv','on');
+  if(selectedPlan.id==='central'&&finish.centralTv)url.searchParams.set('centralTv','on');
   else url.searchParams.delete('centralTv');
   const furniture=encodeFurniture(finish.furniture,selectedPlan.id);
   if(furniture)url.searchParams.set('furniture',furniture);
   else url.searchParams.delete('furniture');
+  // Walls, openings, fittings, stairs and floors changed in the plan editor.
+  const model=currentEditsRaw();
+  if(model)url.searchParams.set('model',model);
+  else url.searchParams.delete('model');
   if(finish.office==='bridge')url.searchParams.set('office','bridge');
   else url.searchParams.delete('office');
   if(light!=='day')url.searchParams.set('light',light);
@@ -102,9 +114,11 @@ function viewUrl(finish:State,designOnly=false){
   return url;
 }
 function choosePlan(id:string,finish:State){
-  const url=viewUrl(finish);
+  const url=viewUrl(finish),nextCentral=isCentralPlan(id);
   url.searchParams.set('plan',id);
   url.searchParams.delete('furniture');
+  // Plan editor changes belong to the drawing they were made on.
+  url.searchParams.delete('model');
   if(id==='sketch'||sketch){
     for(const key of ['view','wing','northTable','northSeats','northChairs','southDining','stools'])url.searchParams.delete(key);
     writeLiving(url.searchParams,defaultLiving);
@@ -113,17 +127,21 @@ function choosePlan(id:string,finish:State){
     url.searchParams.delete('eastCabinets');url.searchParams.delete('eastOffset');url.searchParams.delete('worktopWindow');
     if(['east-kitchen','worktop-window'].includes(url.searchParams.get('view')??''))url.searchParams.delete('view');
   }
-  if(id==='placement'||id==='central'||id==='cinema'){
+  if(id==='placement'||nextCentral||id==='cinema'){
     url.searchParams.delete('westWall');
     if(url.searchParams.get('view')==='west-stair')url.searchParams.delete('view');
   }
-  if(id==='central'||selectedPlan.id==='central'){
+  if(nextCentral||central){
     url.searchParams.delete('northTable');
     url.searchParams.delete('centralTv');
     url.searchParams.delete('view');
   }
-  if(id==='central')writeLiving(url.searchParams,defaultLiving);
-  if(id==='cinema'||id==='central'){
+  if(id==='north-tv'||northTv){
+    url.searchParams.delete('northSeats');url.searchParams.delete('northChairs');
+  }
+  if(id==='north-tv')url.searchParams.delete('glazing');
+  if(nextCentral)writeLiving(url.searchParams,defaultLiving);
+  if(id==='cinema'||nextCentral){
     url.searchParams.delete('wing');url.searchParams.delete('view');
   }
   if(selectedPlan.id==='cinema'){
@@ -137,6 +155,19 @@ import './style.css';
 
 type Panel='plan'|'help'|'photo'|'site'|'library'|null;
 type DesignPanel='kitchen'|'stairs'|'entry'|'pergola'|'living'|'dining';
+const qualityLabels={standard:'Standard rendering',fast:'Fast rendering',insane:'Insane Reality'};
+function PreparingGraphics({quality}:{quality:Quality}){
+  const dialog=useRef<HTMLDialogElement>(null);
+  useEffect(()=>{
+    const d=dialog.current!;d.showModal();
+    return ()=>d.close();
+  },[]);
+  return <dialog className="graphicsProgress" ref={dialog} aria-labelledby="graphics-title" onCancel={e=>e.preventDefault()}>
+    <Aperture/><h2 id="graphics-title" role="status">Preparing {qualityLabels[quality]}</h2>
+    <p>Your graphics card is preparing the lighting and reflections. The first time takes longer.</p>
+    <progress aria-label="Preparing graphics"/>
+  </dialog>;
+}
 function CinemaControls({state,visit,select}:{state:State;visit:()=>void;select:(mode:Projection)=>void}){
   const down=state.projection!=='up',on=state.projection==='on';
   const roll=down?'Raise':'Lower',power=on?'Turn off':'Turn on';
@@ -159,15 +190,27 @@ function App(){
   const canvas=useRef<HTMLCanvasElement>(null),tour=useRef<Tour|null>(null),dialog=useRef<HTMLDialogElement>(null);
   const marks=useRef<HTMLDivElement>(null);
   const [s,setS]=useState<State>(initial),[ready,setReady]=useState(false),[error,setError]=useState(''),[msg,setMsg]=useState('');
-  const plans=usePlanLibrary(()=>viewUrl(tour.current?.state??s,true).searchParams);
+  const [preparing,setPreparing]=useState<Quality|null>(null);
+  // The latest state, also while a change without 3D waits for React.
+  const stateRef=useRef(s);stateRef.current=s;
+  const plans=usePlanLibrary(()=>viewUrl(tour.current?.state??stateRef.current,true).searchParams);
+  const plansRef=useRef(plans);plansRef.current=plans;
   const byId=layouts[s.office],levels=Object.values(byId);
   const [panel,setPanel]=useState<Panel>(null),[sheet,setSheet]=useState<Id>('G'),[tab,setTab]=useState<'drawing'|'evidence'>('drawing');
   const [tool,setTool]=useState<'place'|'measure'>('place'),[pts,setPts]=useState<Pt[]>([]),[control,setControl]=useState<number|undefined>(undefined),[sheetMsg,setSheetMsg]=useState('');
   const [compare,setCompare]=useState(false);
-  const [fast,setFast]=useState(false),[source,setSource]=useState(false);
+  const [source,setSource]=useState(false);
   const [designOpen,setDesignOpen]=useState<DesignPanel|null>(null);
   const [editor,setEditor]=useState<{id:Id;three:boolean;windows?:boolean}|null>(null);
   const [undoStack]=useState(()=>new FurnitureHistory());
+  // The plan editor: structural changes, their undo history and automatic saves.
+  const [cad,setCad]=useState<Id|null>(null);
+  const [modelHistory]=useState(()=>new ModelHistory());
+  const [,setModelRev]=useState(0);
+  const [saveNote,setSaveNote]=useState('');
+  const built=useRef(structureRevision());
+  const pendingNotes=useRef<string[]>([]),saveTimer=useRef<number|undefined>(undefined);
+  const editStart=useRef<URLSearchParams|undefined>(undefined);
   const timer=useRef<ReturnType<typeof setTimeout>|null>(null);
   const message=useCallback((text:string)=>{
     if(dialog.current?.open){setSheetMsg(text);return;}
@@ -176,16 +219,24 @@ function App(){
   useEffect(()=>{
     let active=true;
     async function prepare(){
-      try{const assets=await loadAssets();if(!active)return;tour.current=new Tour(canvas.current!,assets,setS,message,marks.current??undefined);setReady(true);}
-      catch(e){if(!active)return;const detail=e instanceof Error?e.message:String(e);console.error('Walkthrough initialization failed:',e);setError(detail);}
+      try{
+        const assets=await loadAssets();if(!active)return;
+        tour.current=new Tour(canvas.current!,assets,setS,message,marks.current??undefined);
+        await tour.current.ready;
+        if(active)setReady(true);
+      }catch(e){
+        if(!active)return;
+        void tour.current?.dispose();tour.current=null;
+        console.error('Walkthrough initialization failed:',e);setError(e instanceof Error?e.message:String(e));
+      }
     }
     void prepare();
-    return ()=>{active=false;tour.current?.dispose();if(timer.current)clearTimeout(timer.current);};
+    return ()=>{active=false;void tour.current?.dispose();tour.current=null;if(timer.current)clearTimeout(timer.current);};
   },[message]);
   useEffect(()=>{
-    const d=dialog.current;if(!d)return;tour.current?.pause(!!panel||!!editor&&!editor.three);
+    const d=dialog.current;if(!d)return;tour.current?.pause(!ready||!!preparing||!!panel||!!editor&&!editor.three||!!cad);
     if(panel&&!d.open)d.showModal();else if(!panel&&d.open)d.close();
-  },[panel,ready,editor]);
+  },[panel,ready,editor,cad,preparing]);
   function arrange(id:Id,windows=false){
     tour.current?.measure(false);
     setDesignOpen(null);setPanel(null);setEditor({id,three:windows&&!!tour.current,windows});
@@ -238,15 +289,28 @@ function App(){
       message('Selection changed. This browser cannot save the selection in the local URL.');
     }
   }
+  async function chooseQuality(quality:Quality){
+    const current=tour.current;
+    if(!current||preparing||quality===current.state.quality)return;
+    setSheetMsg('');setPreparing(quality);
+    try{
+      // Paint the status before submitting shaders, even on synchronous drivers.
+      await new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())));
+      if(tour.current===current&&await current.quality(quality))saveView(current.state);
+    }catch(e){
+      console.error('Graphics preparation failed:',e);
+      message(`Could not prepare ${qualityLabels[quality]}: ${e instanceof Error?e.message:String(e)}`);
+    }finally{setPreparing(null);}
+  }
   useEffect(()=>{
     function saveShortcut(e:KeyboardEvent){
       if(e.code!=='KeyS'||!(e.ctrlKey||e.metaKey)||e.altKey||!ready&&!error)return;
       e.preventDefault();
-      if(!panel)setPanel('library');
+      if(!panel&&!preparing)setPanel('library');
     }
     window.addEventListener('keydown',saveShortcut);
     return ()=>window.removeEventListener('keydown',saveShortcut);
-  },[panel,ready,error]);
+  },[panel,ready,error,preparing]);
   useEffect(()=>{
     if(!ready||!(byId.G.cinema||byId.G.central||switchbackPlan))return;
     const saved=new URLSearchParams(location.search).get('view');
@@ -290,8 +354,111 @@ function App(){
     if(!tour.current||light===tour.current.state.light)return;
     tour.current.light(light);saveView(tour.current.state);
   }
+  // ---------- Plan editor ----------
+  const liveState=()=>tour.current?.state??stateRef.current;
+  const currentDesign=():DesignState=>({model:currentEdits(),furniture:liveState().furniture});
+  function applyDesign(next:DesignState){
+    const prev=currentDesign(),modelChanged=!sameEdits(prev.model,next.model);
+    if(modelChanged)applyModelEdits(next.model);
+    if(next.furniture!==prev.furniture){
+      const t=tour.current;
+      if(!t){stateRef.current={...stateRef.current,furniture:next.furniture};setS(stateRef.current);}
+      else if(!t.finishes({furniture:next.furniture},true)){
+        if(modelChanged)applyModelEdits(prev.model);
+        return 'This change conflicts with the current design.';
+      }
+    }
+    setModelRev(structureRevision());
+    return '';
+  }
+  function rebuild3D(){
+    const t=tour.current;
+    if(!t||built.current===structureRevision())return;
+    t.rebuildModel();built.current=structureRevision();
+  }
+  function flushSave(){
+    window.clearTimeout(saveTimer.current);saveTimer.current=undefined;
+    const notes=pendingNotes.current;
+    if(!notes.length)return;
+    pendingNotes.current=[];
+    const note=notes.length===1?notes[0]:`${notes[notes.length-1]} (+${notes.length-1} more)`;
+    const result=plansRef.current.autoSave(note,editStart.current);
+    setSaveNote(result.ok?`Saved automatically in My plans as “${result.name}”.`:`Not saved: ${result.message}`);
+  }
+  const flushRef=useRef(flushSave);flushRef.current=flushSave;
+  // Every change is saved as its own plan version, a moment after the last one.
+  function changedDesign(note:string){
+    saveView(liveState());
+    pendingNotes.current.push(note);
+    window.clearTimeout(saveTimer.current);
+    saveTimer.current=window.setTimeout(()=>flushRef.current(),600);
+    setSaveNote('Saving…');
+  }
+  function commitDesign(next:DesignState,note:string,options:CommitOptions={}){
+    const before=options.before??currentDesign();
+    const problem=applyDesign(next);
+    if(problem||options.preview)return problem;
+    if(sameEdits(before.model,next.model)&&before.furniture===next.furniture)return '';
+    modelHistory.record(before,note);
+    changedDesign(note);
+    return '';
+  }
+  function stepDesign(redo:boolean){
+    const step=redo?modelHistory.redo(currentDesign()):modelHistory.undo(currentDesign());
+    if(!step)return;
+    const problem=applyDesign(step);
+    if(problem){modelHistory.cancel(step,redo);message(problem);return;}
+    changedDesign(`${redo?'Redo':'Undo'}: ${step.note}`);
+    if(!cad){rebuild3D();message(`${redo?'Redone':'Undone'}: ${step.note}`);}
+  }
+  function openPlanEditor(id:Id){
+    tour.current?.measure(false);
+    setDesignOpen(null);setPanel(null);setEditor(null);
+    // The first saved version of a new plan is the design before editing.
+    editStart.current=plans.editingName()?undefined:viewUrl(liveState(),true).searchParams;
+    setCad(id);
+  }
+  function closePlanEditor(){
+    flushSave();setCad(null);rebuild3D();
+    canvas.current?.focus({preventScroll:true});
+  }
+  async function restoreVersion(v:PlanVersion){
+    const params=new URLSearchParams(v.params),current=viewUrl(liveState(),true).searchParams;
+    const rest=(p:URLSearchParams)=>{const c=new URLSearchParams(p);c.delete('model');c.delete('furniture');c.sort();return c.toString();};
+    const note=`Restored the version from ${new Date(v.at).toLocaleString()}`;
+    if(params.get('plan')===selectedPlan.id&&rest(params)===rest(current)){
+      const model=readModelEdits(params.get('model')),furniture=decodeFurniture(params.get('furniture')??'',selectedPlan.id);
+      if(model&&furniture){
+        const problem=commitDesign({model,furniture},note);
+        if(problem)message(problem);
+        return;
+      }
+    }
+    // Other settings differ too: reopen that version like a saved plan.
+    try{flushSave();(await plans.restoreVersion(v))();}
+    catch(e){if(!(e instanceof Error))throw e;message(e.message);setSaveNote(e.message);}
+  }
+  useEffect(()=>{
+    const flush=()=>flushRef.current();
+    window.addEventListener('pagehide',flush);
+    return ()=>window.removeEventListener('pagehide',flush);
+  },[]);
+  useEffect(()=>{if(panel==='library')flushRef.current();},[panel]);
+  // Ctrl/Cmd+Z and Ctrl/Cmd+Y also step through plan editor changes in the walkthrough.
+  useEffect(()=>{
+    function undoShortcut(e:KeyboardEvent){
+      if(!(e.ctrlKey||e.metaKey)||e.altKey||cad||editor||panel||preparing||!ready&&!error||e.defaultPrevented)return;
+      if(e.target instanceof HTMLInputElement||e.target instanceof HTMLTextAreaElement||e.target instanceof HTMLSelectElement)return;
+      const redo=e.code==='KeyY'||e.code==='KeyZ'&&e.shiftKey;
+      if(e.code!=='KeyZ'&&e.code!=='KeyY'||!(redo?modelHistory.canRedo:modelHistory.canUndo))return;
+      e.preventDefault();stepDesign(redo);
+    }
+    window.addEventListener('keydown',undoShortcut);
+    return ()=>window.removeEventListener('keydown',undoShortcut);
+  });
   function planClick(p:Pt){
     if(tool==='measure'){setControl(undefined);setPts(old=>old.length===1?[old[0],p]:[p]);setSheetMsg('');return;}
+    if(!ready&&!error){setSheetMsg('The 3D view is still loading.');return;}
     if(!tour.current){setSheetMsg('3D is unavailable. Use Measure to inspect model distances.');return;}
     if(tour.current.place(sheet,...p)){setPanel(null);canvas.current?.focus({preventScroll:true});}
     else setSheetMsg('That point is not open floor. Choose a clear space away from furniture, walls and stairs.');
@@ -306,7 +473,7 @@ function App(){
   const seatAction=s.seated?'Stand up':s.canSit==='garden'?'Sit by pool':s.canSit==='cinema'?'Sit on sofa':'Sit on bench';
   const cinemaControls=ready&&byId.G.cinema&&<CinemaControls state={s} visit={()=>viewWall(cinemaView.name)} select={projection=>chooseFinish({projection})}/>;
   function tvControls(front:boolean){
-    const optional=byId.G.central&&!front;
+    const optional=selectedPlan.id==='central'&&!front;
     return <FinishSwitch label="TV wall" view={()=>viewWall(front?'South TV & fire':'TV & fireplace')} value={front?s.southTv:s.tvWall}
       visibility={optional?{label:'TV & fireplace',on:s.centralTv,toggle:()=>chooseFinish({centralTv:!s.centralTv})}:undefined}
       select={tvWall=>chooseFinish(front?{southTv:tvWall}:optional?{tvWall,centralTv:true}:{tvWall})}
@@ -317,12 +484,13 @@ function App(){
     const box=e.currentTarget.getBoundingClientRect(),rx=(e.clientX-box.left-box.width/2)/(box.width*.42),ry=-(e.clientY-box.top-box.height/2)/(box.height*.42),v=Math.max(1,Math.hypot(rx,ry));
     tour.current?.joystick(rx/v,ry/v);
   }
-  return <main className="app" data-editor={editor?(editor.three?'model':'plan'):undefined} data-ready={ready?'yes':error?'error':'loading'} data-mode={s.mode} data-light={s.light} data-floor={s.id} data-site={s.site} data-seated={s.seated?'yes':'no'} data-measure={s.measuring?'on':'off'} data-dimensions={s.dimensions?'on':'off'} data-design={designOpen?'open':'closed'}>
+  return <main className="app" data-editor={editor?(editor.three?'model':'plan'):cad?'plan':undefined} data-plan-editor={cad?'open':undefined} data-ready={ready?'yes':error?'error':'loading'} data-mode={s.mode} data-quality={s.quality} data-light={s.light} data-floor={s.id} data-site={s.site} data-seated={s.seated?'yes':'no'} data-measure={s.measuring?'on':'off'} data-dimensions={s.dimensions?'on':'off'} data-design={designOpen?'open':'closed'}>
     <header className="mast">
       <div className="identity"><Mark/><div><h1>Dori House</h1><span>ARCHITECTURAL WALKTHROUGH</span></div></div>
       <div className="modes" aria-label="3D view">{([['walk',Footprints,'Walk'],['cutaway',Layers3,'Cutaway'],['house',Box,'Exterior']] as const).map(([m,I,label])=><button key={m} disabled={!ready} aria-pressed={s.mode===m} onClick={()=>tour.current?.mode(m as Mode)}><I/>{label}</button>)}
         <button className="furnishButton" disabled={!ready&&!error} onClick={()=>arrange(s.id)} title="Move, rotate, resize or remove objects"><Move/>Furniture</button>
         <button className="furnishButton" disabled={!ready&&!error} onClick={()=>arrange(s.id,true)} title="Edit windows, glazed doors and privacy glass"><PanelsTopLeft/>Windows</button>
+        <button className="furnishButton cadButton" disabled={!ready&&!error} onClick={()=>openPlanEditor(s.id)} title="Edit walls, rooms, doors, windows, stairs, floors and furniture on the plan"><PencilRuler/>Plan editor</button>
       </div>
       <div className="topActions">
         {ready&&<>
@@ -344,7 +512,7 @@ function App(){
     <section className="viewport" aria-label="Architectural viewer">
       <canvas ref={canvas} className="scene" tabIndex={0} aria-label="3D house. Use W A S D to move and arrow keys or drag to look. Scroll or pinch to zoom."/>
       <div ref={marks} className="marks" aria-hidden="true"/>
-      {(!ready&&!error)&&<div className="splash"><Mark/><h2>Opening the house</h2><p>Preparing surfaces, lighting and four furnished levels.</p></div>}
+      {(!ready&&!error)&&<div className="splash" role="status"><Mark/><h2>{s.quality==='insane'?'Preparing Insane Reality':'Opening the house'}</h2><p>Preparing surfaces, lighting and four furnished levels.</p><progress aria-label="Preparing graphics"/></div>}
       {error&&<div className="splash"><Box/><h2>3D could not start</h2><p>Open this file in a current desktop browser with WebGL 2 and graphics acceleration enabled.</p><details><summary>Technical detail</summary>{error}</details><button className="primary" onClick={()=>open('plan')}>Explore the floor plans</button></div>}
       <div className="sceneChoices">
         <div className="planHandles"><label className="sceneLabel"><span className="indicator"/>PLAN
@@ -373,44 +541,47 @@ function App(){
               <i style={{left:`${100*((activePlan.id==='east'?21:14)+s.x*28.35)/370}%`,top:`${100*(475-s.y*28.35)/490}%`,transform:`translate(-50%,-50%) rotate(${-s.yaw}rad)`}}/>}
           </div>:<PlanView l={here} design={s} mini position={s.mode==='walk'?[s.x,s.y]:undefined} yaw={s.yaw}/>}
         </button>
-        <div className="viewTools">
-          {(s.officeOpen!==null||s.canSit||s.seated)&&<div className="sceneTools">
-            {s.officeOpen!==null&&<button title="Open or close the office door (E)" aria-keyshortcuts="E" onClick={()=>{tour.current?.toggleOffice();canvas.current?.focus({preventScroll:true});}}>
-              {s.officeOpen?<DoorClosed/>:<DoorOpen/>}{s.officeOpen?'Close office door':'Open office door'}
-            </button>}
-            {(s.canSit||s.seated)&&<button aria-label={seatAction} title="Sit or stand (E)" aria-keyshortcuts="E" onClick={()=>{tour.current?.useBench();canvas.current?.focus({preventScroll:true});}}><Armchair/>{seatAction}</button>}
-          </div>}
-          <div className="sceneTools measureTools" role="group" aria-label="Measuring">
-            <button aria-pressed={s.dimensions} title="Room, ceiling and furniture dimensions" onClick={()=>{tour.current?.showDimensions(!s.dimensions);canvas.current?.focus({preventScroll:true});}}><Proportions/><span>Dimensions</span></button>
-            <button aria-pressed={s.measuring} aria-keyshortcuts="M" title="Tape measure: click two points (M)" onClick={()=>{tour.current?.measure(!s.measuring);canvas.current?.focus({preventScroll:true});}}><Ruler/><span>Measure</span></button>
-          </div>
-          <div className="sceneTools zoomTools" role="group" aria-label="Zoom">
-            <button aria-label="Zoom out" aria-keyshortcuts="-" title="Zoom out (−)" disabled={s.zoom<=s.minZoom+.001} onClick={()=>tour.current?.zoom(-1)}><Minus/></button>
-            <button className="zoomValue" aria-label="Reset zoom" aria-keyshortcuts="0" title="Reset zoom to 100% (0)" onClick={()=>tour.current?.zoom(0)}>{Math.round(s.zoom)}%</button>
-            <button aria-label="Zoom in" aria-keyshortcuts="+" title="Zoom in (+)" disabled={s.zoom>=s.maxZoom-.001} onClick={()=>tour.current?.zoom(1)}><Plus/></button>
-          </div>
-          <div className="sceneTools">
-            {tour.current&&<SaveImageButton tour={tour.current} onError={message}/>}
-            <button className="photoButton" aria-label="Take a photo" title="Open the photo studio to preview or refine lighting" onClick={()=>open('photo')}><Camera/><span>Photo</span></button>
-            <div className="lightChoices" role="group" aria-label="Lighting">
-              {([['day',Sun],['late',Sunset],['night',Moon]] as const).map(([key,Icon])=>
-                <button key={key} aria-label={lightLabels[key]} title={lightLabels[key]} aria-pressed={s.light===key} onClick={()=>chooseLight(key)}><Icon/><span>{lightLabels[key]}</span></button>)}
+        <div className="viewDock">
+          <div className="viewTools">
+            {(s.officeOpen!==null||s.canSit||s.seated)&&<div className="sceneTools">
+              {s.officeOpen!==null&&<button aria-label={s.officeOpen?'Close office door':'Open office door'} title="Open or close the office door (E)" aria-keyshortcuts="E" onClick={()=>{tour.current?.toggleOffice();canvas.current?.focus({preventScroll:true});}}>
+                {s.officeOpen?<DoorClosed/>:<DoorOpen/>}<span>{s.officeOpen?'Close office door':'Open office door'}</span>
+              </button>}
+              {(s.canSit||s.seated)&&<button aria-label={seatAction} title="Sit or stand (E)" aria-keyshortcuts="E" onClick={()=>{tour.current?.useBench();canvas.current?.focus({preventScroll:true});}}><Armchair/><span>{seatAction}</span></button>}
+            </div>}
+            <div className="sceneTools measureTools" role="group" aria-label="Measuring">
+              <button aria-label="Dimensions" aria-pressed={s.dimensions} title="Room, ceiling and furniture dimensions" onClick={()=>{tour.current?.showDimensions(!s.dimensions);canvas.current?.focus({preventScroll:true});}}><Proportions/><span>Dimensions</span></button>
+              <button aria-label="Measure" aria-pressed={s.measuring} aria-keyshortcuts="M" title="Tape measure: click two points (M)" onClick={()=>{tour.current?.measure(!s.measuring);canvas.current?.focus({preventScroll:true});}}><Ruler/><span>Measure</span></button>
             </div>
-            {s.mode==='walk'&&<button className="immersive" aria-label="Toggle free look" title="Free look (Esc to release)" onClick={()=>tour.current?.immerse()}><Focus/></button>}
+            <div className="sceneTools zoomTools" role="group" aria-label="Zoom">
+              <button aria-label="Zoom out" aria-keyshortcuts="-" title="Zoom out (−)" disabled={s.zoom<=s.minZoom+.001} onClick={()=>tour.current?.zoom(-1)}><Minus/></button>
+              <button className="zoomValue" aria-label="Reset zoom" aria-keyshortcuts="0" title="Reset zoom to 100% (0)" onClick={()=>tour.current?.zoom(0)}>{Math.round(s.zoom)}%</button>
+              <button aria-label="Zoom in" aria-keyshortcuts="+" title="Zoom in (+)" disabled={s.zoom>=s.maxZoom-.001} onClick={()=>tour.current?.zoom(1)}><Plus/></button>
+            </div>
+            <div className="sceneTools">
+              {tour.current&&<SaveImageButton tour={tour.current} onError={message}/>}
+              <button className="photoButton" aria-label="Take a photo" title="Open the photo studio to preview or refine lighting" onClick={()=>open('photo')}><Camera/><span>Photo</span></button>
+              <button className="realityButton" aria-label="Insane Reality" aria-pressed={s.quality==='insane'} aria-busy={!!preparing} disabled={!!preparing} title="Insane Reality · Enhanced lighting and reflections (GPU intensive)" onClick={()=>chooseQuality(s.quality==='insane'?'standard':'insane')}><Aperture/><span>Insane Reality</span></button>
+              <div className="lightChoices" role="group" aria-label="Lighting">
+                {([['day',Sun],['late',Sunset],['night',Moon]] as const).map(([key,Icon])=>
+                  <button key={key} aria-label={lightLabels[key]} title={lightLabels[key]} aria-pressed={s.light===key} onClick={()=>chooseLight(key)}><Icon/><span>{lightLabels[key]}</span></button>)}
+              </div>
+              {s.mode==='walk'&&<button className="immersive" aria-label="Toggle free look" title="Free look (Esc to release)" onClick={()=>tour.current?.immerse()}><Focus/></button>}
+            </div>
           </div>
+          {(s.measuring||(s.dimensions&&s.mode==='walk'))&&<div className="measureDock">
+            {s.dimensions&&s.mode==='walk'&&<div className="roomRead" data-testid="room-size">{s.room?<><Proportions/><span>Room <b>{s.room.w.toFixed(2)} × {s.room.d.toFixed(2)} m</b>{s.room.h!==null&&<> · ceiling <b>{s.room.h.toFixed(2)} m</b></>}</span></>:<span>Step inside a room to see its size</span>}</div>}
+            {s.measuring&&<div className="tapeBar" role="group" aria-label="Tape measure">
+              <Ruler/>
+              <output className="tapeTotal" data-testid="tape-total" data-aligned={s.aligned?'yes':'no'}>{s.tape?`${s.tape.total.toFixed(2)} m`:'— m'}</output>
+              <span className="tapeParts">{s.tape&&!(s.anchored&&s.tape.total<.01)?<>Floor <b>{s.tape.run.toFixed(2)}</b> · height <b>{s.tape.rise.toFixed(2)}</b>{s.aligned&&' · square'}</>:s.anchored?'Click the end point':'Click a surface to start'}</span>
+              <button onClick={()=>{tour.current?.clearTape();canvas.current?.focus({preventScroll:true});}} disabled={!s.tapes&&!s.anchored} title="Clear measurements (Esc)" aria-label="Clear measurements"><Eraser/></button>
+              <button onClick={()=>{tour.current?.measure(false);canvas.current?.focus({preventScroll:true});}} title="Close the tape measure (M)" aria-label="Close tape measure"><X/></button>
+            </div>}
+          </div>}
         </div>
         {s.mode==='walk'&&<div className="joystick" role="group" aria-label="Touch movement pad" onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);joy(e);}} onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))joy(e);}} onPointerUp={()=>tour.current?.joystick(0,0)} onLostPointerCapture={()=>tour.current?.joystick(0,0)} onPointerCancel={()=>tour.current?.joystick(0,0)}><ArrowUp/><ArrowLeft/><Move/><ArrowRight/><ArrowDown/></div>}
       </>}
-      {ready&&(s.measuring||(s.dimensions&&s.mode==='walk'))&&<div className="measureDock">
-        {s.dimensions&&s.mode==='walk'&&<div className="roomRead" data-testid="room-size">{s.room?<><Proportions/><span>Room <b>{s.room.w.toFixed(2)} × {s.room.d.toFixed(2)} m</b>{s.room.h!==null&&<> · ceiling <b>{s.room.h.toFixed(2)} m</b></>}</span></>:<span>Step inside a room to see its size</span>}</div>}
-        {s.measuring&&<div className="tapeBar" role="group" aria-label="Tape measure">
-          <Ruler/>
-          <output className="tapeTotal" data-testid="tape-total" data-aligned={s.aligned?'yes':'no'}>{s.tape?`${s.tape.total.toFixed(2)} m`:'— m'}</output>
-          <span className="tapeParts">{s.tape&&!(s.anchored&&s.tape.total<.01)?<>Floor <b>{s.tape.run.toFixed(2)}</b> · height <b>{s.tape.rise.toFixed(2)}</b>{s.aligned&&' · square'}</>:s.anchored?'Click the end point':'Click a surface to start'}</span>
-          <button onClick={()=>{tour.current?.clearTape();canvas.current?.focus({preventScroll:true});}} disabled={!s.tapes&&!s.anchored} title="Clear measurements (Esc)" aria-label="Clear measurements"><Eraser/></button>
-          <button onClick={()=>{tour.current?.measure(false);canvas.current?.focus({preventScroll:true});}} title="Close the tape measure (M)" aria-label="Close tape measure"><X/></button>
-        </div>}
-      </div>}
       {!!msg&&<div className="toast" role="status">{msg}</div>}
     </section>
     {designOpen==='kitchen'&&<KitchenPanel south={south} design={s} select={chooseFinish} visit={viewWall} close={()=>setDesignOpen(null)}/>}
@@ -423,6 +594,10 @@ function App(){
       overview={()=>tour.current?.tableFromAbove()}/>}
     {designOpen==='stairs'&&<StairPanel design={s} select={chooseFinish} visit={viewWall} close={()=>setDesignOpen(null)}/>}
     {designOpen==='pergola'&&<PergolaPanel design={s} select={chooseFinish} visit={viewWall} close={()=>setDesignOpen(null)}/>}
+    {cad&&<PlanEditor design={s} initialId={cad} hasTour={!!tour.current} commit={commitDesign}
+      undo={()=>stepDesign(false)} redo={()=>stepDesign(true)} canUndo={modelHistory.canUndo} canRedo={modelHistory.canRedo}
+      undoNote={modelHistory.undoNote} redoNote={modelHistory.redoNote} versions={plans.versions()} restore={v=>void restoreVersion(v)}
+      planName={plans.editingName()} saveNote={saveNote} close={closePlanEditor} plansButton={plansButton}/>}
     {editor&&<FurnitureEditor tour={tour.current} design={s} initialId={editor.id} three={editor.three} startWindows={editor.windows} plansButton={plansButton}
       startWing={s.id==='G'?groundWing(s):'North'} history={undoStack} changeView={three=>setEditor({...editor,three})}
       commit={commitFurniture} close={()=>setEditor(null)} walk={(id,wing)=>{
@@ -457,7 +632,7 @@ function App(){
       {panel==='library'?<PlanLibrary library={plans}/>:panel==='site'?<SiteGallery/>:panel==='photo'&&tour.current?<PhotoStudio tour={tour.current}/>:panel==='plan'?<>
         <FloorTabs current={sheet} select={resetSheet}/>
         <div className="seg planSwitch"><button aria-pressed={!source} onClick={()=>setSource(false)}>Interactive model</button><button aria-pressed={source} onClick={()=>setSource(true)}>{sketch?'19 Nov reference':'Original PDF'}</button></div>
-        {source?(drawing(sheet)?<img className="sheetImage" src={drawing(sheet)} alt={`${activePlan.label} · ${draw.name}`}/>:<p>The 19 November PDF has no attic plan. The interactive model {sketch?'adapts the December attic to the turned stair.':'uses the December attic.'}</p>):<>
+        {source?(drawing(sheet)?<img className="sheetImage" src={drawing(sheet)} alt={`${referencePlan.label} · ${draw.name}`}/>:<p>The 19 November PDF has no attic plan. The interactive model {sketch?'adapts the December attic to the turned stair.':'uses the December attic.'}</p>):<>
         <div className="planGrid"><div className="mapPanel"><div className="mapHeading"><span>{draw.name}</span><span>Sheet up <ArrowUp/></span></div>
           <PlanView l={draw} design={s} compare={compare} position={sheet===s.id&&s.mode==='walk'?[s.x,s.y]:undefined} yaw={s.yaw} points={pts} control={control} onPoint={tab==='drawing'?planClick:undefined}/>
           {sketch&&sheet==='G'&&<div className="compareFootprint">
@@ -472,6 +647,7 @@ function App(){
             <h3>{draw.subtitle}</h3><div className="toolRow"><button aria-pressed={tool==='place'} onClick={()=>{setTool('place');setPts([]);setSheetMsg('');}}><Navigation/>Place me</button><button aria-pressed={tool==='measure'} onClick={()=>{setTool('measure');setControl(undefined);setSheetMsg('');}}><Ruler/>Measure</button></div>
             <p className="toolHint" role="status">{sheetMsg || (tool==='place'?'Click clear floor to enter there, or choose a viewpoint below.':pts.length===2?`Model distance: ${Math.hypot(pts[0][0]-pts[1][0],pts[0][1]-pts[1][1]).toFixed(2)} m. Click to start another measurement.`:pts.length?'Choose the second point.':'Choose two points for a level-local model distance.')}</p>
             <button className="planButton" disabled={!ready&&!error} onClick={()=>arrange(sheet)}><Move/>Arrange furniture</button>
+            <button className="planButton" disabled={!ready&&!error} onClick={()=>openPlanEditor(sheet)}><PencilRuler/>Edit walls, stairs &amp; rooms</button>
             {ready&&sheet==='G'&&<>
               {cinemaControls}
               {draw.central&&tvControls(false)}
@@ -490,7 +666,8 @@ function App(){
             <h4>Placement notes</h4><p>{draw.notes}</p>
             <p>{draw.sketch?'These are the study’s base openings, not the 19 Nov reference or subsequent edits.':'Floor-level glazing reaches the ceiling in the model. The register and PDF retain the original opening heights and spacing.'}</p>
             {draw.cinema&&<p>The North cinema study joins G12 and G13 into 3.30 m of fixed east glazing behind a retractable screen. The two facing sofas are 2.64 × 0.94 m each.</p>}
-            {draw.central&&<p>The entry dining study joins G12 and G13 into one fixed east window (3.30 m with the original door). The TV and fireplace replace the middle 1.98 m of G02 with a solid wall. The automatic slider and paved garden crossing stay at G03. The PDF shows the original openings.</p>}
+            {draw.tvPier?<p>The 16 December drawing places the TV on a 2.00 m north wall between two 0.50 m windows. The sofa faces north. Six chairs surround the round table by the east entrance and its 3.00 m window. The garden exit is at G03.</p>:
+              draw.central&&<p>The entry dining study joins G12 and G13 into one fixed east window (3.30 m with the original door). The TV and fireplace replace the middle 1.98 m of G02 with a solid wall. The automatic slider and paved garden crossing stay at G03. The PDF shows the original openings.</p>}
             {draw.eastKitchen&&<><p>The model adds a fixed east kitchen window beside the entrance, 2.90 m wide with the original door. The cabinets and fridge move along it. The island shifts 70 cm west when they are shown.</p>
               <p>G03 above the north counter can widen from the registered 2.44 m to the full 4.98 m run. Its sill stays at 1.00 m. Panorama replaces the separate openings.</p></>}
             {sheet==='G'&&<p>The south windows are combined into wide glazed openings. The narrow pool follows the front garden sketch; its dimensions are approximate.</p>}
@@ -499,12 +676,13 @@ function App(){
         </div></div>
         </>}
         <div className="sourceLine"><Info/><span>{sketch?'Paper sketch study · East entry, 19 Nov is the reference only. The transverse stair changes the basement and both upper floors.':
-          `${activePlan.label} · ${activePlan.date} 2026. ${activePlan.id==='placement'?'Ground-floor design study. Other levels use':'Ground-floor and basement design study with the sheet’s switchback stair through every level. The upper floors otherwise use'} the December placement model.`} Dimensions are model distances, not site measurements.</span></div>
+          `${referencePlan.label} · ${referencePlan.date} 2026. ${activePlan.id==='placement'?'Ground-floor design study. Other levels use':'Ground-floor and basement design study with the sheet’s switchback stair through every level. The upper floors otherwise use'} the December placement model.`} Dimensions are model distances, not site measurements.</span></div>
       </>:<>
         <div className="helpGrid"><div><h3>Moving around</h3>
           <p>Choose <b>Plan → North · Recessed entry</b> to approach from parking. Walk north to the lounge or turn left for the bedroom and stairs. Open the ground-floor map to compare both homes with <b>East entry · 19 Nov</b>.</p>
           <p>Scroll, pinch or use <b>− / +</b> to zoom. In Walk, zooming out shows more of the room from the same spot. Click the percentage or press <b>0</b> for the original framing.</p>
           <p>Choose <b>Daylight</b>, <b>Golden hour</b> or <b>Night</b>. Try Night from <b>Facing the garden</b> for the path lights, then <b>Real site · garden panorama</b> to look back at the lit house.</p>
+          <p>Choose <b>Plan → North · TV wall · 16 Dec</b> for the fixed north TV wall, central sofa and six-seat table by the east entrance. Choose <b>Seating from above</b> to see the whole room.</p>
           <p>In <b>North · Entry dining</b>, turn on <b>TV &amp; fireplace</b> to replace the middle of the glass with a solid wall. Choose <b>Garden glazing</b> to see the white plaster outside, or <b>TV &amp; fireplace ↗</b> to compare finishes inside. Turn it off to restore the glass. The garden exit stays beside the dining area.</p>
           <p>Choose <b>Plan → North · Glass &amp; cinema</b> for two matching three-seat sofas and a glazed east wall in place of the garden TV and fireplace. Choose <b>View from sofa</b>, then <b>Lower screen</b> and <b>Turn on projector</b>. Turning it off leaves the screen down. Raising the screen turns the projector off. Choose <b>Alternate placement</b> for the original room.</p>
           <p>Open <b>Furniture</b> and drag a piece on the plan or in <b>3D edit</b>. Arrow keys move 1 cm, Shift + arrows 10 cm, and R turns 15°. Change <b>Scale</b> to resize. Press Delete to remove; select it in the list to restore. Esc cancels a drag. Compare <b>Layout A</b> and <b>Layout B</b> with the locked <b>Original</b>.</p>
@@ -537,10 +715,15 @@ function App(){
           <div><h3>What is to scale?</h3><p>One model unit equals one metre. The supplied 1:100 placement sheet and measurement extraction set the dimensioned runs, room cuts and 35 paired facade openings.</p>
           <p>Basement −2.95 m, ground +0.01 m and first +3.41 m use the printed spot levels. The attic’s +0.00 tags have an unresolved datum: <b>+6.61 m is assumed</b>.</p><p>Stacking follows the depicted stairs provisionally. Unscheduled partitions and doors, sill defaults, ceiling and roof heights, flights, joinery, furnishings, glazing and landscaping are interpretations. The open panels are for touring, not a door schedule.</p>
           <p className="note">A design visualization, not an as-built survey or construction drawing. See Plan evidence on each floor.</p></div></div>
-        <div className="settings"><label><input type="checkbox" checked={fast} disabled={!ready} onChange={e=>{setFast(e.target.checked);tour.current?.performanceMode(e.target.checked);}}/> Fast rendering</label><span>Lower resolution and simpler shadows for slower graphics hardware.</span></div>
+        <div className="settings">
+          <label><input type="checkbox" checked={(preparing??s.quality)==='insane'} disabled={!ready||!!preparing} onChange={e=>chooseQuality(e.target.checked?'insane':'standard')}/> Insane Reality</label><span>More realistic daylight, soft shadows and reflections. Uses more GPU power and sharpens when you stop moving.</span>
+          <label><input type="checkbox" checked={(preparing??s.quality)==='fast'} disabled={!ready||!!preparing} onChange={e=>chooseQuality(e.target.checked?'fast':'standard')}/> Fast rendering</label><span>Lower resolution and simpler shadows for slower graphics hardware.</span>
+        </div>
+        {sheetMsg&&<p className="toolHint" role="alert">{sheetMsg}</p>}
         <div className="sourceLine"><Info/><span>Furniture is designed for this model. Surface photography and the lighting panorama are public-domain assets from Poly Haven. All assets are included locally.</span></div>
       </>}</div>
     </dialog>
+    {preparing&&<PreparingGraphics quality={preparing}/>}
     <output className="sr" data-testid="pose" aria-live="off">{modeName} · {s.id} · {s.x.toFixed(3)}, {s.y.toFixed(3)} · {s.yaw.toFixed(3)}</output>
   </main>;
 }

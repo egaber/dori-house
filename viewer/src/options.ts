@@ -4,7 +4,7 @@ import { readDesign } from './gardenDesign';
 import type { Projection } from './cinemaDesign';
 import { readEntry } from './homeDesign';
 import { defaultLiving,readLiving } from './living';
-import { centralViews } from './centralDesign';
+import { centralViews,isCentralPlan } from './centralDesign';
 import { readPergola } from './pergolaDesign';
 import { readFrontDoor } from './frontDoor';
 import { eastDoorAt,eastKitchenView,eastRun,readEastKitchen,worktopSpan,worktopView } from './eastKitchen';
@@ -14,6 +14,7 @@ import type { RailFinish } from './materials';
 import { basementAccess,gardenDivider,gardenReturnWall,stairSide,welcomeWall } from './stairAccess';
 import { basementTop,core,coreDivider,shaftWall,understairPanel,westPartition,westStairView } from './switchback';
 import { sketchViews } from './sketchStudy';
+import { noEdits,readModelEdits } from './structure';
 
 export const options = [
   {id:'placement', sheet:2, label:'Alternate placement', date:'13 Dec'},
@@ -24,6 +25,7 @@ export const options = [
 ] as const;
 // Each study retains a reference sheet, never a modified copy of the PDF.
 export const planChoices=[options[0],
+  {id:'north-tv',sheet:5,label:'North · TV wall',date:'16 Dec'},
   {id:'cinema',label:'North · Glass & cinema',date:'Study'},
   {id:'central',label:'North · Entry dining',date:'Study'},
   ...options.slice(1),{id:'sketch',label:'North · Recessed entry',date:'Sketch'}] as const;
@@ -33,16 +35,24 @@ export type Light=keyof typeof lightLabels;
 const light=selection.get('light');
 export const initialLight:Light=light==='late'||light==='night'?light:'day';
 export const selectedPlan=planChoices.find(o=>o.id===selection.get('plan'))??options[0];
+// Structural edits from the plan editor (walls, openings, fittings, stairs, floors).
+const modelParam=readModelEdits(selection.get('model'));
+export const initialModelEdits=modelParam??noEdits;
+export const modelUnreadable=modelParam===null;
 export const sketch=selectedPlan.id==='sketch';
-export const activePlan='sheet' in selectedPlan?selectedPlan:sketch?options[4]:options[0];
-const central=selectedPlan.id==='central',east=selectedPlan.id==='east';
+export const northTv=selectedPlan.id==='north-tv';
+export const central=isCentralPlan(selectedPlan.id);
+export const referencePlan='sheet' in selectedPlan?selectedPlan:sketch?options[4]:options[0];
+// The 16 Dec drawing keeps the placement core and L-stair, not the comparison sheets' switchback.
+export const activePlan=referencePlan.id==='north-tv'?options[0]:referencePlan;
+const east=selectedPlan.id==='east';
 export const switchbackPlan=activePlan.id!=='placement';
 export function designSettings(params:URLSearchParams){
   const doorDesign=readFrontDoor(params);
   return {...readDesign(params,sketch),...readEntry(params),...readPergola(params),...doorDesign,
     ...readEastKitchen(params,east,doorDesign),openWest:switchbackPlan&&params.get('westWall')==='off',
     ...(central||sketch?defaultLiving:readLiving(params)),...readNorthDining(params,selectedPlan.id),
-    centralTv:central&&params.get('centralTv')==='on'};
+    centralTv:northTv||central&&params.get('centralTv')==='on'};
 }
 export const initialDesign=designSettings(selection);
 export const startCentralView=central?Object.entries(centralViews).find(([id])=>id===selection.get('view'))?.[1]:undefined;

@@ -96,6 +96,7 @@ export interface Level {
   openAbove?: Rect; openBelow?: Rect;
   cinema?: boolean;
   central?: boolean;
+  tvPier?: Pick<Rect,'x'|'X'>;
   eastKitchen?: boolean;
   sketch?: boolean;
   stops: Stop[]; dims: Control[]; notes: string;

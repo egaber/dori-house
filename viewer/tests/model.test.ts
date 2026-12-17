@@ -10,14 +10,15 @@ import { roofFloors,roofStyle } from '../src/roofFloor';
 import { roofFloorView } from '../src/levels';
 import { byId,levels,layouts,officeFront,bridgeGuard } from '../src/levels';
 import { clearAt,standing,move,tryStep,stairs,ceilingHoles,floorHoles,floors,basementFlight,gardenUp,onTread,windowTreads,benchSpots,reachableBench,landingGuards,atOffice,onOfficeThreshold,closedOffice } from '../src/navigation';
-import { flightLine,landingLine,metalGuard,railBottom,railTop } from '../src/stairRails';
+import { buildGuards,flightLine,landingLine,metalGuard,railBottom,railTop } from '../src/stairRails';
 import type { Pose,Stair } from '../src/navigation';
 import { inside,item,site,sillOf,trees,wallParts,wallRect } from '../src/plan';
 import type { Id,Pt,Rect } from '../src/plan';
 import { footprint,wardrobeHeight } from '../src/plan';
 import { basementAccess as access,welcomeWall } from '../src/stairAccess';
 import { buildLevel,buildFlight,landingRails,stairsMesh,stairPartition } from '../src/architecture';
-import { frontEntrance,gardenGapCm,visibleWalls } from '../src/gardenDesign';
+import { frontEntrance,gardenGapCm,openingProblem,visibleWalls } from '../src/gardenDesign';
+import { changeOpening } from '../src/edits';
 import { closedCloset } from '../src/atelier';
 import { welcomeBench,benchLayout,paneledCloset,wardrobePanels,withEntry } from '../src/entry';
 import { defaultEntry,entryDepths,northEntry,readEntry,writeEntry } from '../src/homeDesign';
@@ -657,7 +658,7 @@ describe('Bedroom bridge',()=>{
       near(hit(5.9,15.54,1.6,0,1).point.y,ceiling.ffl+ceiling.clear);
       near(hit(6.2,15,5,0,-1).point.y,open?byId.G.ffl:byId.F.ffl);
       assert.equal(hit(6.2,13.4,4,0,-1).object.material,open?p.stairOak:p.oakFloor);
-      assert.equal(hit(6.2,13,byId.F.ffl+railTop,1,0).object.material,!open?p.glass:rail==='glass'?p.stairOak:p.stairRail);
+      assert.equal(hit(6.2,13,byId.F.ffl+railTop,1,0).object.material,!open?p.glass:rail==='glass'?p.glassEdge:p.stairRail);
       assert.equal(hit(5.2,13,byId.F.ffl+EYE,1,0).distance<1.5,!open);
       assert.equal(hit(4.61,15.05,5,0,-1).point.y>byId.F.ffl+.7,!open);
     }
@@ -1213,6 +1214,18 @@ describe('Entry, media, seating and stairwell',()=>{
         assert.equal(meshes(live[0]).some(m=>m.material===p.glass),style==='glass');
       }
     }
+  });
+  it('leaves the glass edge exposed on pitched flights and at the turn',()=>{
+    const p=testPalette(),guard=buildGuards([{line:[[0,0,0],[1,0,.6],[1,0,.95],[1,1,1.55]],side:0}],p);
+    guard.select('glass');
+    const active=meshes(guard.groups.glass);
+    const hit=(x:number,z:number)=>new Raycaster(new Vector3(x,z,-.05),new Vector3(0,0,1),0,.1)
+      .intersectObjects(active,false)[0]?.object.material;
+    const top=railTop+.3;
+    assert.equal(hit(.5,top),p.glassEdge);
+    assert.equal(hit(.5,top-.018),p.glass);
+    assert.equal(hit(.5,top+.01),undefined);
+    assert.equal(hit(1,railTop+.8),p.glassEdge);
   });
   it('keeps iron loops open and upright with rounded ends and alternating rods on flights and landings',()=>{
     const metal=new MeshStandardMaterial();
@@ -1786,6 +1799,47 @@ describe('Walking the model',()=>{
   });
 });
 describe('North entry dining study',()=>{
+  it('keeps the 16 Dec TV wall between sidelights, with central seating and a walkable east dining bay',async()=>{
+    const page=register({namespace:'plan-north-tv'});
+    Object.defineProperty(globalThis,'window',{value:{location:{search:'?plan=north-tv&view=wall&centralTv=off'}},configurable:true});
+    try{
+      const selected:typeof import('../src/options')=await page.import('../src/options.ts',import.meta.url);
+      const model:typeof import('../src/levels')=await page.import('../src/levels.ts',import.meta.url);
+      const nav:typeof import('../src/navigation')=await page.import('../src/navigation.ts',import.meta.url);
+      const space:typeof import('../src/diningSpace')=await page.import('../src/diningSpace.ts',import.meta.url);
+      const g=model.byId.G,d=selected.initialDesign;
+      assert.equal(selected.activePlan.id,'placement');assert.equal(selected.startCentralView?.name,'TV & fireplace');
+      assert.ok(g.central&&d.centralTv);
+      const sofa=g.items.find(i=>i.k==='sofa'&&i.y>11)!;
+      near(sofa.x,centralHearth.x);near(15.94-footprint(sofa).y,3.49);assert.equal(sofa.a,180);
+      const [west,east]=g.items.filter(i=>i.k==='entryArmchair'&&i.y>11);
+      assert.ok(west.x<sofa.x&&sofa.x<east.x);near(west.y,east.y);
+      assert.deepEqual([west.a,east.a],[90,-90]);near(footprint(east).X-footprint(west).x,4.51);
+      const [,door,window]=frontEntrance(g,d)!.wall.gaps;
+      near(door.at,11.37);near(window.at,12.77);near(window.w,3);assert.ok(!window.pass);
+      assert.ok(d.northTable[0]>east.x&&d.northTable[1]>window.at&&d.northTable[1]<window.at+window.w);
+      assert.equal(d.northSeats,6);
+      const [source]=g.walls.filter(w=>w.line===16.05);
+      assert.deepEqual(source.gaps.map(o=>[o.at,o.w,o.h]),[[.94,3,2.8],[4.47,.50,2.8],[6.97,.50,2.8],[8.02,3,2.8]]);
+      const furniture=changeOpening(emptyVariations(),'G:G02-west',{width:60});
+      assert.match(openingProblem(g,{...d,furniture}),/TV wall/);
+      for(const glazing of ['plan','gap30','gap10','panorama'] as const){
+        const [front]=gardenFront(g,glazing);
+        const pier=wallParts(front,g.clear).find(s=>s.type==='wall'&&inside(s.bounds,sofa.x,front.line))!;
+        near(pier.bounds.x,4.97);near(pier.bounds.X,6.97);near(pier.bottom,0);near(pier.top,g.clear);
+        assert.equal(front.gaps.filter(o=>o.pass).length,1);
+        for(const office of ['office','bridge'] as const){
+          const l=model.layouts[office].G,settings={...d,office,glazing,stools:tucked.map(()=>maxPull)};
+          const limits=nav.walkLimits(settings);
+          assert.ok(space.fits(l,settings,space.diningObstacles(l,settings)));
+          for(const s of l.stops)assert.ok(nav.standing(l,...s.pos,limits),s.name);
+          follow(at('G',13.64,11.87),[[6.71,11.87],[8.48,11.87],[8.48,18]],(p,a,b)=>nav.move(p,a,b,limits));
+        }
+      }
+    }finally{
+      Reflect.deleteProperty(globalThis,'window');await page.unregister();
+    }
+  });
   it('replaces the glazing and frame behind the TV with full-height plaster, including in cutaway and Panorama',()=>{
     const g={...byId.G,central:true},p=testPalette(),front=buildGardenFront(g,p)!;
     const {x,X,Y}=footprint(centralHearth),center=centralHearth.x;
@@ -2332,7 +2386,7 @@ describe('Walking the five plan options',()=>{
           const room=arch.buildLevel(g,p,'upholstered',selected.initialDesign);
           const landing=nav.gardenUp.steps.find(t=>!t.v[1])!;
           for(const railing of ['mesh','bars','glass','iron'] as const){
-            const top=railing==='glass'?p.stairOak:p.stairRail;
+            const top=railing==='glass'?p.glassEdge:p.stairRail;
             for(const style of ['original','steel'] as const){
               flight.select!(style,railing);
               const ray=new Raycaster(new Vector3(5.82,landing.h+railTop,-10.14),new Vector3(0,0,-1),0,.25);

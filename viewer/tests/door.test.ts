@@ -166,10 +166,10 @@ describe('Front door design',()=>{
 });
 const units=new Set(['kitchen','fridge','media','closet','entryCloset']);
 // Room beside the drawn door before the next fitted unit or wall, and what stops it.
-const room:Record<string,[number,string|undefined]>={placement:[187,'TV wall'],cinema:[200,undefined],central:[200,undefined],
+const room:Record<string,[number,string|undefined]>={placement:[187,'TV wall'],cinema:[200,undefined],central:[200,undefined],'north-tv':[200,undefined],
   kitchen:[105,'kitchen counter'],living:[108,'TV wall'],north:[113,'kitchen counter'],east:[200,undefined]};
 describe('Front door on every plan',()=>{
-  for(const id of ['placement','cinema','central','kitchen','living','north','east'])it(`${id}: hangs the door, keeps both views standing, walks in and keeps pictures off openings`,async()=>{
+  for(const id of Object.keys(room))it(`${id}: hangs the door, keeps both views standing, walks in and keeps pictures off openings`,async()=>{
     const page=register({namespace:`door-${id}`});
     Object.defineProperty(globalThis,'window',{value:{location:{search:`?plan=${id}`}},configurable:true});
     try{
@@ -207,7 +207,7 @@ describe('Front door on every plan',()=>{
         const runs=span(e.wall);
         runs.slice(1).forEach(([lo],j)=>assert.ok(lo>=runs[j][1]-1e-9,`${id}: overlapping openings`));
       }
-      if(id!=='central'&&id!=='cinema')for(const northSofa of ['plan','glass','garden'] as const)for(const chairLayout of ['tv','sofa','split'] as const){
+      if(!g.central&&!g.cinema)for(const northSofa of ['plan','glass','garden'] as const)for(const chairLayout of ['tv','sofa','split'] as const){
         const limits=nav.walkLimits({...selected.initialDesign,northSofa,chairLayout});
         assert.ok(nav.standing(g,...inside.pos,limits),`${id}: inside view with ${northSofa}/${chairLayout}`);
       }

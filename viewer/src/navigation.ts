@@ -24,6 +24,8 @@ import { basementAccess as access,gardenReturnWall } from './stairAccess';
 import { approach,landing } from './sketchStudy';
 import { flightLines,railBottom,railTop } from './stairRails';
 import { across,acrossRect,acrossRail,basementTop,basementWell,core,coreWell,corePath,crossCore,flightWidth,groundGuard,innerGuard,spine,switchbackSteps,westGuard,westWallFor,westRimFor } from './switchback';
+import { currentEdits,onStructure,pristineWalls } from './structure';
+import { applyStairEdits,recordStairArgs,registerStairs } from './stairEdits';
 
 export const EYE = 1.62, RADIUS = .17;
 export interface Step { r: Rect; h: number; n: number; v: Pt; triangle?:[Pt,Pt,Pt] }
@@ -65,10 +67,12 @@ function stair(lower: Id, upper: Id, path: Pt[], w: number, railSide:1|-1, exter
   }
   // Open the slab wherever a climber needs headroom; also trim the vertical ceiling below it.
   const holes=steps.filter(s=>s.h+2.10>byId[upper].ffl-.24).map(s=>s.r);
-  return {lower,upper,path,w,steps,holes,exterior,railSide};
+  return recordStairArgs({lower,upper,path,w,steps,holes,exterior,railSide},
+    {lower,upper,path:path.map(p=>[...p] as Pt),w,railSide,exterior,topCount});
 }
+// Stairs stay anchored to the drawn walls, even when the plan editor moves a wall.
 function face(id:Id,axis:Wall['axis'],line:number,side:1|-1){
-  const l=byId[id],w=l.walls.find(v=>v.axis===axis&&v.line===line);
+  const l=byId[id],w=pristineWalls(id).find(v=>v.axis===axis&&v.line===line);
   if(!w)throw new Error(`Missing ${id} stair reference wall at ${line}`);
   return l.offset[axis==='x'?1:0]+w.line+side*w.t/2;
 }
@@ -89,7 +93,7 @@ export const gardenWell=rect(atticWest-.45,gardenBay,gardenReturn,gardenLip);
 export const roofWell=rect(atticWest-.45,atticRearY-.45,atticEast+.45,12.47);
 const frontWell=rect(balconyX-.45,frontBay-.90,firstFrontX+.45,frontBay);
 export const basementFlight=stair('B','G',[[2.60,rearY],[rearX,rearY],[rearX,access.lip]],access.width,1,false,access.count);
-export const windowTreads=basementFlight.steps.filter(t=>t.triangle||t.v[1]===1);
+export let windowTreads=basementFlight.steps.filter(t=>t.triangle||t.v[1]===1);
 const placementUp=stair('G','F',[[3.23,rearY],[rearX,rearY],[rearX,gardenLip]],.90,1);
 const frontUp=stair('G','F',[[1.40,frontBay-.45],[firstFrontX,frontBay-.45],[firstFrontX,6.52]],.90,-1);
 const roofUp=stair('F','A',[[atticWest,gardenLip],[atticWest,atticRearY],[atticEast,atticRearY],[atticEast,roofWell.Y]],.90,1);
@@ -155,6 +159,14 @@ export const landingGuards:Record<Id,Rect[]>=sketch?{
     frontGuard],
   A:[rect(roofWell.x,roofWell.Y,atticEast-.45,roofWell.Y+.04)],
 };
+// The plan editor can move, narrow, widen or remove a flight with its well and guards.
+registerStairs(stairs,landingGuards,a=>stair(a.lower,a.upper,a.path,a.w,a.railSide,a.exterior,a.topCount),
+  switchback?[{stair:gardenUp,lines:[westFlight],rects:[westRim]}]:[]);
+function editStairs(){
+  applyStairEdits(currentEdits().stairs);
+  windowTreads=basementFlight.steps.filter(t=>t.triangle||t.v[1]===1);
+}
+editStairs();
 export const soffit=(s:Stair,t:Step)=>t.h-(s.steps[0].h-byId[s.lower].ffl)-.17;
 export function onTread(t:Step,x:number,y:number){
   if(!inside(t.r,x,y))return false;
@@ -227,7 +239,7 @@ export function floorTiles(l:Level,ceiling=false):Tile[] {
   put(ceiling?ceilingHoles(l):floorHoles(l),null);
   return tiles(rs);
 }
-export const floors=new Map<Id,Tile[]>(levels.map(l=>[l.id,floorTiles(l)]));
+export let floors=new Map<Id,Tile[]>(levels.map(l=>[l.id,floorTiles(l)]));
 interface Collider {r:Rect; low:number; high:number; turned?:ReturnType<typeof pieceBox>}
 function guardColliders(line:Point3[]){
   const bands:Collider[]=[];
@@ -243,8 +255,8 @@ function guardColliders(line:Point3[]){
   }
   return bands;
 }
-const colliders=stairs.flatMap(s=>flightLines(s).flatMap(guardColliders));
-const westBands=guardColliders(westFlight);
+let colliders=stairs.flatMap(s=>flightLines(s).flatMap(guardColliders));
+let westBands=guardColliders(westFlight);
 function furnitureColliders(l:Level,items:Item[],entry:EntryDesign=defaultEntry){
   const result:Collider[]=[];
   const add=(r:Rect,b:number,h:number)=>result.push({r:shift(r,...l.offset), low:l.ffl+b,high:l.ffl+h});
@@ -302,11 +314,12 @@ function levelColliders(l:Level){
   return result;
 }
 for(const l of levels)if(l.id!=='F')colliders.push(...levelColliders(l));
-const circulation={
+const circulationFor=()=>({
   office:{floors,first:levelColliders(byId.F)},
   bridge:{floors:new Map(floors).set('F',floorTiles(layouts.bridge.F)),first:levelColliders(layouts.bridge.F)},
-};
-const wallLimits=new WeakMap<Level,{edits:ReturnType<typeof openingEdits>;bounds:Collider[]}>();
+});
+let circulation=circulationFor();
+let wallLimits=new WeakMap<Level,{edits:ReturnType<typeof openingEdits>;bounds:Collider[]}>();
 function enclosureLimits(l:Level,d:Arrangement){
   const edits=openingEdits(d),last=wallLimits.get(l);
   if(last?.edits===edits)return last.bounds;
@@ -319,8 +332,26 @@ function enclosureLimits(l:Level,d:Arrangement){
 const touch=(r:Rect,x:number,y:number,rad:number)=>Math.hypot(x-Math.max(r.x,Math.min(x,r.X)),y-Math.max(r.y,Math.min(y,r.Y)))<rad;
 type WalkDesign=Pick<GardenDesign,'stools'|'glazing'>&Partial<Pick<GardenDesign,'southDining'|'southSetback'>&EntryDesign&PergolaDesign&NorthDiningDesign&LivingDesign>&GroundOptions&Arrangement&{office?:OfficeLayout};
 const northDefault=defaultNorthDining(selectedPlan.id);
+// Plan editor changes mark the walking data stale; rebuild it on first use.
+let stale=false;
+export function ensureNavigation(){
+  if(!stale)return;
+  stale=false;
+  floors=new Map<Id,Tile[]>(levels.map(l=>[l.id,floorTiles(l)]));
+  colliders=stairs.flatMap(s=>flightLines(s).flatMap(guardColliders));
+  westBands=guardColliders(westFlight);
+  for(const l of levels)if(l.id!=='F')colliders.push(...levelColliders(l));
+  circulation=circulationFor();
+  wallLimits=new WeakMap();
+  officeSpan=officeDoor();
+  closedOffice=shift(wallRect(officeFront,officeSpan.lo,officeSpan.hi,.042),...byId.F.offset);
+  defaultLimits=walkLimits(initialDesign);
+  benchSpots=defaultLimits.benches;
+}
+onStructure(()=>{editStairs();stale=true;});
 export function walkLimits({stools,glazing,southDining=sketch?'entry':'west',southSetback=defaultSetback,office=initialOffice,
   northTable,northSeats=northDefault.northSeats,northDiagonal=northDefault.northDiagonal,...choices}:WalkDesign){
+  ensureNavigation();
   northTable??=defaultNorthDining(selectedPlan.id,choices.northSofa).northTable;
   const l=byId.G,settings={...choices,southSetback,southDining};
   const limits=Object.values(layouts[office]).flatMap(room=>
@@ -354,8 +385,9 @@ export function walkLimits({stools,glazing,southDining=sketch?'entry':'west',sou
     limits.push({r:placedRect(i,s.bounds),low:l.ffl,high:l.ffl+.88*(i.editScale??1)});
   return {...circulation[office],garden:limits,benches:seatsFor(entry)};
 }
-const defaultLimits=walkLimits(initialDesign);
-export function clearAt(x:number,y:number,h:number,limits=defaultLimits) {
+let defaultLimits=walkLimits(initialDesign);
+const limitsNow=()=>{ensureNavigation();return defaultLimits;};
+export function clearAt(x:number,y:number,h:number,limits=limitsNow()) {
   const blocked=(c:Collider)=>{
     if(h+.21>=c.high||h+EYE+.10<=c.low||!touch(c.r,x,y,RADIUS))return false;
     if(!c.turned)return true;
@@ -365,14 +397,16 @@ export function clearAt(x:number,y:number,h:number,limits=defaultLimits) {
   };
   return !colliders.some(blocked)&&!limits.first.some(blocked)&&!limits.garden.some(blocked);
 }
-export const standing=(l:Level,x:number,y:number,limits=defaultLimits)=>limits.floors.get(l.id)!.some(s=>inside(s.r,x-l.offset[0],y-l.offset[1]))&&clearAt(x,y,l.ffl,limits);
+export const standing=(l:Level,x:number,y:number,limits=limitsNow())=>limits.floors.get(l.id)!.some(s=>inside(s.r,x-l.offset[0],y-l.offset[1]))&&clearAt(x,y,l.ffl,limits);
 export interface Pose {x:number;y:number;h:number;id:Id}
-const officeSpan=doorSpan(officeFront.gaps[0]);
-export const closedOffice=shift(wallRect(officeFront,officeSpan.lo,officeSpan.hi,.042),...byId.F.offset);
+// The office door can be removed in the plan editor; then the whole front closes.
+const officeDoor=()=>officeFront.gaps[0]?doorSpan(officeFront.gaps[0]):{lo:officeFront.lo,hi:officeFront.hi};
+let officeSpan=officeDoor();
+export let closedOffice=shift(wallRect(officeFront,officeSpan.lo,officeSpan.hi,.042),...byId.F.offset);
 export const atOffice=(p:Pose)=>p.id==='F'&&Math.abs(p.h-byId.F.ffl)<.02&&p.y>=gardenLip&&
   p.x>=officeFront.lo+byId.F.offset[0]&&p.x<=officeFront.hi+byId.F.offset[0];
 export const onOfficeThreshold=(p:Pose)=>touch(closedOffice,p.x,p.y,RADIUS);
-export function tryStep(p:Pose,x:number,y:number,barrier?:Rect,limits=defaultLimits):Pose|undefined{
+export function tryStep(p:Pose,x:number,y:number,barrier?:Rect,limits=limitsNow()):Pose|undefined{
   if(barrier&&touch(barrier,x,y,RADIUS))return;
   let best=-Infinity, id=p.id;
   const consider=(h:number,i:Id)=>{if(h<=p.h+.235 && h>=p.h-.25 && h>best){best=h;id=i;}};
@@ -390,7 +424,7 @@ export function tryStep(p:Pose,x:number,y:number,barrier?:Rect,limits=defaultLim
   if(!Number.isFinite(best)||head-best<EYE+.08||!clearAt(x,y,best,limits))return;
   return {x,y,h:best,id};
 }
-export function move(p:Pose,dx:number,dy:number,barrier?:Rect,limits=defaultLimits):Pose {
+export function move(p:Pose,dx:number,dy:number,barrier?:Rect,limits=limitsNow()):Pose {
   const n=Math.max(1,Math.ceil(Math.hypot(dx,dy)/.055));
   for(let k=0;k<n;k++){
     p=tryStep(p,p.x+dx/n,p.y+dy/n,barrier,limits)??tryStep(p,p.x+dx/n,p.y,barrier,limits)??tryStep(p,p.x,p.y+dy/n,barrier,limits)??p;
@@ -412,8 +446,8 @@ function seatsFor(entry:EntryDesign&Arrangement):BenchSpot[]{
   if(byId.G.cinema)seats.push(cinemaSeat);
   return seats;
 }
-export const benchSpots=defaultLimits.benches;
-export function reachableBench(p:Pose,yaw:number,reach:number,limits=defaultLimits){
+export let benchSpots=defaultLimits.benches;
+export function reachableBench(p:Pose,yaw:number,reach:number,limits=limitsNow()){
   if(Math.abs(p.h-byId[p.id].ffl)>.02)return;
   for(const b of limits.benches){
     if(b.id!==p.id)continue;

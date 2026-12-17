@@ -1,5 +1,6 @@
 import { stop } from './plan';
 import type { Item,Level,Stop } from './plan';
+import { homeGaps,homeItem,homeLine,isAddedItem } from './structure';
 
 export interface LivingDesign {
   northSofa:'plan'|'glass'|'garden';
@@ -25,7 +26,9 @@ export function writeLiving(params:URLSearchParams,d:LivingDesign){
 }
 
 export const sideLiving=(l:Level)=>l.id==='G'&&!l.cinema&&!l.central&&!l.sketch;
-export const northSeat=(l:Level,i:Item)=>sideLiving(l)&&i.y>9&&
+// Identified by the drawn position, so a piece moved in the plan editor keeps its role.
+// Copies added in the editor are ordinary furniture.
+export const northSeat=(l:Level,i:Item)=>sideLiving(l)&&!isAddedItem(i)&&homeItem(i).y>9&&
   (i.k==='sofa'||i.k==='entryArmchair'||i.k==='coffee'||(i.k==='rug'&&i.style===0));
 const face=(i:Item,x:number,y:number,target:Item):Item=>
   ({...i,x,y,a:Math.atan2(target.x-x,y-target.y)*180/Math.PI});
@@ -40,9 +43,10 @@ export function livingPieces(l:Level,items=l.items){
 // Use the fixed north pane on the TV side of the house, not the central garden door.
 export function livingRoom(l:Level,d:LivingDesign){
   const {sofa:couch,chairs:pair,table:coffee,rug:mat}=livingPieces(l);
-  const tv=l.items.find(i=>i.k==='media'&&i.y>9)!;
-  const east=tv.a===-90,wall=l.walls.find(w=>w.axis==='x'&&w.line===16.05)!;
-  const glass=wall.gaps.find(g=>g.id===(east?'G03':'G01'))!;
+  const tv=l.items.find(i=>i.k==='media'&&homeItem(i).y>9)!;
+  const east=tv.a===-90,wall=l.walls.find(w=>w.axis==='x'&&homeLine(w)===16.05)!;
+  // A pane removed in the plan editor still sets where the presets face.
+  const id=east?'G03':'G01',glass=wall.gaps.find(g=>g.id===id)??homeGaps(wall).find(g=>g.id===id)!;
   const x=glass.at+glass.w/2,back=wall.line-wall.t/2-.10,mid=back-1.85;
   const moved=d.northSofa!=='plan',side=east?1:-1,dir=d.northSofa==='garden'?-1:1;
   const sofa=moved?{...couch,x,y:mid+dir*(back-mid-couch.d/2),a:dir===1?0:180}:couch;
@@ -59,7 +63,12 @@ export function livingRoom(l:Level,d:LivingDesign){
     return face(chair,x-side*(east?1.74:1.59),d.chairLayout==='split'?mid:row[j],tv);
   });
   const positions=new Map<Item,Item>([[couch,sofa],[coffee,table],[mat,rug],[pair[0],chairs[0]],[pair[1],chairs[1]]]);
-  return {sofa,chairs,table,rug,tv,east,glass,x,mid,positions};
+  // A preset places the pieces itself; plan editor moves shift them from there.
+  if(moved)for(const [source,placed] of positions){
+    const home=homeItem(source);
+    positions.set(source,{...placed,x:placed.x+source.x-home.x,y:placed.y+source.y-home.y,a:placed.a+source.a-home.a});
+  }
+  return {sofa:positions.get(couch)!,chairs:pair.map(c=>positions.get(c)!),table:positions.get(coffee)!,rug:positions.get(mat)!,tv,east,glass,x,mid,positions};
 }
 export function withLiving(l:Level,d:LivingDesign){
   if(!sideLiving(l)||d.northSofa==='plan')return l.items;

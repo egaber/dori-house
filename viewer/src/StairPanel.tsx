@@ -61,6 +61,6 @@ export function StairPanel({design,select,visit,close}:StairChoices&{visit:(name
       <button onClick={()=>visit(belowBridge.name)}>From below<ArrowUpRight/></button>
     </div>}
     <p className="stairNote">On 01, <b>Bridge</b> opens the office floor to the room below. Its guard uses the selected railing.</p>
-    <p className="stairNote">{design.stairs==='steel'?'Solid oak treads on open black steel supports.':'Oak treads and risers with a stepped plaster underside.'} {design.railing==='glass'?'Clear panels with an oak handrail. The finish changes the fittings.':design.railing==='iron'?'Slim iron bars alternate with tall, rounded loops. The color applies to the entire railing.':'The finish changes the railing, not the stairs.'}</p>
+    <p className="stairNote">{design.stairs==='steel'?'Solid oak treads on open black steel supports.':'Oak treads and risers with a stepped plaster underside.'} {design.railing==='glass'?'Frameless glass with polished edges. The finish changes only the base fittings.':design.railing==='iron'?'Slim iron bars alternate with tall, rounded loops. The color applies to the entire railing.':'The finish changes the railing, not the stairs.'}</p>
   </aside>;
 }

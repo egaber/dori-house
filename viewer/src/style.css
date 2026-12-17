@@ -78,28 +78,38 @@ a.siteReference:focus-visible{outline:2px solid var(--cp-accent);outline-offset:
 .sheetImage{display:block;max-width:100%;max-height:62vh;margin:auto}
 @media(pointer:coarse){.viewport button.mini{display:block!important;bottom:122px;width:82px;padding:6px}}
 @media(pointer:coarse) and (max-height:520px){.viewport button.mini{left:126px;bottom:12px;width:68px}}
-.viewTools{position:absolute;bottom:18px;right:18px;display:flex;align-items:flex-end;gap:8px;pointer-events:none}
-.sceneTools{position:static;pointer-events:auto;gap:0;overflow:hidden}.sceneTools button{border:none;background:var(--cp-panel-strong);border-radius:0;font-weight:550;min-height:38px;min-width:40px;touch-action:manipulation}.sceneTools .immersive{border-left:1px solid var(--cp-border)}
+.viewDock{position:absolute;inset:auto 0 18px;display:flex;flex-direction:column-reverse;align-items:center;gap:8px;pointer-events:none}
+.viewTools{display:flex;align-self:flex-end;margin-right:18px;align-items:flex-end;gap:8px;flex-wrap:wrap;justify-content:flex-end;max-width:calc(100% - 170px)}
+.app[data-design=open] .viewTools{max-width:none}
+.sceneTools{position:static;pointer-events:auto;gap:0;overflow:hidden;flex:none}.sceneTools button{border:none;background:var(--cp-panel-strong);border-radius:0;font-weight:550;min-height:38px;min-width:40px;touch-action:manipulation}.sceneTools .immersive{border-left:1px solid var(--cp-border)}
 .sceneTools button:focus-visible{outline-offset:-3px}
 .sceneTools .saveImage{background:var(--cp-accent);color:var(--cp-accent-fg);white-space:nowrap}
 .sceneTools .saveImage:hover:not(:disabled){background:var(--cp-accent-hover)}
 .sceneTools .saveImage:focus-visible{outline-color:var(--cp-accent-fg)}
 .zoomTools button{padding-inline:8px}.zoomTools .zoomValue{font:600 13px Consolas,"Courier New",Courier,monospace;min-width:56px;padding-inline:4px}
 .lightChoices{display:flex}.lightChoices button[aria-pressed=true]{color:var(--cp-accent);background:var(--cp-highlight)}
-@container (max-width:1060px){
-  .lightChoices button:not([aria-pressed=true]) span,.photoButton span{display:none}
+.sceneTools .realityButton{border-right:1px solid var(--cp-border);white-space:nowrap}
+.sceneTools .realityButton[aria-pressed=true]{background:var(--cp-accent);color:var(--cp-accent-fg)}
+.realityButton[aria-pressed=true]:focus-visible{outline-color:var(--cp-accent-fg)}
+@container (max-width:1250px){.lightChoices button:not([aria-pressed=true]) span{display:none}}
+@container (max-width:950px){.realityButton span{display:none}}
+@container (max-width:1120px){
+  .photoButton span{display:none}
   .sceneTools button{padding-inline:8px}
 }
 @container (max-width:720px){
-  .viewTools{flex-direction:column;right:10px;bottom:12px;gap:6px}
+  .viewDock{bottom:12px}
+  .viewTools{flex-flow:column;margin-right:10px;gap:6px;max-width:none}
 }
-@container (max-width:460px){
+@container (min-width:660px) and (max-width:720px){.realityButton span{display:inline}}
+@container (max-width:550px){
   .lightChoices button span{display:none}
   .sceneTools button{min-width:36px}
 }
-@container (min-width:381px) and (max-width:460px){.saveImage svg{display:none}}
-@container (max-width:380px){.saveImage span{display:none}}
-.toast{left:50%;transform:translateX(-50%);bottom:17px;padding:10px 14px;max-width:min(440px,65%);font-size:13px}
+@container (min-width:425px) and (max-width:460px){.saveImage svg{display:none}}
+@container (max-width:424px){.saveImage span{display:none}}
+@container (max-width:375px){.viewport .mini{bottom:60px}.viewport .joystick{width:80px;height:80px;left:8px;padding:6px}}
+.toast{left:50%;transform:translateX(-50%);bottom:17px;padding:10px 14px;max-width:min(440px,65%);font-size:13px;pointer-events:none}
 .marks{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 .markLines{position:absolute;inset:0;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 0 1.5px var(--cp-surface))}
 .markLines line{stroke-width:2.4;stroke-linecap:round}
@@ -116,7 +126,7 @@ a.siteReference:focus-visible{outline:2px solid var(--cp-accent);outline-offset:
 .app[data-measure=on] .scene{cursor:crosshair}
 .sceneTools.measureTools button[aria-pressed=true]{color:var(--cp-accent);background:var(--cp-highlight)}
 .sceneTools.measureTools button+button{border-left:1px solid var(--cp-border)}
-.measureDock{position:absolute;left:50%;bottom:68px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:6px;max-width:min(560px,calc(100% - 300px));pointer-events:none}
+.measureDock{display:flex;flex-direction:column;align-items:center;gap:6px;max-width:min(560px,calc(100% - 300px))}
 .roomRead,.tapeBar{display:flex;align-items:center;gap:8px;background:var(--cp-panel-strong);border:1px solid var(--cp-border);border-radius:.625rem;font-size:13px;color:var(--cp-text-muted);pointer-events:auto;max-width:100%}
 .roomRead{padding:7px 12px}.roomRead b,.tapeParts b{color:var(--cp-text);font-variant-numeric:tabular-nums}
 .roomRead svg,.tapeBar>svg{width:16px;height:16px;flex:none;color:var(--cp-accent)}
@@ -126,11 +136,37 @@ a.siteReference:focus-visible{outline:2px solid var(--cp-accent);outline-offset:
 .tapeBar button{min-height:32px;min-width:34px;display:inline-flex;align-items:center;justify-content:center;border:none;background:transparent;color:var(--cp-text);border-radius:.5rem}
 .tapeBar button:hover:not(:disabled){background:var(--cp-accent-soft)}.tapeBar button svg{width:16px;height:16px}
 .app:is([data-measure=on],[data-dimensions=on]) .toast{bottom:150px}
-@container (max-width:1060px){.measureTools span{display:none}.measureDock{max-width:calc(100% - 200px)}}
-@container (max-width:720px){.measureDock{bottom:150px;left:12px;transform:none;align-items:flex-start;max-width:calc(100% - 84px)}.tapeParts{display:none}}
-@media(pointer:coarse){.measureDock{bottom:236px}}
+@container (max-width:1120px){.measureTools span{display:none}.measureDock{max-width:calc(100% - 200px)}}
+@container (max-width:720px){.measureDock{align-self:flex-end;margin-right:10px;align-items:flex-end;max-width:calc(100% - 116px)}.tapeParts{display:none}}
+@media(max-height:520px) and (min-width:621px){
+  .viewDock{bottom:8px;gap:4px}
+  .viewTools{flex-flow:row wrap;gap:4px;margin-right:8px}
+  .viewTools button span,.tapeParts{display:none}
+  .viewTools button{min-width:min(5cqw,40px);padding-inline:4px}
+  .viewTools .zoomValue{min-width:48px}
+  .measureDock{flex-direction:row;align-self:flex-end;align-items:center;max-width:calc(100% - 268px);margin-right:76px}
+  .roomRead{padding:4px 8px;font-size:12px}
+}
+@media(pointer:coarse) and (max-height:520px) and (min-width:621px){
+  .viewTools{max-width:calc(100% - 208px)}
+  .measureDock{max-width:calc(100% - 276px)}
+}
+@media(max-height:420px) and (min-width:621px) and (max-width:940px){
+  .sceneChoices{top:6px}
+  .siteControls{top:50px}
+  .siteControls .seg button,.siteControls .siteReference{padding:5px 8px}
+  .viewport button.mini,.viewport .joystick{bottom:6px}
+}
+@media(max-height:420px) and (min-width:621px) and (max-width:740px){
+  .sceneChoices .eyebrow{display:none}
+}
 .splash{position:absolute;inset:0;background:var(--cp-bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:13px;text-align:center;padding:24px}
 .splash h2{font-weight:550}.splash p{color:var(--cp-text-muted);max-width:520px}
+.graphicsProgress{width:min(380px,calc(100% - 32px));padding:24px;text-align:center}
+.graphicsProgress svg.lucide{width:32px;height:32px;color:var(--cp-accent)}
+.graphicsProgress h2{font-size:20px;font-weight:600;margin:12px 0 8px}
+.graphicsProgress p{font-size:14px;line-height:1.5;color:var(--cp-text-muted);margin-bottom:12px}
+.graphicsProgress progress,.splash progress{width:min(220px,100%);height:8px;accent-color:var(--cp-accent)}
 .dest{display:flex;align-items:center;gap:10px;min-width:218px}.destinationIcon{height:37px;width:37px;display:grid;place-items:center;border:1px solid var(--cp-border);border-radius:.625rem;color:var(--cp-accent)}
 .dest label,.levelRead>span{display:block;font-size:9px}.selectWrap{position:relative;display:flex;align-items:center}.selectWrap>svg{position:absolute;right:3px;width:14px;pointer-events:none}
 .selectWrap select{background:var(--cp-bg-elevated);border:0;appearance:none;cursor:pointer;padding:1px 24px 2px 0;font-weight:600;max-width:220px}
@@ -355,7 +391,8 @@ details{margin-top:12px;font-size:12px}summary{cursor:pointer;font-weight:650;co
 }
 @media(max-width:850px) and (orientation:portrait),(max-height:670px) and (orientation:landscape){
   .app[data-design=open] :is(.wallChoices,.hint,.joystick){display:none}
-  .app[data-design=open] .viewTools{bottom:8px;right:8px}
+  .app[data-design=open] .viewDock{bottom:8px}
+  .app[data-design=open] .viewTools{margin-right:8px}
   .app[data-design=open] .sceneTools button{padding:4px 8px}
   .kitchenPanel .compactTabs{display:flex}
   .kitchenTitle>div:first-child,.kitchenPanel[data-moving=false] .stoolControls,.kitchenPanel[data-moving=true] .kitchenFinishes,.kitchenTip{display:none}
@@ -403,13 +440,13 @@ details{margin-top:12px;font-size:12px}summary{cursor:pointer;font-weight:650;co
 .entryStats .entryBaseline{margin-right:auto;margin-left:-6px;color:var(--cp-text-muted)}
 .entryPanel .stairViews button{white-space:nowrap}
 @container (max-width:720px){
-  .app:has(.entryPanel,.pergolaPanel,.livingPanel) .scene{height:calc(100% - 44px)}
-  .app:has(.entryPanel,.pergolaPanel,.livingPanel) .marks{bottom:44px}
-  .app:has(.entryPanel,.pergolaPanel,.livingPanel) .viewTools{flex-direction:row;left:4px;right:4px;bottom:3px;gap:4px;align-items:center;justify-content:safe center;overflow-x:auto;scrollbar-width:none;pointer-events:auto}
-  .app:has(.entryPanel,.pergolaPanel,.livingPanel) .sceneTools{flex:none}
-  .app:has(.entryPanel,.pergolaPanel,.livingPanel) .sceneTools button{min-width:clamp(25px,8cqw,38px);min-height:36px;padding:4px 2px}
-  .app:has(.entryPanel,.pergolaPanel,.livingPanel) .saveImage svg{display:block}
-  .app:has(.entryPanel,.pergolaPanel,.livingPanel) :is(.saveImage,.lightChoices button) span{display:none}
+  .app:has(.entryPanel,.pergolaPanel,.livingPanel,.diningPanel) .scene{height:calc(100% - 44px)}
+  .app:has(.entryPanel,.pergolaPanel,.livingPanel,.diningPanel) .marks{bottom:44px}
+  .app:has(.entryPanel,.pergolaPanel,.livingPanel,.diningPanel) .viewDock{bottom:3px}
+  .app:has(.entryPanel,.pergolaPanel,.livingPanel,.diningPanel) .viewTools{flex-direction:row;align-self:stretch;margin:0 4px;gap:4px;align-items:center;justify-content:safe center;overflow-x:auto;scrollbar-width:none;pointer-events:auto}
+  .app:has(.entryPanel,.pergolaPanel,.livingPanel,.diningPanel) .sceneTools button{min-width:clamp(25px,8cqw,38px);min-height:36px;padding:4px 2px}
+  .app:has(.entryPanel,.pergolaPanel,.livingPanel,.diningPanel) .saveImage svg{display:block}
+  .app:has(.entryPanel,.pergolaPanel,.livingPanel,.diningPanel) :is(.saveImage,.realityButton,.lightChoices button) span{display:none}
 }
 @media(max-width:1180px){
   .mast{gap:8px}.mast .identity,.mast .topActions{min-width:0}
@@ -589,14 +626,6 @@ details{margin-top:12px;font-size:12px}summary{cursor:pointer;font-weight:650;co
 .diningGaps li svg{width:14px;height:14px;flex:none;color:var(--cp-accent)}
 .diningGaps li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .diningGaps li b{margin-left:auto;color:var(--cp-text);font-variant-numeric:tabular-nums}
-@container (max-width:720px){
-  .app:has(.diningPanel) .scene{height:calc(100% - 44px)}
-  .app:has(.diningPanel) .marks{bottom:44px}
-  .app:has(.diningPanel) .viewTools{flex-direction:row;left:4px;right:4px;bottom:3px;gap:4px;align-items:center;justify-content:safe center;overflow-x:auto;scrollbar-width:none;pointer-events:auto}
-  .app:has(.diningPanel) .sceneTools{flex:none}
-  .app:has(.diningPanel) .sceneTools button{min-width:clamp(28px,8.65cqw,38px);min-height:36px;padding:4px}
-  .app:has(.diningPanel) :is(.saveImage,.lightChoices button) span{display:none}
-}
 @media(max-width:850px) and (orientation:portrait),(max-height:670px) and (orientation:landscape){
   .kitchenPanel.diningPanel{max-height:50dvh}
   .diningPanel .kitchenTitle span,.diningPanel .stairNote{display:none}

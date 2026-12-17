@@ -4,6 +4,7 @@ import { byId } from './levels';
 import { diningObstacles,fits } from './diningSpace';
 import { designSettings,selectedPlan } from './options';
 import { restorePlanUrl } from './planStore';
+import { currentEdits,currentEditsRaw,isEmpty } from './structure';
 
 function fitsModel(params:URLSearchParams){
   const settings=designSettings(params);
@@ -11,7 +12,8 @@ function fitsModel(params:URLSearchParams){
     ...settings,office:params.get('office')==='bridge'?'bridge':'office',
   });
   if(!furniture)return false;
-  if(params.has('northTable')&&!moves({furniture})[northSet]){
+  // Plan editor designs place the table freely, like the walls around it.
+  if(params.has('northTable')&&!moves({furniture})[northSet]&&isEmpty(currentEdits())){
     return fits(byId.G,settings,diningObstacles(byId.G,{...settings,furniture}));
   }
   return true;
@@ -47,7 +49,9 @@ function checkOtherBase(address:URL){
 export async function checkedPlanUrl(params:URLSearchParams){
   const address=await restorePlanUrl(params);
   if(!params.has('furniture')&&!params.has('northTable'))return address;
-  const valid=params.get('plan')===selectedPlan.id?fitsModel(params):await checkOtherBase(address);
+  // The model here includes this page's plan editor changes; check other ones separately.
+  const here=params.get('plan')===selectedPlan.id&&(params.get('model')??'')===currentEditsRaw();
+  const valid=here?fitsModel(params):await checkOtherBase(address);
   if(!valid)throw new Error('The object or window edits do not fit this plan. Your current work is unchanged.');
   return address;
 }

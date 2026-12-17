@@ -10,7 +10,8 @@ import type { OfficeLayout } from './options';
 import { floorHoles,landingGuards,shift,stairs,tiles } from './navigation';
 import { southBeds,southWalls } from './south';
 import { northHouse,tableRects } from './northDining';
-import { decodeFurniture,groundWing,movable,moves,northSet,partsOf,pieceBox,piecesFor,type Piece,type Setup,type Variations } from './furniture';
+import { decodeFurniture,groundWing,keepKnown,movable,moves,northSet,partsOf,pieceBox,piecesFor,type Piece,type Setup,type Variations } from './furniture';
+import { currentEdits,isEmpty } from './structure';
 
 type Design=Setup&EntryDesign&GardenDesign&GroundOptions&{office:OfficeLayout};
 type Box=ReturnType<typeof pieceBox>;
@@ -106,6 +107,13 @@ export function variationProblem(d:Design,book:Variations){
 }
 export function readFurniture(raw:string,plan:string,d:Design){
   const known=new Set(Object.values(byId).flatMap(l=>piecesFor(l,d).map(p=>p.key)));
-  const book=decodeFurniture(raw,plan,known,knownOpeningKeys(Object.values(byId)));
-  return book&&!variationProblem(d,book)?book:null;
+  const windows=knownOpeningKeys(Object.values(byId));
+  if(isEmpty(currentEdits())){
+    const book=decodeFurniture(raw,plan,known,windows);
+    return book&&!variationProblem(d,book)?book:null;
+  }
+  // The plan editor places walls and objects freely. Its designs keep their
+  // layouts, ignoring entries for elements that no longer exist.
+  const book=decodeFurniture(raw,plan);
+  return book&&keepKnown(book,known,windows);
 }

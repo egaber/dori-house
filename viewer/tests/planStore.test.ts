@@ -34,7 +34,7 @@ const east={plan:'east',light:'night',glazing:'gap10',worktop:'marble',islandEnd
 
 test('portable JSON retains presets and both inactive edit sets, never the view or a local ref',async()=>{
   const input=new URLSearchParams({...east,view:'sofa',wing:'south',camera:'x',screen:'down',projector:'on',
-    clawpilotTheme:'dark',debug:'true',url:'https://elsewhere.invalid/'});
+    clawpilotTheme:'dark',quality:'insane',debug:'true',url:'https://elsewhere.invalid/'});
   const files=createPlanStore({localStorage:null,sessionStorage:null});
   const json=files.exportJSON('  בית א׳  ',input);
   const item=await files.importJSON(new Blob([json]));
@@ -47,6 +47,7 @@ test('portable JSON retains presets and both inactive edit sets, never the view 
 
 test('base-specific defaults, color formats and v1 moves round-trip exactly',async()=>{
   for(const q of ['plan=sketch&southDining=west','plan=central&centralTv=on&mesh=white',
+    'plan=north-tv','plan=north-tv&northSeats=4&northChairs=diagonal&tvWall=stone',
     'plan=north&light=late&doorColor=abcdef&railing=glass','plan=kitchen&northSofa=glass',
     'plan=cinema&screen=down&projector=on&furniture=1~cinema~B~G-sofa:1:2:-5~G-sofa:4:5:90','plan=living&westWall=off']){
     const p=design(q);p.sort();
@@ -59,6 +60,7 @@ test('malformed options, ignored settings and clamping fail instead of changing 
   for(const q of ['','plan=unknown','plan=east&light=noon','plan=east&light=late&light=night',
     'plan=east&eastOffset=999','plan=east&doorHeight=999','plan=north&worktopWindow=300',
     'plan=sketch&northSeats=6','plan=central&northSofa=glass','plan=cinema&chairLayout=split',
+    'plan=north-tv&centralTv=on','plan=north-tv&northSofa=glass','plan=north-tv&westWall=off',
     'plan=placement&railColor=abcdef&mesh=white','plan=east&stools=1,2,3,4,5,35',
     'plan=east&furniture=1~north~B~~','plan=east&pergolaAngle=86','plan=east&northTable=NaN,2'])
     assert.throws(()=>capturePlan(design(q)),{code:'invalid'},q);
@@ -77,13 +79,13 @@ test('strict import rejects invalid documents and opening edits before model val
   await assert.rejects(importJSON(json,async()=>false),{code:'model'});
 });
 
-test('restoration checks a private copy, keeps only this page and theme, including file:',async()=>{
+test('restoration checks a private copy and keeps the current page, theme and graphics preference, including file:',async()=>{
   for(const base of ['file:///C:/My%20house/index.html','https://example.org/app/']){
-    const current=new URL(base+'?view=sofa&clawpilotTheme=dark&debug=1#old');
+    const current=new URL(base+'?view=sofa&clawpilotTheme=dark&quality=insane&debug=1#old');
     const url=await restorePlanUrl(design(),async p=>{
       assert.equal(p.get('plan'),'placement');p.set('wing','south');
     },current);
-    assert.equal(url.href,base+'?plan=placement&clawpilotTheme=dark');
+    assert.equal(url.href,base+'?plan=placement&clawpilotTheme=dark&quality=insane');
     await assert.rejects(restorePlanUrl(design(),()=>false,current),{code:'model'});
     assert.equal(current.hash,'#old');
   }

@@ -16,6 +16,7 @@ import { changePose,encodeFurniture,FurnitureHistory,groundWing,moves,offsetTo,p
 import type { Moves,Offset,Piece,Slot,Variations,Wing } from './furniture';
 import { layoutProblem,placementTest,readFurniture } from './furnitureSpace';
 import { claimTouches,type FurnitureDrag } from './furnitureDrag';
+import { structureRevision } from './structure';
 import './furniture.css';
 
 type Frame={center:Pt;size:Pt};
@@ -38,7 +39,7 @@ const directions=[['Up',ArrowUp,0,1],['Left',ArrowLeft,-1,0],['Right',ArrowRight
 const Background=memo(function Background({level,design}:{level:Level;design:State}){
   const pattern=useId();
   return <>
-    <Drawing l={level} mini={false} structure {...design}/>
+    <Drawing l={level} mini={false} structure rev={structureRevision()} {...design}/>
     {level.id==='G'&&<circle cx=".95" cy="-1.85" r=".53" className="screenBed"><title>Olive tree</title></circle>}
     <defs><pattern id={pattern} patternUnits="userSpaceOnUse" width=".5" height=".5">
       <circle cx=".25" cy=".25" r=".012" fill="var(--cp-border-strong)"/>

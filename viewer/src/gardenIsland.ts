@@ -83,7 +83,7 @@ function islandPanels(body:Group,p:Palette,fit:{start:number;displayEnd:number;l
 
 function southKitchen(l:Level,p:Palette,group:Group,nodes:Map<Item,Group>){
   const fixed=new Batch();
-  for(const item of l.items)if(item.k==='kitchen'&&item.fit==='sink-niche')
+  for(const item of l.items)if(item.k==='kitchen'&&item.fit==='sink-niche'&&!item.deleted)
     fixed.at(item.x,item.y,0,item.a,()=>wallRun(fixed,item,l.clear,p,false));
   group.add(fixed.finish('South sink and tall cabinets'));
   const i=l.items.find(item=>item.k==='island'&&item.fit==='pine');
@@ -116,13 +116,13 @@ export function buildGardenKitchen(l:Level,p:Palette,nodes=new Map<Item,Group>()
   }
   const runs=[false,true].map(swap=>{
     const run=new Batch();
-    for(const item of l.items)if(item.k==='kitchen'&&isGardenRun(l,item)){
+    for(const item of l.items)if(item.k==='kitchen'&&isGardenRun(l,item)&&!item.deleted){
       run.at(item.x,item.y,0,item.a,()=>{
         run.disc(0,0,.019,item.w*1.29,item.d*1.38,p.shadow);
         wallRun(run,item,l.clear,p,true,swap);
       });
       if(item.fit==='appliance-wall'||item.fit==='return'){
-        const fridge=l.items.find(q=>q.k==='fridge'&&q.fit==='tower');
+        const fridge=l.items.find(q=>q.k==='fridge'&&q.fit==='tower'&&!q.deleted);
         if(fridge){
           const [dx,dy]=placedPoint({...item,x:0,y:0},swap&&item.fit==='appliance-wall'?1.19:0,0);
           run.at(fridge.x+dx,fridge.y+dy,0,fridge.a,()=>tower(run,fridge.w,fridge.d,l.clear,p,true));

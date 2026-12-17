@@ -2,10 +2,11 @@ import { H,V,win,door,entrance,rect as R,item as i,fitted,stop,dim,site,external
 import type { Id, Level, Wall } from './plan';
 import { basementAccess,gardenDivider,gardenReturnWall,welcomeWall,stairSide } from './stairAccess';
 import { core,crossCore } from './switchback';
-import { activePlan,arrange,selectedPlan,sketch } from './options';
+import { activePlan,arrange,central,initialModelEdits,northTv,selectedPlan,sketch } from './options';
+import { applyModelEdits,snapshotLevels } from './structure';
 import { sketchFloors,sketchStops } from './sketchStudy';
 import { cinemaOverview,cinemaSeating,cinemaView,gardenSofa,projectorView } from './cinemaDesign';
-import { centralOverview,centralSeating,centralViews } from './centralDesign';
+import { centralOverview,centralSeating,centralViews,northTvSeating,uncoveredGlass } from './centralDesign';
 import type { OfficeLayout } from './options';
 import { isGardenIsland,islandLayout } from './gardenDesign';
 import { livingViews,sideLiving } from './living';
@@ -45,25 +46,30 @@ const B: Level = {
   dims:[dim('3.36 m bedroom bay',[3.75,15.70],[7.11,15.70]),dim('4.49 m living bay',[7.21,10.72],[11.70,10.72]),dim('1.26 m lightwell',[2.39,16.16],[2.39,17.42])],
   notes:'The lightwell, two bedrooms, washrooms, lounge, apartment and two stair zones are distinct. The dark perimeter beyond the labelled accommodation is left as an unassigned shell. Its outline and registration are provisional. B01-B03 use the lightwell string origin; B04 uses a separate local vertical string.',
 };
-const cinema=selectedPlan.id==='cinema',central=selectedPlan.id==='central';
+const cinema=selectedPlan.id==='cinema';
+const tvPier=northTv?{x:4.97,X:6.97}:undefined;
 const G: Level = {
-  id:'G',name:'Ground floor',subtitle:cinema||central?selectedPlan.label:'Two living wings & garden',ffl:.01,clear:3.16,offset:[0,0],cinema,central,
+  id:'G',name:'Ground floor',subtitle:cinema||central?selectedPlan.label:'Two living wings & garden',ffl:.01,clear:3.16,offset:[0,0],cinema,central,tvPier,
   floor:[R(0,0,6.25,16.16),R(6.25,3,9.44,16.16),R(9.44,6.92,11.97,16.16)],
   deck:[R(0,site.front,site.plotWidth,0),R(6.25,0,15,3),R(9.44,3,15,6.92),R(11.97,6.92,15,16.16),R(0,16.16,15,site.yardEnd)],
   wet:[R(6.68,7.17,8.50,9.22),R(6.95,6.03,9.22,6.92)],raw:[],
   walls:[
-    H(16.05,0,11.97,.22,[win('G01',.94,3,2.8),win('G02',4.48,3,2.8,undefined,true),win('G03',8.02,3,2.8)]),
+    H(16.05,0,11.97,.22,[win('G01',.94,3,2.8),
+      ...(tvPier?uncoveredGlass(win('G02',4.47,3,2.8),tvPier):[win('G02',4.48,3,2.8,undefined,true)]),
+      win('G03',8.02,3,2.8,undefined,northTv)]),
     V(.11,.22,15.94,.22),H(.11,0,6.25,.22,[win('G04',.42,1.70,2.80,undefined,true),win('G05',4.14,1.70,2.80)]),
     V(6.14,.22,3.22,.22,[win('G07',.52,2.18,2.80)]),H(3.11,6.25,9.44,.22,[win('G06',6.56,2.37,2.80,undefined,true)]),
     V(9.33,3.22,7.14,.22,[entrance('G08',4.87),win('G09',6.10,.80,1.60,1.20)]),
-    H(7.045,9.44,11.97,.25),V(11.86,7.17,15.94,.22,[win('G10',8.72,1,1,1),entrance('G11',11.29),win('G12',12.55,.60,2.80),win('G13',15.25,.60,2.80)]),
+    H(7.045,9.44,11.97,.25),V(11.86,7.17,15.94,.22,[win('G10',8.72,1,1,1),
+      ...(northTv?[entrance('G11',11.37),win('G12',12.77,3,2.80)]:
+        [entrance('G11',11.29),win('G12',12.55,.60,2.80),win('G13',15.25,.60,2.80)])]),
     gardenDivider,gardenReturnWall,welcomeWall,
     H(7.045,6.42,9.44,.25),V(6.54,7.17,9.22,.20), H(9.25,6.64,8.59,.10,[door(7.80,.77,-1)]),
     V(8.70,7.17,9.42,.10),H(5.99,6.82,9.22,.10,[door(7.51,.78)]),V(6.86,6.04,6.92,.1),
     V(7.135,5.65,5.94,.65),V(6.635,6.50,6.92,.35),
   ],
   items:[
-    ...(central?centralSeating:cinema?cinemaSeating:[
+    ...(northTv?northTvSeating:central?centralSeating:cinema?cinemaSeating:[
       i('rug',9.55,14.01,3.55,3.14),gardenSofa,i('entryArmchair',8.93,15.40,.89,.86),i('entryArmchair',10.34,15.43,.89,.86),
       i('coffee',9.62,13.66,1.10,.84),i('media',11.61,14.20,1.98,.28,-90,1),
     ]),...central?[]:[i('lamp',7.92,15.73,.40,.18,45,1)],
@@ -77,7 +83,7 @@ const G: Level = {
   stops:[central?centralOverview:cinema?cinemaOverview:stop('Garden living',[11.19,11.75],[8.00,14.32],-.115),southLiving,
     central?stop('Garden kitchen',[4.94,11.49],[1.28,13.42],-.12,83,65):stop('Garden kitchen',[6.32,13.84],[.74,12.74],-.07),
     southKitchen,stop('In the garden',[9.35,21.74],[6.12,15.65],.055),stop('Enclosed bedroom',[9.18,9.70],[10.23,8.32]),
-    stop('Garden entry closets',central?[8.48,14.26]:[8.75,14.26],[9.27,10.88],-.025,84,70),stop('Welcome bench',central?[8.89,13.70]:cinema?[10.18,14.43]:[10.68,14.43],[10.22,10.87],-.038,64),
+    stop('Garden entry closets',central?[8.48,14.26]:[8.75,14.26],[9.27,10.88],-.025,84,70),stop('Welcome bench',northTv?[8.56,13.58]:central?[8.89,13.70]:cinema?[10.18,14.43]:[10.68,14.43],[10.22,10.87],-.038,64),
     southEntry,basementAccess.entryView,basementAccess.view,...southStops],
   dims:[dim('11.97 m garden facade',[0,16.16],[11.97,16.16]),dim('16.16 m projected depth',[0,0],[0,16.16]),dim('3.00 m room cut',[8.75,7.66],[11.75,7.66]),dim('3.15 m room cut',[10.6,7.17],[10.6,10.32]),basementAccess.projection],
   notes:'Owner clarification: the basement stair is open. Its lip projects 0.60 m beyond the living-room wall, flush with the 0.60 m-deep welcome closet beside it. The closet screens the downward flight from the entrance; it does not enclose the landing. The five-step return is modeled with two treads in the turn and three straight treads. The longer stair above is separate. The 0.60 m control is owner-supplied, not a printed stair dimension.',
@@ -200,6 +206,7 @@ A.stops.push(
   roofFloorView,
 );
 if(central)G.stops.splice(1,0,centralViews.dining,centralViews.living,centralViews.layout);
+if(tvPier)G.dims.push(dim('2.00 m north TV wall',[tvPier.x,16.05],[tvPier.X,16.05]));
 const media=G.items.find(i=>i.k==='media');
 if(!sketch)G.items.push(...southFurniture);
 const island=G.items.find(isGardenIsland)!;
@@ -215,7 +222,7 @@ G.stops.push(
   stop('Real site · street',[8.52,-5.36],[5.7,-23.9],.14,65,68),
   stop('South frontage · front house',[10.5,-4.3],[5.5,1.8],.07),
   central?centralViews.wall:media?stop('TV & fireplace',media.a===90?[3.39,12.32]:[8.56,media.y+.24],[media.x,media.y],-.085):cinemaView,
-  stop('Concealed room door',activePlan.id==='placement'||activePlan.id==='living'?[8.78,13.76]:activePlan.id==='east'?[7.98,12.36]:
+  stop('Concealed room door',northTv?[8.56,13.76]:activePlan.id==='placement'||activePlan.id==='living'?[8.78,13.76]:activePlan.id==='east'?[7.98,12.36]:
     activePlan.id==='kitchen'?[7.76,13.52]:[7.86,13.52],[8.105,11.17],-.025),
   mainDoor.id==='G02'?stop('Entrance door',[atDoor,17.93],[atDoor,14.91]):stop('Entrance door',[14.64,atDoor],[11.86,atDoor]),
   stop(insideDoorView,doorInside.pos,doorInside.look,-.06,doorInside.hFov,doorInside.vFov),
@@ -285,3 +292,7 @@ export const layouts:Record<OfficeLayout,Record<Id,Level>>={
       stops:F.stops.map(s=>sketch&&s.name===studyLanding.name?{...s,name:'Bridge landing'}:bridgeViews.get(s)??s)},
   },
 };
+// The plan editor edits these objects in place. Remember the drawn model first,
+// then apply any edits carried by the address or a saved plan.
+snapshotLevels([B,G,F,A,layouts.bridge.G,layouts.bridge.F]);
+applyModelEdits(initialModelEdits);

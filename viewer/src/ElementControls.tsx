@@ -7,7 +7,7 @@ import { sillOf,type Level } from './plan';
 
 const cm=(m:number)=>Math.round(m*100);
 
-function NumberField({label,value,disabled,unit='cm',update}:{label:string;value:number;disabled:boolean;unit?:string;update:(n:number)=>void}){
+export function NumberField({label,value,disabled,unit='cm',update}:{label:string;value:number;disabled:boolean;unit?:string;update:(n:number)=>void}){
   const [text,setText]=useState<string|null>(null),cancel=useRef(false);
   return <label className="editNumber"><span>{label}</span>
     <span><input aria-label={`${label} (${unit})`} type="number" step={1} value={text??value} disabled={disabled}

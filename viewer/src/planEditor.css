@@ -1,0 +1,81 @@
+.mast .modes .cadButton{color:var(--cp-accent)}
+.cadHeader{flex-wrap:wrap;row-gap:6px}
+.cadHeader .cadFloors button,.cadHeader .cadTools button{padding:6px 10px;gap:5px}
+.cadHeader .cadTools svg.lucide,.cadSnap svg.lucide{width:16px;height:16px}
+.cadHeader .cadFloors{margin-left:auto}
+.cadHeader .cadTools{margin-right:auto}
+.cadSnap{display:flex;align-items:center;gap:4px;color:var(--cp-text-muted)}
+.cadSnap select,.cadHeader .cadKind{height:34px;font-size:13px}
+.cadPlan{cursor:default}
+/* Viewpoint pins belong to the walkthrough, not to drawing. */
+.cadPlan .pin,.cadPlan .pinText{display:none}
+.cadVersions h3 bdi{text-transform:none;letter-spacing:0;font-size:12.5px;color:var(--cp-text)}
+.cadPlan[data-tool=wall],.cadPlan[data-tool=floor]{cursor:crosshair}
+.cadPlan:active{cursor:grabbing}
+.cadGrid line{stroke:var(--cp-border);stroke-width:.5px;vector-effect:non-scaling-stroke;opacity:.55;pointer-events:none}
+.cadGrid line.major{stroke:var(--cp-border-strong);opacity:.6}
+.cadLayer [data-cad]{cursor:move}
+.cadLayer rect,.cadLayer circle{vector-effect:non-scaling-stroke}
+.cadPlan[data-tool=wall] .cadLayer *,.cadPlan[data-tool=floor] .cadLayer :not(.cadSlab),.cadPlan[data-tool=select] .cadSlab{pointer-events:none}
+.cadSlab{fill:transparent;stroke:none}
+.cadPlan[data-tool=floor] .cadSlab{fill:var(--cp-accent-soft);fill-opacity:.35;stroke:var(--cp-accent);stroke-width:1px;stroke-dasharray:5 3}
+.cadPlan[data-tool=floor] .cadSlab:hover{fill-opacity:.6}
+.cadSlab.selected{fill:var(--cp-highlight)!important;fill-opacity:.75!important;stroke-width:2px!important}
+.cadStair{fill:transparent;stroke:transparent;stroke-width:2px}
+.cadStair:hover,.cadStair.selected{stroke:var(--cp-accent);stroke-dasharray:6 3;fill:var(--cp-accent-soft);fill-opacity:.35}
+.cadItem rect{fill:transparent;stroke:transparent;stroke-width:1.5px;vector-effect:non-scaling-stroke}
+.cadItem:hover rect{stroke:var(--cp-accent);stroke-dasharray:4 3}
+.cadItem.selected rect{stroke:var(--cp-accent);stroke-width:2px;stroke-dasharray:none;fill:var(--cp-highlight);fill-opacity:.45}
+.cadSet{fill:var(--cp-accent-soft);fill-opacity:.25;stroke:var(--cp-accent);stroke-width:1px;stroke-dasharray:3 3}
+.cadSet:hover,.cadSet.selected{fill-opacity:.55;stroke-width:2px;stroke-dasharray:none}
+.cadWall rect{fill:transparent;stroke:transparent;stroke-width:1.5px}
+.cadWall.added rect{fill:var(--cp-text-muted)}
+.cadWall .cadHit{stroke:transparent;stroke-width:12px;vector-effect:non-scaling-stroke;stroke-linecap:butt}
+.cadWall:hover rect{stroke:var(--cp-accent);fill:var(--cp-accent-soft);fill-opacity:.4}
+.cadWall.selected rect{stroke:var(--cp-accent);stroke-width:2px;fill:var(--cp-accent);fill-opacity:.55}
+.cadGap{stroke-width:1px;cursor:ew-resize}
+.cadGap.window{fill:var(--cp-accent-soft);fill-opacity:.55;stroke:var(--cp-accent)}
+.cadGap.door{fill:var(--cp-surface);fill-opacity:.4;stroke:var(--cp-text-muted);stroke-dasharray:3 2}
+.cadGap.opening{fill:transparent;stroke:var(--cp-text-muted);stroke-dasharray:2 2}
+.cadGap:hover,.cadGap.selected{fill:var(--cp-highlight);fill-opacity:.85;stroke:var(--cp-accent);stroke-width:2px;stroke-dasharray:none}
+.cadOverlay{pointer-events:none}
+.cadHandle{pointer-events:all;fill:var(--cp-bg-elevated);stroke:var(--cp-accent);stroke-width:1.6px;vector-effect:non-scaling-stroke;cursor:grab}
+.cadHandle:hover{fill:var(--cp-accent)}
+.cadHandle.round{cursor:alias}
+.cadGuide{stroke:var(--cp-accent);stroke-width:1px;vector-effect:non-scaling-stroke;stroke-dasharray:3 2}
+.cadDim line{stroke:var(--cp-accent);stroke-width:1px;vector-effect:non-scaling-stroke}
+.cadDim text{fill:var(--cp-accent);font-weight:650;paint-order:stroke;stroke:var(--cp-bg);stroke-width:3px;vector-effect:non-scaling-stroke;font-variant-numeric:tabular-nums}
+.cadDraft{fill:var(--cp-accent);fill-opacity:.35;stroke:var(--cp-accent);stroke-width:1.5px;vector-effect:non-scaling-stroke}
+.cadCursor{fill:none;stroke:var(--cp-accent);stroke-width:1.5px;vector-effect:non-scaling-stroke}
+.cadPanel .pieceChoice select{width:100%}
+.cadProps{display:flex;flex-direction:column;gap:10px}
+.cadProps p,.cadSaved{font-size:12px;color:var(--cp-text-muted)}
+.cadProps .cadMeta{margin-top:-4px;font-variant-numeric:tabular-nums}
+.cadProps>button{justify-content:center}
+.cadProps .removeElement{color:var(--cp-danger)}
+.cadProps .bringBack{color:var(--cp-accent)}
+.cadHelp ul{display:grid;gap:8px;padding-left:16px;font-size:12.5px;color:var(--cp-text-muted)}
+.cadHelp b{color:var(--cp-text)}
+.cadLock{padding:8px 10px;border:1px solid var(--cp-border);border-radius:.625rem;background:var(--cp-surface-soft);color:var(--cp-text);font-size:12.5px}
+.cadAnchor{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--cp-text-muted);font-weight:600}
+.cadAnchor select{height:34px}
+.cadDeleted{border-top:1px solid var(--cp-border);padding-top:12px}
+.cadSaved{margin-top:auto;padding-top:8px;border-top:1px solid var(--cp-border);overflow-wrap:anywhere}
+.cadVersions ol{display:flex;flex-direction:column;gap:6px;list-style:none;padding:0;margin:0}
+.cadVersions li{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--cp-border);border-radius:.625rem;background:var(--cp-surface)}
+.cadVersions li span{display:flex;flex-direction:column;flex:1;min-width:0}
+.cadVersions li b{font-size:12.5px;font-weight:600;overflow-wrap:anywhere}
+.cadVersions li small{font-size:11px;color:var(--cp-text-muted)}
+.cadVersions li em{font-size:11px;font-style:normal;color:var(--cp-accent);font-weight:650}
+.cadVersions li button{flex-shrink:0;min-height:30px;padding:4px 10px}
+@media(max-width:1100px){.cadHeader .longName{display:none}}
+@media(max-width:750px){
+  .cadHeader .cadFloors,.cadHeader .cadTools{margin:0}
+  .cadHeader .cadTools button{padding:6px}
+}
+/* The editors' narrow grid would squeeze the floor buttons; wrap the plan editor's controls instead. */
+@media(max-width:540px){
+  .editHeader.cadHeader{display:flex;padding:6px 8px}
+  .cadHeader .cadSnap select,.cadHeader .cadKind{width:auto}
+  .cadHeader .finishEditing{margin-left:auto}
+}

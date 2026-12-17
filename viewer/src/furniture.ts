@@ -10,6 +10,7 @@ import { sketch } from './options';
 import { party,bay } from './sketchStudy';
 
 import { isDeleted,moves,scaleOf,type Arrangement,type Offset } from './edits';
+import { homeKey } from './structure';
 export * from './edits';
 export type Poses=Arrangement&Partial<LivingDesign>&{southSetback?:number;southDining?:SouthDining};
 export type Setup=Poses&NorthDiningDesign&Partial<EastKitchenDesign&Pick<GardenDesign,'stools'>>;
@@ -31,12 +32,14 @@ const names:Partial<Record<Item['k'],string>>={
 // Style 1 wardrobes complete concealed passages; style 1 media units are fireplace walls.
 export const movable=(i:Item)=>!!names[i.k]&&!(i.style===1&&(i.k==='closet'||i.k==='media'))&&
   !(i.k==='sofa'&&cinemaSeating.includes(i));
-// The source centre survives reordered items, the office/bridge switch and all seating presets.
-export const pieceKey=(l:Level,i:Item)=>`${l.id}-${i.k}-${Math.round(i.x*1000)}-${Math.round(i.y*1000)}`;
+// The source centre survives reordered items, the office/bridge switch, all seating presets
+// and plan editor moves (which keep the drawn position as the key).
+export const pieceKey=(l:Level,i:Item)=>homeKey(i)??`${l.id}-${i.k}-${Math.round(i.x*1000)}-${Math.round(i.y*1000)}`;
 export const turnAngle=(a:number)=>((a%360)+540)%360-180;
 export function shifted(i:Item,delta?:Offset):Item{
   if(!delta)return i;
-  const pose={x:i.x+delta[0]/100,y:i.y+delta[1]/100,a:i.a+delta[2],editScale:scaleOf(delta),deleted:isDeleted(delta)};
+  // A piece removed in the plan editor stays removed in every layout.
+  const pose={x:i.x+delta[0]/100,y:i.y+delta[1]/100,a:i.a+delta[2],editScale:scaleOf(delta),deleted:isDeleted(delta)||!!i.deleted};
   return i.k==='island'?{...i,...pose,sourceAngle:i.sourceAngle??i.a}:{...i,...pose};
 }
 export function pieceBox(i:Item){
@@ -71,7 +74,8 @@ export function piecesFor(l:Level,d:Setup):Piece[]{
     pieces.push({key,source,home,item:shifted(home,edits[key]),label:n===1?name:`${name} ${n}`});
   }
   l.items.forEach((i,j)=>{
-    if(!movable(i))return;
+    // Pieces removed in the plan editor are not part of any layout.
+    if(!movable(i)||i.deleted)return;
     const name=i.k==='patioSeat'&&i.w>1?'Garden sofa':names[i.k]!;
     const prefix=l.id==='G'&&i.y>=0?`${groundWing(i)} `:'';
     add(pieceKey(l,i),i,base[j],prefix+name);

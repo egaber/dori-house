@@ -100,6 +100,8 @@ function walls(l:Level,b:Batch,p:Palette,cap:number,sections:Wall[]){
         interiorFrame(b,w,g,l.clear,cap,p);
         continue;
       }
+      // A doorless opening added in the plan editor has plain plaster returns.
+      if(!g.leaf&&!g.id)continue;
       const lo=g.at,hi=g.at+g.w,s=sillOf(g),top=s+g.h, jamb=g.leaf==='entrance'?.04:.035,mat=g.leaf==='entrance'?p.black:p.coal;
       const panoramic=g.id?.startsWith('Panorama');
       bar(lo,lo+jamb,g.id?.078:w.t+.017,s,g.h,mat);bar(hi-jamb,hi,g.id?.078:w.t+.017,s,g.h,mat);
@@ -432,6 +434,8 @@ export function buildLevel(l:Level,p:Palette,style:ArmchairStyle='upholstered',d
   walls(l,shell,p,10,fixed);walls(l,short,p,.99,fixed);
   const seats=l.items.filter(i=>i.k==='entryArmchair'&&!southSeating.includes(i));
   for(const i of shared.items){
+    // Fittings removed in the plan editor are omitted; loose pieces hide when arranged.
+    if(i.deleted&&!movable(i))continue;
     if(northEntry(l,i)||northSeat(l,i))continue;
     if(southSeating.includes(i)||i.k==='entryArmchair'||(l.id==='G'&&(i.k==='island'||i.k==='kitchen'||(i.k==='fridge'&&i.fit==='tower'))))continue;
     if(movable(i))nodes.set(i,looseModel(i,p,l.clear,`${l.id}: ${i.k}`));
@@ -447,12 +451,15 @@ export function buildLevel(l:Level,p:Palette,style:ArmchairStyle='upholstered',d
   const landing=landingRails(l,p);
   if(landing)group.add(...Object.values(landing.groups));
   const living=sideLiving(l)?buildNorthSeating(l,p,style,{...defaultLiving,...design},nodes):undefined;
-  const armchairs=living?.armchairs??(seats.length?buildArmchairs(seats,p,style):undefined);
-  if(living)furniture.add(living.group);
-  else if(armchairs){
-    seats.forEach((i,j)=>nodes.set(i,armchairs.roots[j]));
-    furniture.add(armchairs.group);
+  // Armchairs outside the north seating preset, including plan editor copies.
+  const loose=living?seats.filter(i=>!northSeat(l,i)):seats;
+  const extra=loose.length?buildArmchairs(loose,p,style):undefined;
+  if(extra){
+    loose.forEach((i,j)=>nodes.set(i,extra.roots[j]));
+    furniture.add(extra.group);
   }
+  if(living)furniture.add(living.group);
+  const armchairs=living&&extra?{...living.armchairs,select:(chairs:ArmchairStyle)=>{living.armchairs.select(chairs);extra.select(chairs);}}:living?.armchairs??extra;
   const kitchen=buildGardenKitchen(l,p,nodes),gardenWall=buildGardenFront(l,p);
   if(kitchen)furniture.add(kitchen.group);
   if(gardenWall){
@@ -469,7 +476,7 @@ export function buildLevel(l:Level,p:Palette,style:ArmchairStyle='upholstered',d
   if(seating)furniture.add(seating.group);
   const central=l.central?buildCentralWall(l,p):undefined;
   if(central){furniture.add(central.group);ceiling.add(central.lights);}
-  const surrounds=l.items.filter(i=>i.k==='media'&&i.style===1).map(i=>{
+  const surrounds=l.items.filter(i=>i.k==='media'&&i.style===1&&!i.deleted).map(i=>{
     const tv=buildTvWall(i,l.clear,p,i===southHearth?1.20:0);
     furniture.add(tv.group);
     return {tv,south:i===southHearth};
@@ -535,8 +542,9 @@ export function buildLevel(l:Level,p:Palette,style:ArmchairStyle='upholstered',d
   if(design.pergola)selectPergola({...defaultPergola,...design});
   const guard=l.id==='F'?buildGuards([{line:landingLine(bridgeGuard),side:0}],p):undefined;
   if(guard){
-    const front=new Batch(),section=new Batch();
-    walls(l,front,p,10,[officeFront]);walls(l,section,p,.99,[officeFront]);
+    // The office front can be removed or reshaped in the plan editor.
+    const front=new Batch(),section=new Batch(),office=l.walls.includes(officeFront)?[officeFront]:[];
+    walls(l,front,p,10,office);walls(l,section,p,.99,office);
     const work=new Group();work.name='Office desks';
     for(const i of officeDesks){
       const desk=looseModel(i,p,l.clear,'Office desk');

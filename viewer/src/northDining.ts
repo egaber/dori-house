@@ -1,7 +1,7 @@
 import { placedRect,rect } from './plan';
 import type { Pt,Rect } from './plan';
 import { readLiving,type LivingDesign } from './living';
-import { entryDining } from './centralDesign';
+import { entryDining,northTvDining } from './centralDesign';
 
 // Oak pedestal on the reference plans, rectangular eight-place table on the sketch.
 export const northTableDiameter=1.20;
@@ -16,14 +16,14 @@ export interface NorthDiningDesign {
 export const northDiningKeys=['northTable','northSeats','northDiagonal'] as const;
 // Plan-local defaults, including the entry bay in the central lounge study.
 export const northDefaults:Record<string,Pt>={
-  placement:[5.15,14.05],central:entryDining,kitchen:[2.05,14.20],living:[2.56,15.00],north:[2.31,14.94],east:[2.31,14.94],sketch:[2.42,14.48],
+  placement:[5.15,14.05],central:entryDining,'north-tv':northTvDining,kitchen:[2.05,14.20],living:[2.56,15.00],north:[2.31,14.94],east:[2.31,14.94],sketch:[2.42,14.48],
 };
 // On the three west-lounge sheets the fixed glass is normally occupied by the dining set.
 const westDining:Pt=[2.27,10.59];
 export function defaultNorthDining(plan?:string|null,sofa:LivingDesign['northSofa']='plan'):NorthDiningDesign{
   const west=plan==='kitchen'||plan==='east'||plan==='north';
   const northTable=west&&sofa!=='plan'?westDining:northDefaults[plan??'placement']??northDefaults.placement;
-  return {northTable,northSeats:plan==='sketch'?8:4,northDiagonal:false};
+  return {northTable,northSeats:plan==='sketch'?8:plan==='north-tv'?6:4,northDiagonal:false};
 }
 
 const round=(v:number)=>Math.round(v*100)/100;
@@ -31,7 +31,8 @@ export function readNorthDining(params:URLSearchParams,plan?:string|null):NorthD
   const d=defaultNorthDining(plan,readLiving(params).northSofa),at=params.get('northTable')?.match(/^(-?\d{1,2}(?:\.\d{1,2})?),(-?\d{1,2}(?:\.\d{1,2})?)$/);
   if(at)d.northTable=[round(+at[1]),round(+at[2])];
   if(plan==='sketch')return d;
-  if(params.get('northSeats')==='6')d.northSeats=6;
+  const seats=params.get('northSeats');
+  if(seats==='4'||seats==='6')d.northSeats=seats==='4'?4:6;
   d.northDiagonal=params.get('northChairs')==='diagonal';
   return d;
 }
@@ -39,7 +40,7 @@ export function writeNorthDining(params:URLSearchParams,d:NorthDiningDesign&Part
   const base=defaultNorthDining(plan,d.northSofa),[x,y]=d.northTable;
   if(x===base.northTable[0]&&y===base.northTable[1])params.delete('northTable');
   else params.set('northTable',`${x.toFixed(2)},${y.toFixed(2)}`);
-  if(d.northSeats===6)params.set('northSeats','6');else params.delete('northSeats');
+  if(d.northSeats!==base.northSeats)params.set('northSeats',String(d.northSeats));else params.delete('northSeats');
   if(d.northDiagonal)params.set('northChairs','diagonal');else params.delete('northChairs');
 }
 

@@ -79,13 +79,14 @@ export async function importJSON(source:Blob|string,validate?:ModelValidator):Pr
 // The page is supplied by the caller, never read from the document. Keep
 // the exact path (including file:), not just the origin, which can be null.
 export async function restorePlanUrl(params:URLSearchParams,validate?:ModelValidator,page=new URL(location.href)){
-  const url=new URL(page.href),theme=url.searchParams.get('clawpilotTheme');
+  const url=new URL(page.href),theme=url.searchParams.get('clawpilotTheme'),quality=url.searchParams.get('quality');
   if(!['http:','https:','file:'].includes(url.protocol))invalid();
   const checked=capturePlan(params);
   await verify(checked,validate);
   url.search=checked.toString();
   url.hash='';
   if(theme==='dark'||theme==='light')url.searchParams.set('clawpilotTheme',theme);
+  if(quality==='insane')url.searchParams.set('quality',quality);
   return url;
 }
 

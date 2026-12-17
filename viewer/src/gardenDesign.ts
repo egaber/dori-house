@@ -9,6 +9,7 @@ import type { FittedKitchen,Gap,Item,Level,Wall } from './plan';
 import { defaultSetback,maxSetback,southFront } from './south';
 import type { SouthDining } from './south';
 import { defaultFrontDoor,doorRanges,doorRoom,fitFrontDoor,isFrontGap,isFrontWall,withFrontDoor,type FrontDoorDesign } from './frontDoor';
+import { editableWindowIds,fixedHeight,homeLine,isAddedWall } from './structure';
 
 export type Island=Extract<FittedKitchen,{k:'island'}>;
 export type KitchenRun=Extract<FittedKitchen,{k:'kitchen'}>;
@@ -103,16 +104,18 @@ export function islandSeats(i:Island,pulls:readonly number[]=tucked){
   return [end(0,1),side(1,.56,1),side(2,1.06,1),side(3,1.06,-1),side(4,.56,-1),end(5,-1)];
 }
 
-export const isGardenWall=(l:Level,w:Wall)=>l.id==='G'&&w.axis==='x'&&w.line===16.05;
-const tallGlass=(g:Gap)=>!!g.id&&!g.leaf&&sillOf(g)===0;
+// The garden facade keeps its glazing options when the plan editor moves it.
+export const isGardenWall=(l:Level,w:Wall)=>l.id==='G'&&w.axis==='x'&&!isAddedWall(w)&&homeLine(w)===16.05;
+const tallGlass=(g:Gap)=>!!g.id&&!g.leaf&&sillOf(g)===0&&!fixedHeight(g);
 
 // Keep the PDF register intact. Only floor-level glazing meets the local ceiling.
 function modelWall(l:Level,w:Wall,pierCm?:number):Wall{
   if(!w.gaps.some(tallGlass))return w;
-  const gaps=w.gaps.map(g=>tallGlass(g)?{...g,h:l.clear}:g);
+  const gaps=w.gaps.map(g=>tallGlass(g)?{...g,h:w.height??l.clear}:g);
   if(pierCm!==undefined)for(let j=1;j<gaps.length;j++){
     const a=gaps[j-1],b=gaps[j];
     if(!tallGlass(a)||!tallGlass(b))continue;
+    if(l.tvPier&&a.at<l.tvPier.x&&b.at>=l.tvPier.X)continue;
     // Widen both openings equally, keeping the pier centre and outer jambs fixed.
     const extra=Math.max(0,b.at-(a.at+a.w)-pierCm/100)/2;
     a.w+=extra;b.at-=extra;b.w+=extra;
@@ -154,10 +157,12 @@ function gardenGlazing(l:Level,glazing:Glazing,worktopWindow?:number){
   const glass=win('Panorama',lo+t,hi-lo-2*t,l.clear,0,true);
   return [H(line,lo,hi,t,[{...glass,slider:l.central?centralSlider():{lo:4.62,hi:7.35}}])];
 }
+const gardenPier=(l:Level,centralTv?:boolean)=>l.tvPier??(l.central&&centralTv?footprint(centralHearth):undefined);
 export function gardenFront(l:Level,glazing:Glazing,worktopWindow?:number,design:GroundOptions&Arrangement={}){
   const front=gardenGlazing(l,glazing,worktopWindow);
   // Set the outer jambs first. A narrow-pier preset must never widen a window back into the TV wall.
-  return front.map(w=>editedWall(l,l.central&&design.centralTv?{...w,gaps:w.gaps.flatMap(uncoveredGlass)}:w,design));
+  const pier=gardenPier(l,design.centralTv);
+  return front.map(w=>editedWall(l,pier?{...w,gaps:w.gaps.flatMap(g=>uncoveredGlass(g,pier))}:w,design));
 }
 export function gardenGapCm(l:Level){
   for(const w of gardenFront(l,'plan')){
@@ -189,6 +194,8 @@ export function knownOpeningKeys(levels:Iterable<Level>){
       if(l.central)walls.push(...gardenFront(l,mode,undefined,{centralTv:true}));
     }
     for(const w of walls)for(const g of w.gaps)if(glazedGap(g))keys.add(openingKey(l.id,g.id));
+    // Openings moved or removed in the plan editor keep their Windows edits.
+    for(const id of editableWindowIds(l.id))keys.add(openingKey(l.id,id));
   }
   return keys;
 }
@@ -198,7 +205,7 @@ export function openingProblem(l:Level,d:WindowDesign){
   function check(w:Wall,centralTv=false){
     const keys=w.gaps.filter(glazedGap).map(g=>openingKey(l.id,g.id)).filter(key=>pending.has(key));
     if(!keys.length)return '';
-    const blocked=l.central&&centralTv&&isGardenWall(l,w)?footprint(centralHearth):undefined;
+    const blocked=isGardenWall(l,w)?gardenPier(l,centralTv):undefined;
     const error=wallProblem(l,w,d,blocked);
     if(!error)for(const key of keys)pending.delete(key);
     return error;
