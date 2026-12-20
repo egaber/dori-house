@@ -73,9 +73,11 @@ html[data-theme=dark] .app[data-appearance=studio]{
   .app[data-appearance=classic] .topActions .iconButton{width:30px}
   .app[data-appearance=classic] .lightTools .copyImage span{display:none}
 }
-@media(max-width:370px){
+@media(max-width:448px){
   .app[data-appearance=classic] .topActions .kitchenButton span{display:none}
   .app[data-appearance=classic] .topActions .kitchenButton svg{display:block}
+}
+@media(max-width:370px){
   .app[data-appearance=classic] .lightTools button{padding-inline:4px;min-width:29px}
 }
 @media(max-height:700px) and (max-width:620px),(max-height:350px) and (max-width:940px){
@@ -109,22 +111,22 @@ html[data-theme=dark] .app[data-appearance=studio]{
 }
 @container (max-width:720px){
   .app[data-appearance=classic][data-design=open] .viewport .joystick{bottom:56px}
-  .app[data-appearance=classic]:has(.solarPanel) .viewTools{
+  .app[data-appearance=classic]:has(.solarPanel,.parkingPanel) .viewTools{
     --key:min(38px,calc((100cqw - 68px)/15));flex-flow:row nowrap;margin:0 4px;gap:2px;
   }
-  .app[data-appearance=classic]:has(.solarPanel) .viewTools button{min-width:var(--key);min-height:34px;padding-inline:0}
-  .app[data-appearance=classic]:has(.solarPanel) .viewTools span{display:none}
+  .app[data-appearance=classic]:has(.solarPanel,.parkingPanel) .viewTools button{min-width:var(--key);min-height:34px;padding-inline:0}
+  .app[data-appearance=classic]:has(.solarPanel,.parkingPanel) .viewTools span{display:none}
 }
 @container (max-width:479px){
-  .app[data-appearance=classic]:has(.solarPanel) .viewport .joystick{bottom:88px}
-  .app[data-appearance=classic]:has(.solarPanel) .scene{height:calc(100% - 80px)}
-  .app[data-appearance=classic]:has(.solarPanel) .marks{bottom:80px}
-  .app[data-appearance=classic]:has(.solarPanel) .viewTools{--key:min(38px,calc((100cqw - 12px)/9));flex-wrap:wrap}
-  .app[data-appearance=classic]:has(.solarPanel) .lightTools{flex-basis:100%;justify-content:center}
+  .app[data-appearance=classic]:has(.solarPanel,.parkingPanel) .viewport .joystick{bottom:88px}
+  .app[data-appearance=classic]:has(.solarPanel,.parkingPanel) .scene{height:calc(100% - 80px)}
+  .app[data-appearance=classic]:has(.solarPanel,.parkingPanel) .marks{bottom:80px}
+  .app[data-appearance=classic]:has(.solarPanel,.parkingPanel) .viewTools{--key:min(38px,calc((100cqw - 12px)/9));flex-wrap:wrap}
+  .app[data-appearance=classic]:has(.solarPanel,.parkingPanel) .lightTools{flex-basis:100%;justify-content:center}
 }
 @media(max-height:420px) and (orientation:landscape){
-  .app[data-appearance=classic]:has(.solarPanel) .mast .modes{display:none}
-  .app[data-appearance=classic]:has(.solarPanel) .dock{min-height:0;padding-block:4px}
+  .app[data-appearance=classic]:has(.solarPanel,.parkingPanel) .mast .modes{display:none}
+  .app[data-appearance=classic]:has(.solarPanel,.parkingPanel) .dock{min-height:0;padding-block:4px}
 }
 @media(max-width:850px),(max-height:670px){
   .app[data-appearance=classic]:has(.cabinetBar) :is(.sceneChoices,.siteControls,.dock>.wallChoices,.dock>.wallChoice,.dock>.setback){display:none}
@@ -492,7 +494,12 @@ html[data-theme=dark] .app[data-appearance=studio]{
   .app[data-appearance=studio] .studioPanel{max-height:34dvh}
 }
 @media(max-height:650px) and (orientation:portrait){
-  .app:has(.solarPanel) .studioDock{display:none}
+  .app:has(.solarPanel) .studioDock,.app[data-appearance=classic]:has(.parkingMap) .dock{display:none}
+}
+@media(max-width:520px) and (orientation:portrait){
+  .app:has(.parkingMap) .studioDock{display:none}
+  .app[data-appearance=studio] .parkingPanel{padding-top:0;padding-bottom:calc(12px + env(safe-area-inset-bottom));scroll-padding-top:48px}
+  .app[data-appearance=studio] .parkingPanel .kitchenTitle{position:sticky;top:0;z-index:1;background:var(--paper);padding-top:4px}
 }
 @container stage (max-width:1000px){
   .app[data-appearance=studio] .measureTools span,.app[data-appearance=studio] .realityButton:not([aria-pressed=true]) span{display:none}
@@ -586,7 +593,7 @@ html[data-theme=dark] .app[data-appearance=studio]{
 }
 @container stage (max-height:390px){
   .app[data-appearance=studio] .viewport button.mini{display:none!important}
-  .app[data-appearance=studio]:has(.solarPanel) .locationTitle,.app[data-appearance=studio]:has(.solarPanel)>.viewport::before{display:none}
+  .app[data-appearance=studio]:has(.solarPanel,.parkingPanel) .locationTitle,.app[data-appearance=studio]:has(.solarPanel,.parkingPanel)>.viewport::before{display:none}
   .locationTitle{left:var(--edge)}
   .locationPicker{font-size:22px;margin-bottom:0}
   .floorStack{padding:2px;gap:0}

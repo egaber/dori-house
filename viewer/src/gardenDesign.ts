@@ -2,7 +2,7 @@ import { H,footprint,rect,sillOf,win } from './plan';
 import { openingEdits,openingKey,type Arrangement } from './edits';
 import { editedWall,glazedGap,wallOpenings,wallProblem } from './openings';
 import { eastFront } from './cinemaDesign';
-import { centralHearth,centralSlider,tvHeightRange,tvTransom,uncoveredGlass,withCentralWall,type CentralDesign } from './centralDesign';
+import { centralHearth,centralSlider,tvTop,tvTransom,uncoveredGlass,withCentralWall,type CentralDesign } from './centralDesign';
 import { kitchenFront,withEastKitchen,withWorktopWindow,type EastKitchenDesign } from './eastKitchen';
 import { hasWestWall,westWallFor,type SwitchbackDesign } from './switchback';
 import type { FittedKitchen,Gap,Item,Level,Wall } from './plan';
@@ -26,22 +26,23 @@ export interface GardenDesign {
   southSetback:number;
   stools:readonly number[];
 }
-export function readDesign(params:URLSearchParams,sketch=false):GardenDesign{
+export function readDesign(params:URLSearchParams,plan=params.get('plan')):GardenDesign{
   const end=params.get('islandEnd'),glazing=params.get('glazing'),stools=params.get('stools')?.split(',').map(Number);
+  const dining=params.get('southDining');
   const setback=params.get('southSetback');
   const cm=setback&&/^\d+$/.test(setback)?Number(setback):defaultSetback;
   return {
     islandEnd:end==='oak'||end==='fluted'?end:'waterfall',
     worktop:params.get('worktop')==='marble'?'marble':'quartz',
-    southDining:params.get('southDining')==='island'?'island':sketch&&params.get('southDining')!=='west'?'entry':'west',
+    southDining:plan==='main'?'entry':dining==='island'?'island':plan==='sketch'&&dining!=='west'?'entry':'west',
     southSetback:cm<=maxSetback?cm:defaultSetback,
     islandFront:params.get('islandFront')==='glass'?'glass':'oak',
-    glazing:glazing==='panorama'||glazing==='gap30'||glazing==='gap10'?glazing:'plan',
+    glazing:glazing==='panorama'||plan!=='main'&&(glazing==='gap30'||glazing==='gap10')?glazing:'plan',
     stools:stools?.length===6&&stools.every(n=>Number.isInteger(n)&&n>=0&&n<=maxPull)?stools:tucked,
   };
 }
-export function writeDesign(params:URLSearchParams,d:GardenDesign,sketch=false){
-  const defaults=readDesign(new URLSearchParams(),sketch);
+export function writeDesign(params:URLSearchParams,d:GardenDesign,plan=params.get('plan')){
+  const defaults=readDesign(new URLSearchParams(),plan);
   for(const key of ['islandEnd','worktop','islandFront','glazing','southDining'] as const){
     if(d[key]===defaults[key])params.delete(key);else params.set(key,d[key]);
   }
@@ -109,9 +110,9 @@ export function islandSeats(i:Island,pulls:readonly number[]=tucked){
 export const isGardenWall=(l:Level,w:Wall)=>l.id==='G'&&w.axis==='x'&&!isAddedWall(w)&&homeLine(w)===16.05;
 const tallGlass=(g:Gap)=>!!g.id&&!g.leaf&&sillOf(g)===0&&!fixedHeight(g);
 
-// Keep the PDF register intact. Only floor-level glazing meets the local ceiling.
+// Extend floor-level glazing to the local ceiling without changing the PDF register.
 function modelWall(l:Level,w:Wall,pierCm?:number):Wall{
-  if(!w.gaps.some(tallGlass))return w;
+  if(l.main&&l.id==='A'||!w.gaps.some(tallGlass))return w;
   const gaps=w.gaps.map(g=>tallGlass(g)?{...g,h:w.height??l.clear}:g);
   if(pierCm!==undefined)for(let j=1;j<gaps.length;j++){
     const a=gaps[j-1],b=gaps[j];
@@ -156,7 +157,7 @@ function gardenGlazing(l:Level,glazing:Glazing,worktopWindow?:number){
   if(!walls.length)return [];
   const {lo,line,t}=walls[0],hi=walls[walls.length-1].hi;
   const glass=win('Panorama',lo+t,hi-lo-2*t,l.clear,0,true);
-  return [H(line,lo,hi,t,[{...glass,slider:l.central?centralSlider():{lo:4.62,hi:7.35}}])];
+  return [H(line,lo,hi,t,[{...glass,slider:l.main?centralSlider(7.90):l.central?centralSlider():{lo:4.62,hi:7.35}}])];
 }
 const gardenPier=(l:Level,centralTv?:boolean)=>l.tvPier??(l.central&&centralTv?footprint(centralHearth):undefined);
 export function gardenFront(l:Level,glazing:Glazing,worktopWindow?:number,design:GroundOptions&Arrangement={}){
@@ -166,8 +167,8 @@ export function gardenFront(l:Level,glazing:Glazing,worktopWindow?:number,design
   return front.map(w=>{
     if(!pier)return editedWall(l,w,design);
     const wall=editedWall(l,{...w,gaps:w.gaps.flatMap(g=>uncoveredGlass(g,pier))},design);
-    const sill=(design.tvHeight??tvHeightRange.max)/100,head=Math.min(w.height??l.clear,tvHeightRange.max/100);
-    if(sill>=head||pier.x<w.lo||pier.X>w.hi)return wall;
+    const sill=tvTop(l,design.tvHeight),head=Math.min(w.height??l.clear,l.clear);
+    if(l.main||sill>=head||pier.x<w.lo||pier.X>w.hi)return wall;
     const glass=win(tvTransom,pier.x,pier.X-pier.x,head-sill,sill);
     return {...wall,gaps:[...wall.gaps,glass].sort((a,b)=>a.at-b.at)};
   });
@@ -176,7 +177,7 @@ export function gardenGapCm(l:Level){
   for(const w of gardenFront(l,'plan')){
     for(let j=1;j<w.gaps.length;j++){
       const a=w.gaps[j-1],b=w.gaps[j];
-      if(tallGlass(a)&&tallGlass(b))return Math.round((b.at-a.at-a.w)*100);
+      if(tallGlass(a)&&tallGlass(b)&&!(l.tvPier&&a.at<l.tvPier.x&&b.at>=l.tvPier.X))return Math.round((b.at-a.at-a.w)*100);
     }
   }
 }

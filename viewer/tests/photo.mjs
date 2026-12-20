@@ -17,6 +17,7 @@ try{
   });
   page.on('request',r=>{if(/^https?:/.test(r.url()))requests.push(r.url());});
   const url=pathToFileURL(fileURLToPath(new URL('../../Dori House.html',import.meta.url)));
+  url.searchParams.set('plan','placement');
   if(reality)url.searchParams.set('quality','insane');
   await page.goto(url.href);
   // Cold WebGL shader compilation on software renderers can outlast a normal interaction.

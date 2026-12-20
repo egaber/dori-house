@@ -1,4 +1,4 @@
-import { northSet,seatParts,type SeatDesign } from './furniture';
+import { northSet,seatParts,southSet,type SeatDesign } from './furniture';
 import { frontBody,islandLayout } from './gardenDesign';
 import type { Item } from './plan';
 
@@ -21,7 +21,7 @@ export function PieceMark({i,id,design,label,selected=false,blocked=false,intera
   const {w,d,x,y,a,k,style,editScale=1}=i;
   const hob=i.k==='island'?(i.fit==='oak'?islandLayout(i):frontBody(i)).hob:null;
   const chair=k==='armchair'||k==='entryArmchair'||k==='lounge'||k==='sofa'||k==='patioSeat';
-  const oval=k==='coffee'||k==='patioTable'||k==='dining'&&!(id===northSet&&design?.northSeats===8)||k==='plant'||k==='hamper'||k==='lamp'||(k==='rug'&&style!==0);
+  const oval=k==='coffee'||k==='patioTable'||k==='dining'&&!(id===northSet&&design?.northSeats===8||id===southSet&&w!==d)||k==='plant'||k==='hamper'||k==='lamp'||(k==='rug'&&style!==0);
   return <g transform={pieceTransform(i)} className={`pieceMark ${k}${selected?' selected':''}${blocked?' blocked':''}`}
     data-piece={interactive?id:undefined} data-pose={`${x.toFixed(3)},${y.toFixed(3)},${a.toFixed(2)}`} aria-label={label}>
     <title>{label} · {Math.round(w*editScale*100)} × {Math.round(d*editScale*100)} cm</title>

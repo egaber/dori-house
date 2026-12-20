@@ -2,6 +2,8 @@ import type { Gap,Id,Item,Level,Rect,Wall } from './plan';
 import type { GlassStyle } from './edits';
 import { catalog,isCatalogId,validCatalogSize } from './catalog';
 import { installed } from './plan';
+import { mainPlan } from './plans';
+import { fitsMainStair } from './stairEdits';
 
 // Structural edits from the plan editor. Every element is addressed by its
 // original geometry, so a saved design still opens after unrelated model
@@ -101,7 +103,7 @@ function validSlab(v:unknown):v is NewSlab{
     fields(v,{id:()=>true,level:()=>true,kind:()=>true,x:coord,y:coord,X:coord,Y:coord})&&
     coord(v.x)&&coord(v.y)&&coord(v.X)&&coord(v.Y)&&(v.x as number)<(v.X as number)&&(v.y as number)<(v.Y as number);
 }
-export function validModelEdits(doc:unknown):doc is ModelEdits{
+export function validModelEdits(doc:unknown,main=mainPlan):doc is ModelEdits{
   if(!plain(doc))return false;
   let count=0;
   for(const [key,value] of Object.entries(doc)){
@@ -110,6 +112,7 @@ export function validModelEdits(doc:unknown):doc is ModelEdits{
       if(!plain(value))return false;
       for(const [ref,e] of Object.entries(value)){
         if(++count>4000||!pattern.test(ref)||!plain(e)||!Object.keys(e).length||!fields(e,edit as Record<string,(x:unknown)=>boolean>))return false;
+        if(main&&key==='stairs'&&!fitsMainStair(ref,e))return false;
       }
     }else if((lists as readonly string[]).includes(key)){
       if(!Array.isArray(value)||value.length>500)return false;
@@ -139,12 +142,12 @@ export function writeModelEdits(doc:ModelEdits){
   for(const s of lists)if(doc[s]?.length)trimmed[s]=doc[s];
   return JSON.stringify(canonical(trimmed));
 }
-export function readModelEdits(raw:string|null|undefined):ModelEdits|null{
+export function readModelEdits(raw:string|null|undefined,main=mainPlan):ModelEdits|null{
   if(!raw)return noEdits;
   if(raw.length>400000)return null;
   try{
     const doc:unknown=JSON.parse(raw);
-    return validModelEdits(doc)?canonical(doc) as ModelEdits:null;
+    return validModelEdits(doc,main)?canonical(doc) as ModelEdits:null;
   }catch(e){
     if(e instanceof SyntaxError)return null;
     throw e;
@@ -353,6 +356,8 @@ function build(doc:ModelEdits){
 // Apply a whole document (never a delta), so undo is a plain re-apply.
 export function applyModelEdits(doc:ModelEdits){
   if(!snapshotTaken)throw new Error('Take the structure snapshot first.');
+  if(mainPlan&&doc.stairs&&Object.entries(doc.stairs).some(([key,e])=>!fitsMainStair(key,e)))
+    throw new Error('The selected width and alignment leave too little room for the measured stair runs.');
   restore();
   build(doc);
   current=doc;raw=writeModelEdits(doc);revision++;

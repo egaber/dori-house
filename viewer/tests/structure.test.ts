@@ -1,3 +1,4 @@
+import './placement';
 import assert from 'node:assert/strict';
 import { afterEach,describe,it } from 'node:test';
 import { register } from 'tsx/esm/api';

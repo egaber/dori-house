@@ -1,4 +1,5 @@
 import type { GlassStyle } from './edits';
+import { mainPlan } from './plans';
 
 // Level-local metres: x is sheet-right and y is sheet-up. Elevations are finished floors.
 export type Id = 'B' | 'G' | 'F' | 'A';
@@ -15,6 +16,8 @@ export interface Wall {
 }
 export const H = (line: number, lo: number, hi: number, t: number, gaps: Gap[] = [], height?: number): Wall => ({ axis: 'x', line, lo, hi, t, gaps, height });
 export const V = (line: number, lo: number, hi: number, t: number, gaps: Gap[] = [], height?: number): Wall => ({ axis: 'y', line, lo, hi, t, gaps, height });
+export const glassRail=(axis:Wall['axis'],line:number,lo:number,hi:number,height=1.02):Wall=>
+  ({axis,line,lo,hi,t:.08,height,gaps:[],guard:'glass'});
 export const interiorHeight = 2.40;
 // Positive swing is toward increasing plan Y on a horizontal wall, X on a vertical wall.
 export const door = (at:number,w=.84,swingSide:1|-1=1,leaf:Exclude<DoorKind,'entrance'>='interior'):Gap =>
@@ -102,15 +105,22 @@ export interface Level {
   tvPier?: Pick<Rect,'x'|'X'>;
   eastKitchen?: boolean;
   sketch?: boolean;
+  main?: boolean;
   stops: Stop[]; dims: Control[]; notes: string;
 }
 export const site = {
-  plotWidth:15, yardEnd:28.1, front:-5.8, yardFeature:rect(1.0,23.65,8.0,27.15),
-  // The narrow street-side basin is illustrative, not the dimensioned rear pool.
-  southPool:rect(.45,-5.08,6.95,-3.28),
+  plotWidth:mainPlan?15.40:15, yardEnd:28.1, front:mainPlan?-5.855:-5.8, yardFeature:rect(1.0,23.65,8.0,27.15),
+  southPool:mainPlan?rect(.22,-5.30,6.72,-3.10):rect(.45,-5.08,6.95,-3.28),
 };
-export const pools=[site.yardFeature,site.southPool];
-export const southLawns=[rect(0,-2.95,7.48,-.72),rect(9.55,site.front,site.plotWidth,3.05),rect(12,3.05,site.plotWidth,6.92)];
-export const externalWell = rect(11.9,7.15,13.21,17.62);
-export const rearWell = rect(.2,16.16,11.70,17.42);
-export const trees = [[2.08,21.05,3.68,42],[12.35,24.88,4.3,353],[13.88,19.73,2.92,79],[.95,-1.85,2.85,92]] as const;
+export const pools=mainPlan?[site.southPool]:[site.yardFeature,site.southPool];
+export const southLawns=mainPlan?[rect(0,-1.858,2.07,-1.18),rect(2.07,-1.858,9.09,0),rect(8.30,-4.755,9.09,-1.858)]:
+  [rect(0,-2.95,7.48,-.72),rect(9.55,site.front,site.plotWidth,3.05),rect(12,3.05,site.plotWidth,6.92)];
+export const rearLawn=mainPlan?rect(0,21.22,9.75,site.yardEnd):rect(0,20.25,15,site.yardEnd);
+export const externalWell=mainPlan?rect(11.89,7.12,13.67,15.96):rect(11.9,7.15,13.21,17.62);
+export const rearWell=mainPlan?rect(.20,16.16,6.77,17.44):rect(.2,16.16,11.70,17.42);
+export const frontWells=mainPlan?[rect(.20,-.98,1.87,0),rect(9.49,1.82,11.69,3.00)]:[];
+export const mainWells=[rearWell,externalWell,...frontWells];
+// Attic-local opening over the first-floor service balcony, also cut through the tiles.
+export const mainServiceVoid=rect(.90,3.88,2.48,6.58);
+export const trees=mainPlan?[[2.08,22.05,3.68,42],[7.35,24.88,4.3,353],[.95,-1.85,2.85,92]] as const:
+  [[2.08,21.05,3.68,42],[12.35,24.88,4.3,353],[13.88,19.73,2.92,79],[.95,-1.85,2.85,92]] as const;

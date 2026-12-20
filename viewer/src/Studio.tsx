@@ -69,6 +69,7 @@ const elevations={
   living:'M5 11V7a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v4M14 4v10M3 10a2 2 0 0 1 2 2v4h18v-4a2 2 0 0 1 4 0v5a3 3 0 0 1-3 3H4a3 3 0 0 1-3-3v-5a2 2 0 0 1 2-2M5 20v2m18-2v2',
   dining:'M14 2v3m-5 4a5 4 0 0 1 10 0zM7 13h14m-7 0v9m-4 0h8M2 10v12m0-5h6v5m18-12v12m0-5h-6v5',
   entry:'M3 22h22M6 22V3h16v19M9 22V11a5 5 0 0 1 10 0v11m-3-7v2',
+  parking:'M3 18V12l2-2 2-6h14l2 6 2 2v6H3zM5 10h18M5 18v3h4v-3m10 0v3h4v-3M6 13l3 1m13-1-3 1m-7 1h4M2 9l3 1m18 0 3-1',
   stairs:'M2 22h6v-5h6v-5h6V7h6M3 15 19 2h6M5 13.5V22m12-18v8',
   pergola:'M2 7h24M5 7v15M23 7v15M2 4h24M6 2v4m8-4v4m8-4v4M5 13l6-6m12 6-6-6M2 22h24',
 };

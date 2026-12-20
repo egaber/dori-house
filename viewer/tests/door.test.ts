@@ -1,3 +1,4 @@
+import './placement';
 import { describe,it } from 'node:test';
 import assert from 'node:assert/strict';
 import { register } from 'tsx/esm/api';
@@ -166,7 +167,7 @@ describe('Front door design',()=>{
 });
 const units=new Set(['kitchen','fridge','media','closet','entryCloset']);
 // Room beside the drawn door before the next fitted unit or wall, and what stops it.
-const room:Record<string,[number,string|undefined]>={placement:[187,'TV wall'],cinema:[200,undefined],central:[200,undefined],'north-tv':[200,undefined],
+const room:Record<string,[number,string|undefined]>={main:[200,undefined],placement:[187,'TV wall'],cinema:[200,undefined],central:[200,undefined],'north-tv':[200,undefined],
   kitchen:[105,'kitchen counter'],living:[108,'TV wall'],north:[113,'kitchen counter'],east:[200,undefined]};
 describe('Front door on every plan',()=>{
   for(const id of Object.keys(room))it(`${id}: hangs the door, keeps both views standing, walks in and keeps pictures off openings`,async()=>{

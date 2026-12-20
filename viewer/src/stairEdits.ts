@@ -2,10 +2,12 @@ import type { Id,Pt,Rect } from './plan';
 import type { Point3 } from './batch';
 import type { Stair,Step } from './navigation';
 import type { Anchor,StairEdit } from './structure';
+import { mainRuns } from './stairAccess';
 
 // Stair edits from the plan editor, applied in place. Exported stairs, slab
 // wells and rails keep their identity; only their coordinates change.
-export interface StairArgs {lower:Id;upper:Id;path:Pt[];w:number;railSide:1|-1;exterior:boolean;topCount?:number}
+export interface StairSchedule {counts:number[];lastTurnExtra?:number}
+export interface StairArgs {lower:Id;upper:Id;path:Pt[];w:number;railSide:1|-1;exterior:boolean;topCount?:number;schedule?:StairSchedule}
 type Build=(args:StairArgs)=>Stair;
 type Box=[number,number,number,number];
 interface Home {
@@ -22,7 +24,7 @@ let builder:Build|undefined;
 const box=(r:Rect):Box=>[r.x,r.y,r.X,r.Y];
 const put=(r:Rect,[x,y,X,Y]:Box)=>{r.x=x;r.y=y;r.X=X;r.Y=Y;};
 const milli=(v:number)=>Math.round(v*1000);
-export const stairKeyOf=(s:Stair)=>`s:${s.lower}${s.upper}:${milli(s.path[0][0])}:${milli(s.path[0][1])}`;
+export const stairKeyOf=(s:Pick<Stair,'lower'|'upper'|'path'>)=>`s:${s.lower}${s.upper}:${milli(s.path[0][0])}:${milli(s.path[0][1])}`;
 const keys=new WeakMap<Stair,string>(),argsOf=new WeakMap<Stair,StairArgs>();
 
 export function recordStairArgs(s:Stair,args:StairArgs){argsOf.set(s,args);return s;}
@@ -125,6 +127,26 @@ export function offsetPath(path:Pt[],d:number):Pt[]{
     return [p[0]+d*n[0],p[1]+d*n[1]];
   });
 }
+const anchorSign=(anchor?:Anchor)=>anchor==='start'?1:anchor==='end'?-1:0;
+function resizedPath(args:StairArgs,width:number,anchor?:Anchor){
+  return offsetPath(args.path,anchorSign(anchor)*(args.w-width)/2);
+}
+export function stairRun(path:Pt[],k:number,w:number,schedule?:StairSchedule,source=path){
+  const p=path[k-1],q=path[k],v=direction(source[k-1],source[k]);
+  const start=k===1?0:w/2,end=k===path.length-1?0:w/2+(k===path.length-2?schedule?.lastTurnExtra??0:0);
+  const a:Pt=[p[0]+v[0]*start,p[1]+v[1]*start],b:Pt=[q[0]-v[0]*end,q[1]-v[1]*end];
+  const len=(b[0]-a[0])*v[0]+(b[1]-a[1])*v[1];
+  return {a,b,v,len:schedule?len:Math.hypot(b[0]-a[0],b[1]-a[1])};
+}
+export function fitsMainStair(key:string,edit:StairEdit){
+  if(edit.width===undefined||edit.deleted)return true;
+  const args=Object.values(mainRuns).find(a=>stairKeyOf(a)===key);
+  if(!args?.schedule)return true;
+  const width=edit.width,path=resizedPath(args,width,edit.anchor);
+  // Project onto the original directions: widening can reverse a run. Each
+  // tread must still fit its 38 mm steel fold, even with the oak finish.
+  return args.schedule.counts.every((count,j)=>stairRun(path,j+1,width,args.schedule,args.path).len>=count*.04-1e-6);
+}
 // The across-flight axis of a switchback (no path arguments to rebuild from).
 const acrossAxis=(s:Stair)=>{const t=s.steps.find(t=>t.v[0]||t.v[1]);return t&&t.v[0]?1:0;};
 // Sheet-direction names for the edge that stays put.
@@ -143,7 +165,7 @@ export function anchorNames(s:Stair):Record<Exclude<Anchor,'center'>,string>{
   return acrossAxis(s)===0?{start:'left edge',end:'right edge'}:{start:'bottom edge',end:'top edge'};
 }
 
-export function applyStairEdits(edits:Readonly<Record<string,StairEdit>>={}){
+export function applyStairEdits(edits:Readonly<Record<string,StairEdit>>={},refit?:()=>void){
   for(const h of homes)restore(h);
   if(guardsByLevel)for(const [array,members] of guardHome)array.splice(0,array.length,...members);
   const removed=new Set<Stair>();
@@ -152,14 +174,17 @@ export function applyStairEdits(edits:Readonly<Record<string,StairEdit>>={}){
     if(!e)continue;
     if(e.deleted){removed.add(s);continue;}
     if(e.width!==undefined&&Math.abs(e.width-h.w)>.0005){
-      const before=bounds(s.steps),sign=e.anchor==='start'?1:e.anchor==='end'?-1:0;
+      const before=bounds(s.steps),sign=anchorSign(e.anchor);
       if(h.args&&builder){
-        const fresh=builder({...h.args,path:offsetPath(h.args.path,sign*(h.w-e.width)/2),w:e.width});
+        const fresh=builder({...h.args,path:resizedPath(h.args,e.width,e.anchor),w:e.width});
         s.steps=fresh.steps;s.path=fresh.path;s.w=e.width;
-        const after=bounds(s.steps);
-        const fx=(v:number)=>after.x+(v-before.x)*(after.X-after.x)/(before.X-before.x);
-        const fy=(v:number)=>after.y+(v-before.y)*(after.Y-after.y)/(before.Y-before.y);
-        transform(h,s,([x,y])=>[fx(x),fy(y)],false);
+        if(!refit){
+          const after=bounds(s.steps);
+          const fx=(v:number)=>after.x+(v-before.x)*(after.X-after.x)/(before.X-before.x);
+          const fy=(v:number)=>after.y+(v-before.y)*(after.Y-after.y)/(before.Y-before.y);
+          transform(h,s,([x,y])=>[fx(x),fy(y)],false);
+        }
+        if(fresh.guards)s.guards=fresh.guards;
       }else{
         const axis=acrossAxis(s),k=e.width/h.w,lo=axis?before.y:before.x,hi=axis?before.Y:before.X;
         const anchor=sign>0?lo:sign<0?hi:(lo+hi)/2,f=(v:number)=>anchor+(v-anchor)*k;
@@ -167,11 +192,18 @@ export function applyStairEdits(edits:Readonly<Record<string,StairEdit>>={}){
         s.w=e.width;
       }
     }
-    if(e.dx||e.dy){const dx=e.dx??0,dy=e.dy??0;transform(h,s,([x,y])=>[x+dx,y+dy],true);}
+  }
+  // Size shared landing guards only after both flights have their final widths.
+  refit?.();
+  for(const h of homes){
+    const e=edits[h.key];
+    if(!e||e.deleted)continue;
+    if(e.dx||e.dy){const dx=e.dx??0,dy=e.dy??0;transform(h,h.stair,([x,y])=>[x+dx,y+dy],true);}
   }
   list.splice(0,list.length,...homes.map(h=>h.stair).filter(s=>!removed.has(s)));
-  if(guardsByLevel)for(const h of homes)if(removed.has(h.stair)){
+  if(guardsByLevel)for(const h of homes){
     for(const g of h.guardRects){
+      if(!removed.has(h.stair)&&(!refit||g.rect.X>g.rect.x&&g.rect.Y>g.rect.y))continue;
       const array=guardsByLevel[g.level],j=array.indexOf(g.rect);
       if(j>=0)array.splice(j,1);
     }

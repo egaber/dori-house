@@ -91,8 +91,8 @@ describe('Sketch · recessed entrance',()=>{
         assert.ok(footprint(storage[0].item).Y<=footprint(storage[1].item).y+1e-6);
       }
     const params=new URLSearchParams();
-    writeDesign(params,{...d,southDining:'west'},true);assert.equal(readDesign(params,true).southDining,'west');
-    writeDesign(params,d,true);assert.ok(!params.has('southDining'));assert.equal(readDesign(params).southDining,'west');
+    writeDesign(params,{...d,southDining:'west'},'sketch');assert.equal(readDesign(params,'sketch').southDining,'west');
+    writeDesign(params,d,'sketch');assert.ok(!params.has('southDining'));assert.equal(readDesign(params).southDining,'west');
     writeNorthDining(params,{...d,northTable:[2.47,14.48]},'sketch');
     assert.deepEqual(readNorthDining(params,'sketch').northTable,[2.47,14.48]);
   });

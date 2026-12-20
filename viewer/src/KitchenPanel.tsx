@@ -48,6 +48,10 @@ export function FinishSwitch<T extends string|number>({label,options,value,selec
 export function SouthDiningSwitch({design,select,visit}:{
   design:GardenDesign;select:(d:Partial<GardenDesign>)=>void;visit:(name:string)=>void;
 }){
+  if(byId.G.main)return <div className="wallChoice">
+    <button className="wallJump eyebrow" aria-label="View South dining" onClick={()=>visit('South dining')}>South dining<ArrowUpRight/></button>
+    <small>6 seats · Move in Furniture</small>
+  </div>;
   return <FinishSwitch label="South dining" view={()=>visit('South dining')} value={design.southDining}
     select={southDining=>select({southDining})} options={byId.G.sketch?
       [['entry','Entry bay','Entry'],['west','West window','West'],['island','By island','Island']]:
@@ -146,7 +150,8 @@ export function KitchenPanel({design,select,visit,close,south=false}:{
   const go=(name:string)=>()=>visit(name);
   const glazing=design.glazing==='panorama'||planGap!==undefined?design.glazing:'plan';
   const gap=glazing==='panorama'?0:glazing==='plan'?planGap:pierWidths[glazing];
-  const panorama=design.centralTv?'Glass beside TV wall':'Continuous glass';
+  const panorama=byId.G.tvPier||design.centralTv?'Glass beside TV wall':'Continuous glass';
+  const fixed=byId.G.main?'2.05 m TV wall':'Recessed entry';
   const title=south?'South kitchen':'Garden kitchen',shown=south?front:island;
   const edit=moves(design)[pieceKey(byId.G,shown)],size=scaleOf(edit),removed=isDeleted(edit);
   const islandView=go(south?'Front kitchen':'Island & wine');
@@ -171,7 +176,7 @@ export function KitchenPanel({design,select,visit,close,south=false}:{
       {south?<SouthDiningSwitch design={design} select={select} visit={visit}/>:<div className="facadeChoice">
         <FinishSwitch label="Garden facade" view={go('Facing the garden')} value={glazing} select={glazing=>select({glazing})}
           options={facadeChoices}/>
-        <span aria-live="polite">{gap===undefined?'Recessed entry':gap===0?panorama:`Gap: ${gap} cm`} · {byId.G.clear.toFixed(2)} m high</span>
+        <span aria-live="polite">{gap===undefined?fixed:gap===0?panorama:`Gap: ${gap} cm`} · {byId.G.clear.toFixed(2)} m high</span>
       </div>}
     </div>
     {south?<>

@@ -3,7 +3,7 @@ import type { Pt,Rect } from './plan';
 import { readLiving,type LivingDesign } from './living';
 import { entryDining,northTvDining } from './centralDesign';
 
-// Oak pedestal on the reference plans, rectangular eight-place table on the sketch.
+// The sketch and Main use the rectangular eight-place table.
 export const northTableDiameter=1.20;
 export const northTableHeight=.76;
 export const chairSize={w:.46,d:.52,seat:.46,back:.84};
@@ -16,6 +16,7 @@ export interface NorthDiningDesign {
 export const northDiningKeys=['northTable','northSeats','northDiagonal'] as const;
 // Plan-local defaults, including the entry bay in the central lounge study.
 export const northDefaults:Record<string,Pt>={
+  main:[10.25,14.20],
   placement:[5.15,14.05],central:entryDining,'north-tv':northTvDining,kitchen:[2.05,14.20],living:[2.56,15.00],north:[2.31,14.94],east:[2.31,14.94],sketch:[2.42,14.48],
 };
 // On the three west-lounge sheets the fixed glass is normally occupied by the dining set.
@@ -23,6 +24,7 @@ const westDining:Pt=[2.27,10.59];
 export function defaultNorthDining(plan?:string|null,sofa:LivingDesign['northSofa']='plan'):NorthDiningDesign{
   const west=plan==='kitchen'||plan==='east'||plan==='north';
   const northTable=west&&sofa!=='plan'?westDining:northDefaults[plan??'placement']??northDefaults.placement;
+  if(plan==='main')return {northTable,northSeats:8,northDiagonal:false,northTurn:90};
   return {northTable,northSeats:plan==='sketch'?8:plan==='north-tv'?6:4,northDiagonal:false};
 }
 
@@ -30,7 +32,7 @@ const round=(v:number)=>Math.round(v*100)/100;
 export function readNorthDining(params:URLSearchParams,plan?:string|null):NorthDiningDesign{
   const d=defaultNorthDining(plan,readLiving(params).northSofa),at=params.get('northTable')?.match(/^(-?\d{1,2}(?:\.\d{1,2})?),(-?\d{1,2}(?:\.\d{1,2})?)$/);
   if(at)d.northTable=[round(+at[1]),round(+at[2])];
-  if(plan==='sketch')return d;
+  if(d.northSeats===8)return d;
   const seats=params.get('northSeats');
   if(seats==='4'||seats==='6')d.northSeats=seats==='4'?4:6;
   d.northDiagonal=params.get('northChairs')==='diagonal';

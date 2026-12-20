@@ -8,7 +8,7 @@ import { islandSeats,isGardenIsland,knownOpeningKeys,openingProblem,visibleWalls
 import { bridgeGuard,byId,layouts } from './levels';
 import type { OfficeLayout } from './options';
 import { floorHoles,landingGuards,shift,stairs,tiles } from './navigation';
-import { southBeds,southWalls } from './south';
+import { binBay,southBeds,southWalls } from './south';
 import { northHouse,tableRects } from './northDining';
 import { decodeFurniture,groundWing,keepKnown,movable,moves,northSet,partsOf,pieceBox,piecesFor,type Piece,type Setup,type Variations } from './furniture';
 import { currentEdits,isEmpty } from './structure';
@@ -42,7 +42,8 @@ export function placementTest(l:Level,d:Design,piece:Piece,pieces=piecesFor(l,d)
   const add=(name:string,r:Rect)=>obstacles.push({name,shape:straight(r)});
   const outside=!l.floor.some(r=>inside(r,piece.source.x,piece.source.y));
   const patio=outside&&l.id==='G',rug=piece.item.k==='rug';
-  const support=piece.key===northSet?[northHouse]:patio?[rect(0,site.front,9.44,0)]:outside?l.deck:l.floor;
+  const support=piece.key===northSet?[northHouse]:patio?
+    l.main?[rect(0,site.front,9.09,0),rect(6.19,0,9.09,3)]:[rect(0,site.front,9.44,0)]:outside?l.deck:l.floor;
   const surface=patio?'garden':outside?'terrace':'floor';
   for(const {r} of tiles([{r:rect(-40,-40,40,60),finish:'concrete'},...support.map(r=>({r,finish:null}))]))add(`edge of the ${surface}`,r);
   for(const w of visibleWalls(l,d.glazing,{...defaultFrontDoor,...d}))add(w.guard?'glass rail':'wall or doorway',wallRect(w,w.lo,w.hi));
@@ -53,6 +54,7 @@ export function placementTest(l:Level,d:Design,piece:Piece,pieces=piecesFor(l,d)
   if(l.openBelow)add('bridge guard',bridgeGuard);
   if(patio){
     add('pool',site.southPool);
+    if(l.main)add('refuse enclosure',binBay);
     for(const r of southBeds)add('planting',r);
     for(const r of southWalls)add('garden wall',r);
     for(const [x,y] of trees)add('tree',rect(x-.53,y-.53,x+.53,y+.53));

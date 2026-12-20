@@ -3,11 +3,15 @@ import type { Finishes } from './engine';
 import { FinishSwitch,SwitchHeading } from './KitchenPanel';
 import { belowBridge,bridgeView,officeView } from './levels';
 import { railColor } from './materials';
-import { readRailFinish,switchbackPlan } from './options';
+import { mainPlan,readRailFinish,switchbackPlan } from './options';
 import { westStairView } from './switchback';
 
 type StairChoices={design:Finishes;select:(choice:Partial<Finishes>)=>void};
 const finishLabels={mesh:'Stair mesh',bars:'Stair bars',glass:'Fittings',iron:'Iron railing'};
+const mainStairViews={
+  Garden:['Garden basement stair','Oak staircase','Upper staircase','Garden stair arrival'],
+  South:['South basement stair','South staircase','South upper staircase','South stair arrival'],
+};
 
 export function MetalFinish({design,select,view}:StairChoices&{view?:()=>void}){
   const color=railColor(design.rail),custom=design.rail.startsWith('#');
@@ -51,11 +55,17 @@ export function StairPanel({design,select,visit,close}:StairChoices&{visit:(name
       <MetalFinish design={design} select={select} view={()=>visit('Upper staircase')}/>
       <OfficeSwitch design={design} select={select} visit={visit}/>
     </div>
-    <div className="stairViews">
+    {mainPlan?Object.entries(mainStairViews).map(([home,views])=>
+      <div key={home} className="stairViews" role="group" aria-label={`${home} stairs`}>
+        <span className="eyebrow">{home}</span>
+        {views.map((name,j)=><button key={name} title={name} onClick={()=>visit(name)}>
+          {['B1','G','01','02'][j]}<ArrowUpRight/>
+        </button>)}
+      </div>):<div className="stairViews">
       <button onClick={()=>visit('Oak staircase')}>Front<ArrowUpRight/></button>
       <button onClick={()=>visit('Stair profile')}>Side<ArrowUpRight/></button>
       <button onClick={()=>visit('Upper staircase')}>Landing<ArrowUpRight/></button>
-    </div>
+    </div>}
     {design.office==='bridge'&&<div className="stairViews bridgeViews">
       <button onClick={()=>visit('Bridge overlook')}>Look down<ArrowUpRight/></button>
       <button onClick={()=>visit(belowBridge.name)}>From below<ArrowUpRight/></button>

@@ -4,7 +4,7 @@ import { livingAbove } from './living';
 
 export interface CentralDesign { centralTv:boolean;tvHeight:number }
 export const isCentralPlan=(id:string)=>id==='central'||id==='north-tv';
-// The window head is at 3 m; the remaining 16 cm is a fixed lintel.
+// The maximum slider setting means a solid wall up to the ceiling.
 export const tvHeightRange={min:100,max:300};
 export const tvTransom='TV transom';
 export function readTvHeight(params:URLSearchParams){

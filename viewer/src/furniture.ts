@@ -4,9 +4,9 @@ import { cinemaSeating } from './cinemaDesign';
 import { withEastKitchen,type EastKitchenDesign } from './eastKitchen';
 import { islandSeats,type GardenDesign } from './gardenDesign';
 import { defaultLiving,withLiving,type LivingDesign } from './living';
-import { defaultSetback,diningChairs,diningLocations,tableDiameter,withSetback,type SouthDining } from './south';
+import { defaultSetback,diningChairs,diningTable,withSetback,type SouthDining } from './south';
 import { northChairs,northTableSize,type NorthDiningDesign } from './northDining';
-import { sketch } from './options';
+import { mainPlan,sketch } from './options';
 import { party,bay } from './sketchStudy';
 
 import { isDeleted,moves,scaleOf,type Arrangement,type Offset } from './edits';
@@ -55,7 +55,8 @@ export function withFurniture(l:Level,d:Poses){
   });
 }
 export function southTable(d:Poses){
-  return shifted(item('dining',...diningLocations[d.southDining??(sketch?'entry':'west')],tableDiameter,tableDiameter),moves(d)[southSet]);
+  const choice=d.southDining??(sketch||mainPlan?'entry':'west');
+  return shifted(diningTable(choice),moves(d)[southSet]);
 }
 export function northDiningAt(d:NorthDiningDesign&Arrangement):NorthDiningDesign{
   const edit=moves(d)[northSet];

@@ -76,7 +76,7 @@ export function DiningPanel({design,select,place,nudge,frame,overview,close,noti
       <button className="iconButton" onClick={()=>place(home)} aria-label="Reset table position" disabled={atHome} title="Return the table to its starting position"><RotateCcw/></button>
       <button className="iconButton" onClick={close} aria-label="Close dining options"><X/></button>
     </div>
-    {!g.sketch&&<div className="kitchenFinishes">
+    {design.northSeats!==8&&<div className="kitchenFinishes">
       <FinishSwitch<NorthSeats> label="Chairs" view={frame} value={design.northSeats} select={northSeats=>arrange({northSeats})}
         options={[[4,'4 chairs'],[6,'6 chairs']]}/>
       <FinishSwitch<'square'|'diagonal'> label="Arrangement" view={frame} value={design.northDiagonal?'diagonal':'square'}

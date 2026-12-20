@@ -11,41 +11,39 @@ import type { EntryDesign } from './homeDesign';
 import { frontEntrance,gardenFront,isGardenIsland,permanentWalls,islandSeats,withFitOut,type GroundOptions } from './gardenDesign';
 import { defaultFrontDoor,halfLeafBounds,type FrontDoorDesign } from './frontDoor';
 import type { GardenDesign } from './gardenDesign';
-import { initialDesign,initialOffice,activePlan,selectedPlan } from './options';
+import { initialDesign,initialOffice,mainPlan,selectedPlan,switchbackPlan as switchback } from './options';
 import { centralCrossing } from './centralDesign';
 import type { OfficeLayout } from './options';
-import { pools,southLawns } from './plan';
-import { apron,defaultSetback,diningBounds,driveGate,drivePaving,gardenGate,patioSeatTop,patioSofa,shoeBench,southBeds,southWalls } from './south';
+import { pools,southLawns,rearLawn,mainWells } from './plan';
+import { apron,binBay,defaultSetback,diningBounds,driveGate,drivePaving,gardenGate,patioSeatTop,patioSofa,shoeBench,southBeds,southWalls } from './south';
+import { carRect,defaultParking,type Parking } from './parking';
 import { chairRects,defaultNorthDining,northTableHeight,tableRects } from './northDining';
 import type { NorthDiningDesign } from './northDining';
 import type { Id, Pt, Rect, Level, Wall, Part, Item } from './plan';
 import type { Point3 } from './batch';
-import { basementAccess as access,gardenReturnWall } from './stairAccess';
+import { basementAccess as access,gardenReturnWall,mainRuns } from './stairAccess';
 import { approach,landing } from './sketchStudy';
 import { flightLines,railBottom,railTop } from './stairRails';
 import { across,acrossRect,acrossRail,basementTop,basementWell,core,coreWell,corePath,crossCore,flightWidth,groundGuard,innerGuard,spine,switchbackSteps,westGuard,westWallFor,westRimFor } from './switchback';
 import { currentEdits,onStructure,pristineWalls } from './structure';
-import { applyStairEdits,recordStairArgs,registerStairs } from './stairEdits';
+import { applyStairEdits,offsetPath,recordStairArgs,registerStairs,stairRun,type StairArgs,type StairSchedule } from './stairEdits';
 
 export const EYE = 1.62, RADIUS = .17;
-export interface Step { r: Rect; h: number; n: number; v: Pt; triangle?:[Pt,Pt,Pt] }
+export interface Step { r: Rect; h: number; n: number; v: Pt; incoming?:Pt; triangle?:[Pt,Pt,Pt] }
 export interface Stair { lower: Id; upper: Id; path: Pt[]; w: number; steps: Step[]; holes: Rect[]; exterior: boolean; railSide:1|-1; guards?:{line:Point3[];side:1|-1}[]; cheek?:{x:number;lo:number;hi:number;across?:boolean} }
 const span = (a: Pt,b: Pt,w: number): Rect =>
   a[1]===b[1] ? rect(Math.min(a[0],b[0]),a[1]-w/2,Math.max(a[0],b[0]),a[1]+w/2) :
     rect(a[0]-w/2,Math.min(a[1],b[1]),a[0]+w/2,Math.max(a[1],b[1]));
-function stair(lower: Id, upper: Id, path: Pt[], w: number, railSide:1|-1, exterior=false,topCount?:number): Stair {
+function stair(lower: Id, upper: Id, path: Pt[], w: number, railSide:1|-1, exterior=false,topCount?:number,schedule?:StairSchedule): Stair {
   const steps: Step[]=[], runs:{a:Pt;b:Pt;v:Pt;len:number;count:number}[]=[];
-  const low=byId[lower].ffl, rise=byId[upper].ffl-low, n=Math.round(rise/.173);
-  for(let k=1;k<path.length;k++){
-    const p=path[k-1],q=path[k], v:Pt=[Math.sign(q[0]-p[0]),Math.sign(q[1]-p[1])];
-    const a:Pt=[p[0]+v[0]*(k===1?0:w/2),p[1]+v[1]*(k===1?0:w/2)];
-    const b:Pt=[q[0]-v[0]*(k===path.length-1?0:w/2),q[1]-v[1]*(k===path.length-1?0:w/2)];
-    runs.push({a,b,v,len:Math.hypot(b[0]-a[0],b[1]-a[1]),count:0});
-  }
+  const low=byId[lower].ffl, rise=byId[upper].ffl-low;
+  // Main counts the level turns as walking surfaces and finishes with a riser onto the slab.
+  const n=schedule?schedule.counts.reduce((sum,count)=>sum+count+1,0):Math.round(rise/.173);
+  for(let k=1;k<path.length;k++)runs.push({...stairRun(path,k,w,schedule),count:0});
   if(topCount!==undefined&&(runs.length!==2||!Number.isInteger(topCount)||topCount<3||topCount>=n))throw new Error('Invalid turning-flight tread count.');
   const total=runs.reduce((a,r)=>a+r.len,0); let used=0,cum=0;
   for(const [k,r] of runs.entries()){
-    cum+=r.len;r.count=topCount===undefined?Math.round(cum/total*n)-used:k===0?n-topCount:topCount-2;
+    cum+=r.len;r.count=schedule?.counts[k]??(topCount===undefined?Math.round(cum/total*n)-used:k===0?n-topCount:topCount-2);
     for(let j=0;j<r.count;j++){
       const p:Pt=[r.a[0]+r.v[0]*r.len*j/r.count,r.a[1]+r.v[1]*r.len*j/r.count];
       const q:Pt=[r.a[0]+r.v[0]*r.len*(j+1)/r.count,r.a[1]+r.v[1]*r.len*(j+1)/r.count];
@@ -54,7 +52,11 @@ function stair(lower: Id, upper: Id, path: Pt[], w: number, railSide:1|-1, exter
     if(k<runs.length-1){
       const [x,y]=path[k+1];
       const square=rect(x-w/2,y-w/2,x+w/2,y+w/2);
-      if(topCount===undefined)steps.push({r:square,h:low+rise*used/n,n:used,v:[0,0]});
+      if(schedule){
+        // Both extended turns are approached from the west. Do not stretch the middle treads.
+        if(k===runs.length-2)square.x=r.b[0];
+        steps.push({r:square,h:low+rise*(++used)/n,n:used,v:[0,0],incoming:r.v});
+      }else if(topCount===undefined)steps.push({r:square,h:low+rise*used/n,n:used,v:[0,0]});
       else{
         // Two winder treads occupy the existing corner instead of compressing
         // all five treads into the part of the opening beyond the room wall.
@@ -67,8 +69,20 @@ function stair(lower: Id, upper: Id, path: Pt[], w: number, railSide:1|-1, exter
   }
   // Open the slab wherever a climber needs headroom; also trim the vertical ceiling below it.
   const holes=steps.filter(s=>s.h+2.10>byId[upper].ffl-.24).map(s=>s.r);
-  return recordStairArgs({lower,upper,path,w,steps,holes,exterior,railSide},
-    {lower,upper,path:path.map(p=>[...p] as Pt),w,railSide,exterior,topCount});
+  const s:Stair={lower,upper,path,w,steps,holes,exterior,railSide};
+  if(schedule){
+    const turns=steps.filter(t=>!t.v[0]&&!t.v[1]),line:Point3[]=[];
+    for(const [k,[x,y]] of offsetPath(path,railSide*(w/2+.02)).entries()){
+      const h=k===0?low:k===path.length-1?byId[upper].ffl:turns[k-1].h;
+      if(k===turns.length&&schedule.lastTurnExtra)line.push([turns[k-1].r.x,y,h]);
+      // Meet the centre of the landing guard, 2 cm beyond the lip.
+      const edge=k===0?steps[0]:k===path.length-1?steps.at(-1):undefined;
+      const over=k===0?-.02:.02;
+      line.push(edge?[x+edge.v[0]*over,y+edge.v[1]*over,h]:[x,y,h]);
+    }
+    s.guards=[{line,side:railSide}];
+  }
+  return recordStairArgs(s,{lower,upper,path:path.map(p=>[...p] as Pt),w,railSide,exterior,topCount,schedule});
 }
 // Stairs stay anchored to the drawn walls, even when the plan editor moves a wall.
 function face(id:Id,axis:Wall['axis'],line:number,side:1|-1){
@@ -76,35 +90,62 @@ function face(id:Id,axis:Wall['axis'],line:number,side:1|-1){
   if(!w)throw new Error(`Missing ${id} stair reference wall at ${line}`);
   return l.offset[axis==='x'?1:0]+w.line+side*w.t/2;
 }
-// The ground drawing shows two back-to-back bays at the 20 cm divider.
-// In particular, the *descending* garden return shares the ascending bay;
-// it is not a second opening in the living-room floor.
 const sketch=byId.G.sketch,westPartition=westWallFor(byId.G),westRim=westRimFor(byId.G);
-const gardenBay=face('G','x',9.32,1),gardenReturn=gardenReturnWall.line-gardenReturnWall.t/2;
-const frontBay=face('G','x',9.32,-1),frontReturn=face('G','y',6.54,-1);
-const rearX=gardenReturn-.90/2,rearY=gardenBay+.90/2;
-const gardenLip=bridgeDeck.y,atticRearY=face('A','x',6.69,1)+.90/2,atticFrontY=face('A','x',6.69,-1)-.90/2;
-const atticWest=face('A','y',4.22,1)+.90/2,atticEast=face('A','y',7.12,-1)-.90/2;
-const upperFrontX=face('A','y',6.45,-1)-.90/2,firstFrontX=face('F','y',6.43,-1)-.90/2;
-const balconyX=face('F','y',2.56,1)+.90/2,outsideX=face('B','y',11.80,1)+1.08/2;
-// Both faces of each slab use the same cut in world coordinates. The wide core
-// includes the open centre of the U, not just the individual tread footprints.
-export const gardenWell=rect(atticWest-.45,gardenBay,gardenReturn,gardenLip);
-export const roofWell=rect(atticWest-.45,atticRearY-.45,atticEast+.45,12.47);
-const frontWell=rect(balconyX-.45,frontBay-.90,firstFrontX+.45,frontBay);
-export const basementFlight=stair('B','G',[[2.60,rearY],[rearX,rearY],[rearX,access.lip]],access.width,1,false,access.count);
-export let windowTreads=basementFlight.steps.filter(t=>t.triangle||t.v[1]===1);
-const placementUp=stair('G','F',[[3.23,rearY],[rearX,rearY],[rearX,gardenLip]],.90,1);
-const frontUp=stair('G','F',[[1.40,frontBay-.45],[firstFrontX,frontBay-.45],[firstFrontX,6.52]],.90,-1);
-const roofUp=stair('F','A',[[atticWest,gardenLip],[atticWest,atticRearY],[atticEast,atticRearY],[atticEast,roofWell.Y]],.90,1);
-const upperFront=stair('F','A',[[balconyX,7.77],[balconyX,atticFrontY],[upperFrontX,atticFrontY],[upperFrontX,6.37]],.90,-1);
-placementUp.holes=[gardenWell];
-roofUp.holes=[roofWell];
-frontUp.holes=[frontWell,rect(firstFrontX-.45,6.52,frontWell.X,frontWell.y)];
-upperFront.holes=upperFront.steps.map(t=>t.r);
+const gardenLip=bridgeDeck.y;
+// The two corner sheets place the entry farther along the side well.
+const sideDoor=byId.G.walls.filter(w=>w.axis==='y').flatMap(w=>w.gaps).find(g=>g.id==='G11');
+const outerLanding=sideDoor&&sideDoor.at>12.52?sideDoor.at-.32:17.23;
+
+const buildFlight=(a:StairArgs)=>stair(a.lower,a.upper,a.path,a.w,a.railSide,a.exterior,a.topCount,a.schedule);
+function mainFlights(){
+  const basementFlight=buildFlight(mainRuns.gardenBase),frontBase=buildFlight(mainRuns.frontBase);
+  const gardenUp=buildFlight(mainRuns.gardenUp),frontUp=buildFlight(mainRuns.frontUp);
+  const roofStair=buildFlight(mainRuns.gardenRoof),upperFront=buildFlight(mainRuns.frontRoof);
+  // Bind the drawn wells to individual flight edges, not the overall stair bounds.
+  // The two first-floor cross rails span independently editable pairs of flights.
+  const fittings:(()=>void)[]=[];
+  function fit(measure:()=>Rect){
+    const r=measure();
+    fittings.push(()=>Object.assign(r,measure()));
+    return r;
+  }
+  const start=(s:Stair)=>s.steps[0].r,end=(s:Stair)=>s.steps.at(-1)!.r;
+  const east=(s:Stair)=>s.steps.find(t=>t.v[0]===1)!.r;
+  const southWell=(s:Stair,west:()=>number)=>[
+    fit(()=>rect(west(),east(s).y,end(s).X,east(s).Y)),
+    fit(()=>rect(end(s).x,end(s).y,end(s).X,east(s).y)),
+  ];
+  // Open the slab after the third basement tread, including the void beside the garden return.
+  basementFlight.holes=[
+    fit(()=>rect(basementFlight.steps[3].r.x,start(basementFlight).y,end(basementFlight).X,start(basementFlight).Y)),
+    fit(()=>rect(4.32,start(basementFlight).Y,end(basementFlight).X,end(basementFlight).Y)),
+  ];
+  frontBase.holes=southWell(frontBase,()=>frontBase.steps[3].r.x);
+  // Relieve the slab under the 10 cm suite partition above tread seven.
+  const gardenWell=fit(()=>rect(4.32,start(gardenUp).y,end(gardenUp).X,gardenLip));
+  gardenUp.holes=[gardenWell,fit(()=>rect(Math.min(4.22,gardenUp.steps[6].r.x),start(gardenUp).y,4.32,start(gardenUp).Y))];
+  frontUp.holes=southWell(frontUp,()=>2.70);
+  const roofWell=fit(()=>rect(start(roofStair).x,east(roofStair).y,end(roofStair).X,end(roofStair).Y));
+  roofStair.holes=[roofWell];
+  upperFront.holes=southWell(upperFront,()=>start(upperFront).x);
+  const landingGuards:Record<Id,Rect[]>={
+    B:[],
+    G:[fit(()=>rect(4.28,start(basementFlight).Y,4.32,end(basementFlight).Y+.04)),
+      fit(()=>rect(4.28,end(basementFlight).Y,end(basementFlight).x,end(basementFlight).Y+.04)),
+      fit(()=>rect(end(frontBase).x-.04,end(frontBase).y-.04,end(frontBase).x,7.62))],
+    F:[fit(()=>rect(start(roofStair).X,gardenLip,end(gardenUp).x,gardenLip+.04)),
+      fit(()=>rect(end(gardenUp).X,10.02,end(gardenUp).X+.04,gardenLip)),
+      fit(()=>rect(start(upperFront).X,start(frontUp).y-.04,end(frontUp).x,start(frontUp).y)),
+      fit(()=>rect(end(frontUp).x-.04,end(frontUp).y-.04,end(frontUp).x,start(frontUp).y))],
+    A:[fit(()=>rect(roofWell.x,roofWell.Y,end(roofStair).x,roofWell.Y+.04)),
+      fit(()=>rect(end(upperFront).X,end(upperFront).y,end(upperFront).X+.04,6.87))],
+  };
+  return {gardenWell,roofWell,basementFlight,basementCore:undefined,gardenUp,roofStair,westFlight:[],landingGuards,
+    stairs:[basementFlight,frontBase,gardenUp,frontUp,roofStair,upperFront],refit:()=>fittings.forEach(update=>update())};
+}
+
 // The four comparison sheets stack one switchback ("ח") core from the basement
 // to the attic instead of the L-stair and its open basement return.
-const switchback=activePlan.id!=='placement';
 function coreStair(lower:Id,upper:Id):Stair{
   const low=byId[lower].ffl,high=byId[upper].ffl,well=lower==='B'?basementWell:coreWell;
   const steps=switchbackSteps(low,high-low,well.Y,lower==='B'?16:undefined);
@@ -122,52 +163,72 @@ function coreStair(lower:Id,upper:Id):Stair{
   return {lower,upper,path:corePath(well.Y),w:flightWidth,steps,holes:[well],exterior:false,railSide:1,guards,
     cheek:lower==='G'?{x:core.east,lo:access.lip,hi:basementTop}:undefined};
 }
-export const basementCore=switchback?coreStair('B','G'):undefined;
-export const gardenUp=switchback?coreStair('G','F'):placementUp;
-function turnRail():Point3[]{
-  const h=gardenUp.steps.find(t=>!t.v[0]&&!t.v[1])!.h,x=crossCore.west+.03;
-  return [[x,crossCore.south+.03,h],[x,crossCore.north-.04,h]];
+function placementFlights(){
+  const gardenBay=face('G','x',9.32,1),gardenReturn=gardenReturnWall.line-gardenReturnWall.t/2;
+  const frontBay=face('G','x',9.32,-1),frontReturn=face('G','y',6.54,-1);
+  const rearX=gardenReturn-.90/2,rearY=gardenBay+.90/2;
+  const atticRearY=face('A','x',6.69,1)+.90/2,atticFrontY=face('A','x',6.69,-1)-.90/2;
+  const atticWest=face('A','y',4.22,1)+.90/2,atticEast=face('A','y',7.12,-1)-.90/2;
+  const upperFrontX=face('A','y',6.45,-1)-.90/2,firstFrontX=face('F','y',6.43,-1)-.90/2;
+  const balconyX=face('F','y',2.56,1)+.90/2,outsideX=face('B','y',11.80,1)+1.08/2;
+  const gardenWell=rect(atticWest-.45,gardenBay,gardenReturn,gardenLip);
+  const roofWell=rect(atticWest-.45,atticRearY-.45,atticEast+.45,12.47);
+  const frontWell=rect(balconyX-.45,frontBay-.90,firstFrontX+.45,frontBay);
+  const basementFlight=stair('B','G',[[2.60,rearY],[rearX,rearY],[rearX,access.lip]],access.width,1,false,access.count);
+  const placementUp=stair('G','F',[[3.23,rearY],[rearX,rearY],[rearX,gardenLip]],.90,1);
+  const frontUp=stair('G','F',[[1.40,frontBay-.45],[firstFrontX,frontBay-.45],[firstFrontX,6.52]],.90,-1);
+  const roofUp=stair('F','A',[[atticWest,gardenLip],[atticWest,atticRearY],[atticEast,atticRearY],[atticEast,roofWell.Y]],.90,1);
+  const upperFront=stair('F','A',[[balconyX,7.77],[balconyX,atticFrontY],[upperFrontX,atticFrontY],[upperFrontX,6.37]],.90,-1);
+  placementUp.holes=[gardenWell];
+  roofUp.holes=[roofWell];
+  frontUp.holes=[frontWell,rect(firstFrontX-.45,6.52,frontWell.X,frontWell.y)];
+  upperFront.holes=upperFront.steps.map(t=>t.r);
+  const basementCore=switchback?coreStair('B','G'):undefined;
+  const gardenUp=switchback?coreStair('G','F'):placementUp;
+  function turnRail():Point3[]{
+    const h=gardenUp.steps.find(t=>!t.v[0]&&!t.v[1])!.h,x=crossCore.west+.03;
+    return [[x,crossCore.south+.03,h],[x,crossCore.north-.04,h]];
+  }
+  const westFlight=sketch?turnRail():switchback?westGuard(gardenUp.steps,byId.F.ffl):[];
+  const roofStair=switchback?coreStair('F','A'):roofUp;
+  const stairs=[
+    basementCore??basementFlight,
+    stair('B','G',[[1.40,frontBay-.91/2],[frontReturn-.91/2,frontBay-.91/2],[frontReturn-.91/2,6.51]],.91,-1),
+    stair('B','G',[[outsideX,11.43],[outsideX,outerLanding]],1.08,-1,true),
+    gardenUp,frontUp,roofStair,upperFront,
+  ];
+  const frontGuard=rect(balconyX+.45,frontWell.y-.04,firstFrontX-.45,frontWell.y);
+  const crossEdge=(end:number)=>rect(crossCore.west,crossCore.north,crossCore.west+end-core.south,crossCore.north+.04);
+  const spineEnd=(top:number,hi:number)=>acrossRect(rect(spine.lo,top,hi,top+.04));
+  const landingGuards:Record<Id,Rect[]>=sketch?{
+    B:[],G:[crossEdge(basementTop),spineEnd(basementTop,spine.hi)],
+    F:[frontGuard,crossEdge(core.north),spineEnd(core.north,spine.hi)],
+    A:[crossEdge(core.north),spineEnd(core.north,core.east)],
+  }:switchback?{
+    G:[rect(spine.lo,basementTop,spine.hi,basementTop+.04)],B:[],
+    F:[frontGuard,rect(spine.lo,core.north,spine.hi,core.north+.04)],
+    A:[rect(spine.lo,core.north,core.east,core.north+.04)],
+  }:{
+    G:[],B:[],
+    F:[rect(atticWest+.45,gardenLip,rearX-.45,gardenLip+.04),rect(gardenReturn,9.97,gardenReturn+.04,gardenLip),frontGuard],
+    A:[rect(roofWell.x,roofWell.Y,atticEast-.45,roofWell.Y+.04)],
+  };
+  return {gardenWell,roofWell,basementFlight,basementCore,gardenUp,roofStair,westFlight,landingGuards,stairs,refit:undefined};
 }
-export const westFlight=sketch?turnRail():switchback?westGuard(gardenUp.steps,byId.F.ffl):[];
-export const roofStair=switchback?coreStair('F','A'):roofUp;
-// The two corner sheets place the entry farther along the side well. End the
-// illustrative exterior run at the near edge of its paved landing, not under it.
-const sideDoor=byId.G.walls.filter(w=>w.axis==='y').flatMap(w=>w.gaps).find(g=>g.id==='G11');
-const outerLanding=sideDoor&&sideDoor.at>12.52?sideDoor.at-.32:17.23;
-export const stairs: Stair[]=[
-  basementCore??basementFlight,
-  stair('B','G',[[1.40,frontBay-.91/2],[frontReturn-.91/2,frontBay-.91/2],[frontReturn-.91/2,6.51]],.91,-1),
-  stair('B','G',[[outsideX,11.43],[outsideX,outerLanding]],1.08,-1,true),
-  gardenUp,frontUp,roofStair,upperFront,
-];
-const frontGuard=rect(balconyX+.45,frontWell.y-.04,firstFrontX-.45,frontWell.y);
-const crossEdge=(end:number)=>rect(crossCore.west,crossCore.north,
-  crossCore.west+end-core.south,crossCore.north+.04);
-const spineEnd=(top:number,hi:number)=>acrossRect(rect(spine.lo,top,hi,top+.04));
-export const landingGuards:Record<Id,Rect[]>=sketch?{
-  B:[],G:[crossEdge(basementTop),spineEnd(basementTop,spine.hi)],
-  F:[frontGuard,crossEdge(core.north),spineEnd(core.north,spine.hi)],
-  A:[crossEdge(core.north),spineEnd(core.north,core.east)],
-}:switchback?{
-  G:[rect(spine.lo,basementTop,spine.hi,basementTop+.04)],B:[],
-  F:[frontGuard,rect(spine.lo,core.north,spine.hi,core.north+.04)],
-  A:[rect(spine.lo,core.north,core.east,core.north+.04)],
-}:{
-  G:[],B:[],
-  F:[rect(atticWest+.45,gardenLip, rearX-.45,gardenLip+.04),
-    rect(gardenReturn,9.97,gardenReturn+.04,gardenLip),
-    frontGuard],
-  A:[rect(roofWell.x,roofWell.Y,atticEast-.45,roofWell.Y+.04)],
-};
+const flights=mainPlan?mainFlights():placementFlights();
+export const {gardenWell,roofWell,basementFlight,basementCore,gardenUp,roofStair,westFlight,landingGuards,stairs}=flights;
+export let windowTreads:Step[]=[];
 // The plan editor can move, narrow, widen or remove a flight with its well and guards.
-registerStairs(stairs,landingGuards,a=>stair(a.lower,a.upper,a.path,a.w,a.railSide,a.exterior,a.topCount),
+registerStairs(stairs,landingGuards,buildFlight,
   switchback?[{stair:gardenUp,lines:[westFlight],rects:[westRim]}]:[]);
 function editStairs(){
-  applyStairEdits(currentEdits().stairs);
-  windowTreads=basementFlight.steps.filter(t=>t.triangle||t.v[1]===1);
+  applyStairEdits(currentEdits().stairs,flights.refit);
+  if(!mainPlan)windowTreads=basementFlight.steps.filter(t=>t.triangle||t.v[1]===1);
 }
 editStairs();
-export const soffit=(s:Stair,t:Step)=>t.h-(s.steps[0].h-byId[s.lower].ffl)-.17;
+// The unequal 27 / 27.5 cm runs overlap at the front return. Use a slim
+// folded lining on the upper flight to keep 2.10 m clear below the nosings.
+export const soffit=(s:Stair,t:Step)=>t.h-(s.steps[0].h-byId[s.lower].ffl)-(byId[s.lower].main&&s.upper==='A'&&s.railSide===-1?.08:.17);
 export function onTread(t:Step,x:number,y:number){
   if(!inside(t.r,x,y))return false;
   if(!t.triangle)return true;
@@ -224,12 +285,17 @@ export function floorTiles(l:Level,ceiling=false):Tile[] {
   if(!ceiling) {
     put(l.deck,l.id==='B'?'concrete':l.id==='A'?'roofPaving':'pavers');
     if(l.id==='G'){
-      put([rect(0,20.25,15,site.yardEnd),rect(11.97,6.92,15,16.16),...southLawns],'grass');
+      put([rearLawn,...southLawns],'grass');
+      if(!l.main)put([rect(11.97,6.92,15,16.16)],'grass');
       put([...drivePaving,apron],'pavers');
       if(l.sketch)put([approach,landing],'pavers');
-      put([externalWell],null); put([rearWell],'grate');put([l.central?centralCrossing:rect(4.46,16.16,7.50,17.42)],'pavers');
-      put([rect(11.90,7.15,13.21,10.72)],'grate');put([rect(11.90,10.72,13.21,12.52)],'pavers');
-      put([rect(11.90,outerLanding,13.21,17.62)],'pavers'); put(pools,null);
+      if(l.main)put(mainWells,'grate');
+      else{
+        put([externalWell],null);put([rearWell],'grate');put([l.central?centralCrossing:rect(4.46,16.16,7.50,17.42)],'pavers');
+        put([rect(11.90,7.15,13.21,10.72)],'grate');put([rect(11.90,10.72,13.21,12.52)],'pavers');
+        put([rect(11.90,outerLanding,13.21,17.62)],'pavers');
+      }
+      put(pools,null);
     }
   }
   put(l.floor,ceiling?'roof':'oakFloor');
@@ -308,9 +374,13 @@ function levelColliders(l:Level){
   if(l.openBelow)add(bridgeGuard,0,railTop);
   if(l.id==='G'){
     for(const [x,y] of trees)add(rect(x-.25,y-.25,x+.25,y+.25),0,1.8);
-    for(const r of [...southWalls,driveGate])add(r,0,2.1);
+    for(const r of southWalls)add(r,0,2.1);
     for(const r of southBeds)add(r,0,1.8);
-    add(rect(gardenGate.X,gardenGate.Y,driveGate.x,gardenGate.Y+.28),0,2.2);
+    if(l.main)add(binBay,0,1.2);
+    else{
+      add(driveGate,0,2.1);
+      add(rect(gardenGate.X,gardenGate.Y,driveGate.x,gardenGate.Y+.28),0,2.2);
+    }
   }
   return result;
 }
@@ -331,7 +401,7 @@ function enclosureLimits(l:Level,d:Arrangement){
   return bounds;
 }
 const touch=(r:Rect,x:number,y:number,rad:number)=>Math.hypot(x-Math.max(r.x,Math.min(x,r.X)),y-Math.max(r.y,Math.min(y,r.Y)))<rad;
-type WalkDesign=Pick<GardenDesign,'stools'|'glazing'>&Partial<Pick<GardenDesign,'southDining'|'southSetback'>&EntryDesign&PergolaDesign&NorthDiningDesign&LivingDesign>&GroundOptions&Arrangement&{office?:OfficeLayout};
+type WalkDesign=Pick<GardenDesign,'stools'|'glazing'>&Partial<Pick<GardenDesign,'southDining'|'southSetback'>&EntryDesign&PergolaDesign&NorthDiningDesign&LivingDesign>&GroundOptions&Arrangement&{office?:OfficeLayout;parking?:Parking};
 const northDefault=defaultNorthDining(selectedPlan.id);
 // Plan editor changes mark the walking data stale; rebuild it on first use.
 let stale=false;
@@ -350,7 +420,7 @@ export function ensureNavigation(){
   benchSpots=defaultLimits.benches;
 }
 onStructure(()=>{editStairs();stale=true;});
-export function walkLimits({stools,glazing,southDining=sketch?'entry':'west',southSetback=defaultSetback,office=initialOffice,
+export function walkLimits({stools,glazing,southDining=sketch||mainPlan?'entry':'west',southSetback=defaultSetback,office=initialOffice,
   northTable,northSeats=northDefault.northSeats,northDiagonal=northDefault.northDiagonal,...choices}:WalkDesign){
   ensureNavigation();
   northTable??=defaultNorthDining(selectedPlan.id,choices.northSofa).northTable;
@@ -370,7 +440,7 @@ export function walkLimits({stools,glazing,southDining=sketch?'entry':'west',sou
   }
   const table=southTable(settings);
   for(const r of diningBounds(southDining,table))limits.push({r,low:l.ffl,high:l.ffl+.83*(table.editScale??1)});
-  const north=northDiningAt({...choices,northTable,northSeats,northDiagonal});
+  const north=northDiningAt({northTurn:northDefault.northTurn,...choices,northTable,northSeats,northDiagonal});
   for(const r of tableRects(north.northTable,north))limits.push({r,low:l.ffl,high:l.ffl+northTableHeight*(north.northScale??1)});
   for(const r of chairRects(north))limits.push({r,low:l.ffl,high:l.ffl+.87*(north.northScale??1)});
   for(const level of Object.values(layouts[office]))limits.push(...enclosureLimits(level,choices));
@@ -384,6 +454,9 @@ export function walkLimits({stools,glazing,southDining=sketch?'entry':'west',sou
   }
   for(const i of units.filter(isGardenIsland))for(const s of islandSeats(i,stools))
     limits.push({r:placedRect(i,s.bounds),low:l.ffl,high:l.ffl+.88*(i.editScale??1)});
+  if(l.main)for(const [index,car] of (choices.parking??defaultParking).entries()){
+    if(!car.removed)limits.push({r:carRect(index,car),low:l.ffl,high:l.ffl+car.model.height});
+  }
   return {...circulation[office],garden:limits,benches:seatsFor(entry)};
 }
 let defaultLimits=walkLimits(initialDesign);

@@ -25,7 +25,7 @@ export function writeLiving(params:URLSearchParams,d:LivingDesign){
   }
 }
 
-export const sideLiving=(l:Level)=>l.id==='G'&&!l.cinema&&!l.central&&!l.sketch;
+export const sideLiving=(l:Level)=>l.id==='G'&&!l.cinema&&!l.central&&!l.sketch&&!l.main;
 // Identified by the drawn position, so a piece moved in the plan editor keeps its role.
 // Copies added in the editor are ordinary furniture.
 export const northSeat=(l:Level,i:Item)=>sideLiving(l)&&!isAddedItem(i)&&homeItem(i).y>9&&

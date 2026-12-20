@@ -128,9 +128,26 @@ export function wallScreen(b:Batch,width:number,face:number,bottom:number,p:Pale
   b.box(0,face-.044,bottom-.001,.06,.006,.007,p.gunmetal);
 }
 
-export function mediaFixtures(b:Batch,w:number,d:number,h:number,hearth:boolean,p:Palette){
+const screenBase=.83;
+export function mediaFixtures(b:Batch,w:number,d:number,h:number,hearth:boolean,p:Palette,cabinet=b){
   const size=mediaSize(w),face=-d/2+.056,fit=screenFit(w,h);
-  if(!hearth)originalSurround(b,w,d,h,false,p);
+  if(!hearth)originalSurround(cabinet,w,d,h,false,p);
   else if(fit.fire)firebox(b,size.fire,face,p);
-  wallScreen(b,size.tv,face,hearth?fit.bottom:.83,p);
+  wallScreen(b,size.tv,face,hearth?fit.bottom:screenBase,p);
+}
+
+// Fit the surround under the rafters without stretching the picture as the unit moves.
+export function atticMedia(i:Item,clear:number,p:Palette){
+  const b=new Batch(),housing=new Batch();
+  mediaFixtures(b,i.w,i.d,clear,false,p,housing);
+  const screen=b.finish('Screen'),cabinet=housing.finish('TV cabinet');
+  b.disc(0,0,.019,i.w*1.29,i.d*1.38,p.shadow);
+  const group=b.finish('A: media');
+  group.add(cabinet,screen);
+  const top=screenBase+mediaSize(i.w).height;
+  return {group,fit(h:number){
+    cabinet.scale.y=Math.min(1,h/clear);
+    const scale=Math.min(1,(h-.025)/top);
+    screen.scale.set(scale,scale,1);
+  }};
 }

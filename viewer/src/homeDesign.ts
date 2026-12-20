@@ -1,5 +1,6 @@
 import { footprint,inside,rect } from './plan';
 import type { Item,Level,Pt,Rect } from './plan';
+import { mainPlan } from './plans';
 import { defaultPergola,readPergola,writePergola,type PergolaDesign } from './pergolaDesign';
 
 export const ceilingOptions={none:'ללא הנמכה',kitchen:'מטבח צפוני',living:'סלון צפוני',north:'מטבח וסלון צפוניים',ground:'כל קומת הקרקע'} as const;
@@ -28,7 +29,8 @@ export function writeEntry(params:URLSearchParams,d:EntryDesign){
     else params.set(key,String(d[key]));
   }
 }
-export const entryProjection=(d:EntryDesign)=>d.entryStorage==='all'?d.entryDepth/100:0;
+// Main's door is recessed 10 cm behind the adjacent cupboard backing.
+export const entryProjection=(d:EntryDesign)=>d.entryStorage==='all'?d.entryDepth/100+(mainPlan?.10:0):0;
 export interface HomeDesign extends EntryDesign,PergolaDesign {
   gardenTrees:boolean;
   ceiling:keyof typeof ceilingOptions;

@@ -1,3 +1,4 @@
+import './placement';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Group,Mesh,MeshStandardMaterial,Vector3 } from 'three';

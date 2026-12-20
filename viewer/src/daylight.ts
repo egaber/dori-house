@@ -17,7 +17,7 @@ export function daylight(levels:Level[],design:Finishes){
   const panes:{level:Id;bounds:T.Box3;normal:T.Vector3;area:number}[]=[];
   for(const l of levels){
     const [ox,oy]=l.offset;
-    const soffit=l.id==='A'?vault(l).soffit:undefined;
+    const roof=l.id==='A'?vault(l):undefined,soffit=roof?.soffit;
     const cell=(h:Height,x:number)=>Math.round(((typeof h==='number'?h:h(x))+l.ffl-skyOrigin.z)*density);
     function block(r:Rect,bottom:Height,top:Height,hole?:Rect){
       const x0=Math.round((r.x+ox-skyOrigin.x)*density),x1=Math.max(x0+1,Math.round((r.X+ox-skyOrigin.x)*density));
@@ -37,8 +37,9 @@ export function daylight(levels:Level[],design:Finishes){
       else block(r,l.clear,l.clear+1/density,l.openAbove);
     }
     for(const w of visibleWalls(l,design.glazing,design)){
-      for(const part of wallParts(w,l.clear))if(part.type==='wall')block(part.bounds,part.bottom,part.top);
-      if(soffit&&!w.guard&&(w.height??l.clear)>=l.clear)block(wallRect(w,w.lo,w.hi),l.clear,soffit);
+      for(const part of wallParts(w,l.main&&roof?roof.soffit(roof.ridge):l.clear))if(part.type==='wall')
+        block(part.bounds,part.bottom,l.main&&soffit&&part.top>=l.clear?soffit:part.top);
+      if(!l.main&&soffit&&!w.guard&&(w.height??l.clear)>=l.clear)block(wallRect(w,w.lo,w.hi),l.clear,soffit);
       for(const g of w.gaps){
         if(g.leaf==='entrance')block(wallRect(w,g.at,g.at+g.w),0,g.h);
         if(!glazedGap(g)||g.glass&&g.glass!=='clear')continue;

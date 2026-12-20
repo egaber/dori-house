@@ -23,7 +23,7 @@ export function steelStairs(s:Stair,p:Pick<Palette,'stairOak'|'black'>,max:numbe
   const oak=.062,plate=.009,web=.038,steel=p.black;
   for(const t of s.steps){
     if(t.h>max)continue;
-    const r=t.r,x=(r.x+r.X)/2,y=(r.y+r.Y)/2,[dx,dy]=t.v;
+    const r=t.r,x=(r.x+r.X)/2,y=(r.y+r.Y)/2;
     const seat=t.h-oak-plate,base=seat-web;
     if(t.triangle){
       b.treadPrism(t.triangle,t.h-oak,oak,p.stairOak);
@@ -35,20 +35,25 @@ export function steelStairs(s:Stair,p:Pick<Palette,'stairOak'|'black'>,max:numbe
       }
       continue;
     }
-    const turn=!dx&&!dy,w=dx?r.Y-r.y:r.X-r.x,d=dx?r.X-r.x:r.Y-r.y;
-    const u=turn?x:dy*x-dx*y,v=turn?y:dx*x+dy*y;
-    b.at(0,0,0,turn?0:Math.atan2(-dx,dy)*180/Math.PI,()=>{
+    const turn=!t.v[0]&&!t.v[1];
+    const [dx,dy]=t.incoming??(turn?[0,1]:t.v);
+    const w=dx?r.Y-r.y:r.X-r.x,d=dx?r.X-r.x:r.Y-r.y;
+    const cx=dy*x-dx*y,cy=dx*x+dy*y;
+    b.at(0,0,0,Math.atan2(-dx,dy)*180/Math.PI,()=>{
       const lip=turn?0:.016;
-      b.box(u,v-lip/2,t.h-oak,w+.004,d+lip,oak,p.stairOak,.0035);
-      b.box(u,v,seat,w-.026,d-.012,plate,steel,.001);
+      b.box(cx,cy-lip/2,t.h-oak,w+.004,d+lip,oak,p.stairOak,.0035);
+      b.box(cx,cy,seat,w-.026,d-.012,plate,steel,.001);
       // Two narrow, folded steel stringers leave the risers open.
       for(const hand of [-1,1]){
-        const edge=u+hand*(w/2-.032);
-        b.box(edge,v,base,web,d,web,steel,.0015);
-        if(turn)b.box(u,v+hand*(d/2-web/2),base,w-2*.032-web,web,web,steel);
-        else{
+        const edge=cx+hand*(w/2-.032);
+        // Carry the landing frame out to the next pair of folded stringers.
+        const reach=t.incoming&&hand===-s.railSide?.032-web/2:0;
+        b.box(edge+hand*reach/2,cy,base,web+reach,d,web,steel,.0015);
+        if(turn)b.box(cx,cy+hand*(d/2-web/2),base,w-2*.032-web,web,web,steel);
+        if(!turn||t.incoming){
           const foot=t===s.steps[0]?byId[s.lower].ffl:base-rise;
-          b.box(edge,v-d/2+web/2,foot,web,web,base-foot,steel,.0015);
+          b.box(edge,cy-d/2+web/2,foot,web,web,base-foot,steel,.0015);
+          if(byId[s.upper].main&&t===s.steps.at(-1))b.box(edge,cy+d/2-web/2,base,web,web,rise,steel,.0015);
         }
       }
     });

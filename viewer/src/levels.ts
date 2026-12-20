@@ -1,8 +1,9 @@
-import { H,V,win,door,entrance,rect as R,item as i,fitted,stop,dim,site,externalWell,rearWell,placedPoint,wardrobeDepth,wardrobeFront } from './plan';
-import type { Id, Level, Wall } from './plan';
-import { basementAccess,gardenDivider,gardenReturnWall,welcomeWall,stairSide } from './stairAccess';
+import { H,V,win,door,entrance,rect as R,item as i,fitted,stop,dim,site,externalWell,rearWell,placedPoint,wardrobeDepth,wardrobeFront,glassRail } from './plan';
+import type { Id, Level } from './plan';
+import { basementAccess,gardenDivider,gardenReturnWall,welcomeWall,stairSide,mainGardenLip } from './stairAccess';
 import { core,crossCore } from './switchback';
-import { activePlan,arrange,central,initialModelEdits,northTv,selectedPlan,sketch } from './options';
+import { activePlan,arrange,central,initialModelEdits,mainPlan,northTv,selectedPlan,sketch } from './options';
+import { mainAttic,mainBasement,mainFirst,mainGround } from './mainFloors';
 import { applyModelEdits,snapshotLevels } from './structure';
 import { sketchFloors,sketchStops } from './sketchStudy';
 import { cinemaOverview,cinemaSeating,cinemaView,gardenSofa,projectorView } from './cinemaDesign';
@@ -13,7 +14,7 @@ import { livingViews,sideLiving } from './living';
 import { southEntry,southFurniture,southLiving,southKitchen,southStops } from './south';
 import { insideDoorView,insideView } from './frontDoor';
 
-const B: Level = {
+const B: Level = mainPlan?mainBasement():{
   id:'B', name:'Basement', subtitle:'Lightwell rooms & lower apartment', ffl:-2.95, clear:2.72, offset:[0,0],
   floor:[R(0,0,6.18,16.16),R(6.18,3.0,11.90,16.16)],
   deck:[rearWell,externalWell], wet:[R(7.16,12.85,8.45,15.96),R(6.18,9.42,7.08,11.89)],
@@ -48,7 +49,7 @@ const B: Level = {
 };
 const cinema=selectedPlan.id==='cinema';
 const tvPier=northTv?{x:4.97,X:6.97}:undefined;
-const G: Level = {
+const G: Level = mainPlan?mainGround():{
   id:'G',name:'Ground floor',subtitle:cinema||central?selectedPlan.label:'Two living wings & garden',ffl:.01,clear:3.16,offset:[0,0],cinema,central,tvPier,
   floor:[R(0,0,6.25,16.16),R(6.25,3,9.44,16.16),R(9.44,6.92,11.97,16.16)],
   deck:[R(0,site.front,site.plotWidth,0),R(6.25,0,15,3),R(9.44,3,15,6.92),R(11.97,6.92,15,16.16),R(0,16.16,15,site.yardEnd)],
@@ -94,19 +95,18 @@ const bathEntry=door(1.40,.81,-1,'concealed'),bathCenter=bathEntry.at+bathEntry.
 const bathWall=H(11.08,.22,4.17,.1,[bathEntry]);
 const suiteCloset=(lo:number,hi:number)=>i('closet',(lo+hi)/2,wardrobeFront(bathWall)-wardrobeDepth/2,hi-lo,wardrobeDepth,180,1);
 const familyWall=V(9.75,9.92,12.79,.16),familyCenter=11.35;
-const officeEntry=door(4.96,2.47,1,'belgian'), officeCenter=officeEntry.at+officeEntry.w/2;
-export const officeFront=H(14.10,4.27,8.06,.1,[officeEntry]);
-export const officeDesks=[i('desk',4.61,15.05,1.65,.55,90),i('desk',7.71,15.06,1.65,.55,-90)];
+const officeEntry=mainPlan?door(5.39,2.08,1,'belgian'):door(4.96,2.47,1,'belgian'), officeCenter=officeEntry.at+officeEntry.w/2;
+export const officeFront=mainPlan?H(14.09,4.32,8.07,.1,[officeEntry]):H(14.10,4.27,8.06,.1,[officeEntry]);
+export const officeDesks=mainPlan?[i('desk',4.77,15.04,1.74,.90,90),i('desk',7.77,15.04,1.74,.60,-90)]:
+  [i('desk',4.61,15.05,1.65,.55,90),i('desk',7.71,15.06,1.65,.55,-90)];
 // The crossing runs from the bedroom hall to the suite, between the stairwell and the office bay.
-export const bridgeDeck=R(officeFront.lo,activePlan.id==='placement'?12.45:sketch?crossCore.north:core.north,officeFront.hi,officeFront.line);
+export const bridgeDeck=R(officeFront.lo,mainPlan?mainGardenLip:activePlan.id==='placement'?12.45:sketch?crossCore.north:core.north,officeFront.hi,officeFront.line);
 export const bridgeGuard=R(bridgeDeck.x,bridgeDeck.Y-.06,bridgeDeck.X,bridgeDeck.Y-.02);
 const officeBay=R(officeFront.lo,officeFront.line,officeFront.hi,15.94);
 const studyLanding=stop('Study landing',[7.80,12.52],[5.16,14.49],-.10,90,67);
-export const officeView=stop('Office glazing',[officeCenter,bridgeDeck.y+.24],[officeCenter,officeFront.line],-.08,88,94);
+export const officeView=stop('Office glazing',[mainPlan?5.53:officeCenter,bridgeDeck.y+.24],[officeCenter,officeFront.line],-.08,88,94);
 const insideOffice=stop('Inside office',[5.56,15.60],[officeCenter,officeFront.line],-.12,86,78);
-const glassRail=(axis:Wall['axis'],line:number,lo:number,hi:number,height=1.02):Wall=>
-  ({axis,line,lo,hi,t:.08,height,gaps:[],guard:'glass'});
-const F: Level = {
+const F: Level = mainPlan?mainFirst(officeFront,officeDesks,studyLanding):{
   id:'F',name:'First floor',subtitle:'Bedroom suites & glazed office',ffl:3.41,clear:2.96,offset:[0,0],
   floor:[R(0,0,6.94,16.16),R(6.94,2.64,12.39,16.16)],deck:[],
   wet:[R(.22,5.0,3.42,6.31),R(4.84,3.37,6.27,5.67),R(.22,9.43,4.17,11.03),R(9.83,9.97,12.17,12.79),R(6.54,7.07,8.06,9.87)],
@@ -157,8 +157,8 @@ const F: Level = {
   dims:[dim('12.39 m bottom chain',[0,2.64],[12.39,2.64]),dim('2.64 m setback',[6.94,0],[6.94,2.64]),dim('2.90 m bedroom bay',[6.37,4.83],[9.27,4.83])],
   notes:'The projecting wing is 6.94 m wide. The recessed front is 2.64 m behind it. The model closes to the 12.39 m bottom chain; the top chain reads 12.40 m. The west service balcony has a clear glass guard.',
 };
-export const roofView=stop('Tiled roof',[10.66,13.06],[5.47,11.18],.29,84);
-const A: Level = {
+export const roofView=stop('Tiled roof',[10.66,mainPlan?12.80:13.06],[5.47,11.18],.29,84);
+const A: Level = mainPlan?mainAttic(roofView):{
   id:'A',name:'Attic',subtitle:'Vaulted lounge, bedrooms & terraces',ffl:6.61,clear:2.80,offset:[0,2.64],
   floor:[R(0,0,10.94,11.37)],deck:[R(0,-2.39,6.94,0),R(0,11.37,12.39,13.52),R(10.94,0,12.39,11.37)],
   wet:[R(2.69,3.85,5.25,5.47),R(6.55,4.41,10.74,6.01)],raw:[R(.2,3.86,2.46,6.57)],
@@ -197,7 +197,7 @@ if(eastReference){
   eastReference.walls=eastReference.walls.map(w=>w.line===16.05||w.line===11.86?{...w}:w);
   arrange(eastReference,'east');
   sketchFloors(G,B,F,A);
-}else arrange(G,activePlan.id,{B,F,A});
+}else if(activePlan.id!=='main')arrange(G,activePlan.id,{B,F,A});
 export const roofFloorView=stop('Roof flooring',[5.64,-.56],[1.21,-1.72],-.46,76,64);
 A.stops.push(
   stop('Yaakov Dori · terrace',[5.14,-1.51],[5.65,-26],-.201,55,68),
@@ -208,19 +208,26 @@ A.stops.push(
 if(central)G.stops.splice(1,0,centralViews.dining,centralViews.living,centralViews.layout);
 if(tvPier)G.dims.push(dim('2.00 m north TV wall',[tvPier.x,16.05],[tvPier.X,16.05]));
 const media=G.items.find(i=>i.k==='media');
-if(!sketch)G.items.push(...southFurniture);
+if(!sketch&&!mainPlan)G.items.push(...southFurniture);
 const island=G.items.find(isGardenIsland)!;
 const {hand}=islandLayout(island);
 const mainDoor=G.walls.flatMap(w=>w.gaps).find(g=>g.leaf==='entrance'&&g.id!=='G08')!;
 const atDoor=mainDoor.at+mainDoor.w/2,doorInside=insideView(G.walls.find(w=>w.gaps.includes(mainDoor))!,mainDoor);
-export const belowOffice=stop('Below the office',[5.90,central?15.26:15.54],[5.76,13.15],.71,104,90);
+export const belowOffice=stop('Below the office',[5.90,central||mainPlan?15.26:15.54],[5.76,13.15],.71,104,90);
 G.stops.push(
   stop('Real site · rear gate',[8.9,21.5],[7.5,28.1],.07),
   stop('Real site · timber neighbour',[12.8,17.9],[16,13.2],.14),
   stop('Real site · garden panorama',[10.1,26.4],[7.2,17.2],.09),
   stop('Yaakov Dori · south view',[5.39,1.35],[4.28,-24],-.10,72,60),
-  stop('Real site · street',[8.52,-5.36],[5.7,-23.9],.14,65,68),
-  stop('South frontage · front house',[10.5,-4.3],[5.5,1.8],.07),
+  stop('Real site · street',mainPlan?[12.24,-5.36]:[8.52,-5.36],[5.7,-23.9],.14,65,68),
+  stop('South frontage · front house',mainPlan?[7.59,-4.3]:[10.5,-4.3],[5.5,1.8],.07),
+);
+if(mainPlan)G.stops.push(
+  stop('Entrance door',[14.46,atDoor],[11.78,atDoor]),
+  stop(insideDoorView,doorInside.pos,doorInside.look,-.06,doorInside.hFov,doorInside.vFov),
+  belowOffice,centralViews.facade,
+);
+else G.stops.push(
   central?centralViews.wall:media?stop('TV & fireplace',media.a===90?[3.39,12.32]:[8.56,media.y+.24],[media.x,media.y],-.085):cinemaView,
   stop('Concealed room door',northTv?[8.56,13.76]:activePlan.id==='placement'||activePlan.id==='living'?[8.78,13.76]:activePlan.id==='east'?[7.98,12.36]:
     activePlan.id==='kitchen'?[7.76,13.52]:[7.86,13.52],[8.105,11.17],-.025),
@@ -251,7 +258,7 @@ G.stops.push(
 );
 if(cinema)G.stops.push(projectorView);
 const sinkWall=G.items.find(i=>i.k==='kitchen'&&i.fit==='appliance-wall');
-if(sinkWall){
+if(sinkWall&&!mainPlan){
   // Stand to the left of the dining pendant where the table is beside the sink.
   const pos=activePlan.id==='living'?placedPoint(sinkWall,.10,-3.52):placedPoint(sinkWall,sinkWall.w/2-.36,-3.30);
   G.stops.push(stop('Sink wall & AC',pos,placedPoint(sinkWall,sinkWall.w/2-1.79,0),.136,64));
@@ -263,7 +270,11 @@ export const pergolaAbove=stop('Pergola from above',[7.46,27.62],[5.985,16.16],.
 export const gardenAbove=stop('Garden from above',northPergola.pos,[site.plotWidth/2,(rearWell.y+site.yardEnd)/2]);
 G.stops.push(northPergola,pergolaAbove,gardenAbove);
 if(sideLiving(G))G.stops.push(...livingViews(G));
-F.stops.push(
+if(mainPlan)F.stops.push(
+  stop('Yaakov Dori · first floor',[2.16,.74],[5.95,-24],-.012,51,61),
+  stop('Upper staircase',[5.59,13.62],[5.55,10.40],-.31,86),officeView,insideOffice,
+);
+else F.stops.push(
   stop('Yaakov Dori · first floor',[2.16,.74],[5.95,-24],-.012,51,61),
   stop('Upper staircase',[6.89,13.82],[5.18,10.90],-.31),
   stop('Primary suite doors',[7.06,suiteCenter],[4.22,suiteCenter],-.06,46,63),

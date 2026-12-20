@@ -13,8 +13,9 @@ import { footprint } from './plan';
 const ground=byId.G,original=ground.items.filter(i=>northEntry(ground,i));
 const fullArea=original.reduce((sum,i)=>sum+i.w*i.d,0);
 const cm=(m:number)=>Math.round(m*100);
-const gap=welcomeWall.gaps[0],door=cm(welcomeWall.hi-gap.at-gap.w),end=door+cm(gap.w);
-const span=ground.sketch?cm(original.reduce((w,i)=>w+i.w,0)):end+cm(original.find(i=>i.k==='closet')!.w);
+const edge=Math.max(...original.map(i=>footprint(i).X));
+const gap=welcomeWall.gaps[0],door=cm(edge-gap.at-gap.w),end=door+cm(gap.w);
+const span=ground.sketch?cm(original.reduce((w,i)=>w+i.w,0)):cm(edge-Math.min(...original.map(i=>footprint(i).x)));
 const step=cm(entryBay);
 type Controls={design:EntryDesign;select:(choice:Partial<EntryDesign>)=>void;visit:(name:string)=>void};
 
@@ -69,7 +70,7 @@ function EntrySketch({items,design,select}:Pick<Controls,'design'|'select'>&{ite
     <path d={`M0 0H${span}`} stroke="var(--cp-text)"/>
     <path d={ground.sketch?`M0 0V60H${span}V0`:`M0 0V60H${door}V0M${end} 0V60H${span}V0`} stroke="var(--cp-border-strong)" strokeDasharray="6 5" fill="none"/>
     {items.map(({item,cubbies},j)=>{
-      const x=ground.sketch?cm(footprint(item).y-footprint(main.unit).y):cm(welcomeWall.hi-footprint(item).X),w=cm(item.w);
+      const x=ground.sketch?cm(footprint(item).y-footprint(main.unit).y):cm(edge-footprint(item).X),w=cm(item.w);
       return <g key={j} stroke={cubbies?'var(--cp-accent)':'var(--cp-text-muted)'} fill={cubbies?'var(--cp-highlight)':'var(--cp-surface-soft)'}>
         <rect x={x} width={w} height={depth}/>
         {cubbies&&<path d={`M${x+w*.4} 0V${depth}M${x} ${depth/2}h${w}`}/>}

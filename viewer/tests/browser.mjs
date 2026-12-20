@@ -18,7 +18,7 @@ const output=process.env.DORI_SCREENSHOTS;
 const loadTimeout=Number(process.env.DORI_LOAD_TIMEOUT_MS||100000);
 if(output)await mkdir(output,{recursive:true});
 const problems=[],requests=new Set();
-async function open(options={},fallback=false,query=options.isMobile?'?clawpilotTheme=dark':''){
+async function open(options={},fallback=false,query=options.isMobile?'?plan=placement&clawpilotTheme=dark':'?plan=placement'){
   const ctx=await browser.newContext({offline:true,viewport:{width:1152,height:780},...options});
   ctx.on('request',r=>{if(/^(https?:|file:)/i.test(r.url())&&r.url().split('?')[0]!==url)requests.add(r.url().slice(0,200));});
   const page=await ctx.newPage();page.setDefaultTimeout(40000);
@@ -975,10 +975,11 @@ async function checkCentral(p,mobile=false){
     assert.equal(await p.locator('.mini [data-north-dining]').getAttribute('data-north-dining'),'6');
     await shot('north-tv');
     await height.fill('299');await height.press('Enter');
-    assert.equal(await glazing.innerText(),'1 cm glass above');
+    assert.equal(await glazing.innerText(),'17 cm glass above');
     await sliderHeight.fill('180');
     assert.equal(await height.inputValue(),'180');
-    assert.equal(await glazing.innerText(),'120 cm glass above');
+    assert.equal(await glazing.innerText(),'136 cm glass above');
+    assert.equal(await sliderHeight.getAttribute('aria-valuetext'),'180 cm, 136 cm glass above');
     assert.equal(setting(p,'tvHeight'),'180');
   }
   if(!mobile){
@@ -1008,7 +1009,7 @@ async function checkCentral(p,mobile=false){
   assert.ok(different(stone,concrete)>10&&different(oak,stone)>10,'The surround must change');
   assert.equal(await pose(p),point);
   await sliderHeight.fill('100');
-  assert.equal(await glazing.innerText(),'200 cm glass above · TV only');
+  assert.equal(await glazing.innerText(),'216 cm glass above · TV only');
   assert.equal(setting(p,'tvHeight'),'100');
   assert.ok(different(oak,await shot('low-wall'))>25,'The upper window must change the rendered facade');
   await press(switcher);assert.equal(setting(p,'centralTv'),null);
@@ -1267,6 +1268,209 @@ async function checkFrontDoor(p,mobile=false){
     await choose('Reset front door');await choose('Close entry options');
   }
 }
+const parkingOnly=process.argv.includes('--parking');
+async function checkParking(p,mobile=false){
+  const panel=p.locator('#parking-options'),cars=panel.locator('[data-parked-car]'),model=panel.getByLabel('Vehicle model');
+  const press=loc=>mobile?loc.tap():loc.click(),choose=name=>press(button(panel,name));
+  const ready=()=>p.locator('main[data-ready=yes]').waitFor({timeout:loadTimeout});
+  const view=async(name,id)=>{
+    await choose(name);await p.waitForURL(u=>u.searchParams.get('view')===id);
+    assert.equal(await p.locator('main').getAttribute('data-mode'),name==='Above'?'cutaway':'walk');
+  };
+  if(mobile)await press(await reachableButton(p,'Parking'));
+  await panel.waitFor();
+  assert.equal(await p.locator('#viewpoint').inputValue(),'Parking from above');
+  assert.equal(await p.locator('main').getAttribute('data-floor'),'G');
+  assert.equal(await p.locator('main').getAttribute('data-site'),mobile?'study':'real');
+  assert.deepEqual(await cars.evaluateAll(els=>els.map(e=>e.dataset.parkedCar)),['tesla','sportage','picanto','i20']);
+  assert.ok(await panel.evaluate(e=>e.scrollWidth<=e.clientWidth),'Parking panel overflows');
+  const initial=await renders(p,mobile?'parking-phone':'parking-overview');
+  if(mobile){
+    await press(cars.last());assert.equal(await model.inputValue(),'i20');
+    await choose('Remove');assert.equal(await cars.count(),3);
+    await choose('Restore');await choose('One car per unit');
+    assert.deepEqual(await cars.evaluateAll(els=>els.map(e=>e.dataset.bay)),['0','3']);
+    await choose('Move car forward');assert.match(setting(p,'parking'),/i20\.0\.5$/);
+    assert.ok(different(initial,await renders(p,'parking-phone-controls'))>10,'The parked cars did not change in Study');
+    await choose('Reset parking');assert.equal(await cars.count(),4);
+    await press(await reachableButton(p,'Close parking options'));
+    for(const [width,height] of [[320,568],[667,375]]){
+      await p.setViewportSize({width,height});
+      await press(await reachableButton(p,'Parking'));await panel.waitFor();
+      for(const next of ['Classic','Studio']){
+        assert.ok(await p.locator('.scene').evaluate(e=>e.clientHeight>=innerHeight/5),'Parking leaves too little of the model visible');
+        assert.ok(await panel.evaluate(e=>e.querySelector('.parkingLayout').getBoundingClientRect().bottom<=e.getBoundingClientRect().bottom+1),
+          `The last parking space is clipped at ${width}×${height}`);
+        await press(await reachableButton(p,`Switch to ${next}`));
+      }
+      await press(await reachableButton(p,'Close parking options'));
+    }
+    return;
+  }
+  await choose('10 cm');await choose('Move car forward');
+  assert.ok(await button(panel,'Move car forward').isDisabled());
+  await choose('Move car back');await choose('1 cm');await choose('Move car left');
+  assert.match(setting(p,'parking'),/^tesla\.-1\.0_/);
+  await choose('Move car right');assert.equal(setting(p,'parking'),null);
+  const start=await pose(p),map=panel.locator('svg.parkingMap');
+  await map.press('Shift+ArrowDown');assert.match(setting(p,'parking'),/^tesla\.0\.-10_/);
+  await map.press('Delete');assert.equal(await cars.count(),3);
+  await choose('Restore');assert.equal(await pose(p),start);
+  await model.selectOption('picanto');
+  assert.match(await panel.locator('.parkingSize').innerText(),/3\.595 × 1\.595 × 1\.485 m/);
+  assert.ok(different(initial,await renders(p,'parking-picanto'))>10,'Changing model did not update the 3D view');
+  await choose('One car per unit');assert.equal(await cars.count(),2);
+  await cars.first().dragTo(map.locator('rect[data-bay="2"]'));
+  await p.waitForURL(u=>Number(u.searchParams.get('parking')?.split('_')[0].split('.')[2])<-450);
+  const wire=setting(p,'parking'),position=await cars.first().getAttribute('transform');
+  await renders(p,'parking-single');
+  await p.reload({timeout:loadTimeout});await ready();await panel.waitFor();
+  assert.equal(setting(p,'parking'),wire);assert.equal(await cars.first().getAttribute('transform'),position);
+  await press(button(p,'Floor plan'));
+  const drawing=p.locator('dialog [data-parked-car]');
+  await drawing.first().waitFor();assert.equal(await drawing.count(),2);
+  assert.equal(await drawing.first().getAttribute('transform'),position);
+  await p.keyboard.press('Escape');
+  const dialog=p.locator('dialog[open]');
+  await press(button(p,'My plans'));await dialog.getByLabel('Plan name').fill('Parked pair');
+  await press(button(dialog,'Save plan'));await dialog.locator('.planSaved').waitFor();
+  await press(button(dialog,'Close dialog'));
+  await choose('Reset parking');assert.equal(setting(p,'parking'),null);
+  await view('Entrance','parking-entrance');await renders(p,'parking-entrance');
+  await view('South door','south-porch');await renders(p,'parking-door');
+  await view('Above','parking');
+  await press(button(p,'Switch to Classic'));await renders(p,'parking-classic');
+  await press(await reachableButton(p,'Parking'));await press(button(p,'Parking'));
+  await choose('One car per unit');await choose('Close parking options');
+  await p.getByLabel('Plan option').selectOption('placement');
+  await p.waitForURL(u=>u.searchParams.get('plan')==='placement');await ready();
+  assert.equal(setting(p,'parking'),null);
+  assert.equal(await p.locator('#viewpoint option[value="South gates"]').count(),1);
+  await press(button(p,'Parking'));await choose('Open Main parking');
+  await p.waitForURL(u=>u.searchParams.get('plan')==='main'&&u.searchParams.get('view')==='parking');await ready();
+  await panel.waitFor();assert.equal(await cars.count(),4);
+  await choose('Close parking options');
+  await press(button(p,'My plans'));await press(button(dialog,'Open Parked pair'));
+  await p.waitForURL(u=>u.searchParams.get('parking')===wire,{timeout:loadTimeout});await ready();
+  await press(button(p,'Parking'));assert.equal(await cars.count(),2);
+  assert.equal(await cars.first().getAttribute('transform'),position);
+}
+const mainOnly=process.argv.includes('--main');
+async function checkMain(p){
+  const plan=p.getByLabel('Plan option'),view=p.locator('#viewpoint'),dialog=p.getByRole('dialog');
+  const click=name=>button(p,name).click(),choose=name=>stairOption(p,name).click();
+  const ready=()=>p.locator('main[data-ready=yes]').waitFor({timeout:loadTimeout});
+  assert.equal(setting(p,'plan'),null);
+  assert.equal(await plan.inputValue(),'main');
+  assert.equal(await plan.locator('option').first().getAttribute('value'),'main');
+  await renders(p,'main-default');
+  await click('Switch to Classic');assert.equal(await plan.inputValue(),'main');
+  await click('Stairs');await p.getByRole('group',{name:'Garden stairs'}).waitFor();
+  await click('Switch to Studio');
+  await click('Kitchen');
+  for(const label of ['10 cm','30 cm'])assert.equal(await kitchen(p,label).count(),0);
+  assert.match(await p.locator('.facadeChoice').innerText(),/2\.05 m TV wall/);
+  await kitchen(p,'Close kitchen options').click();
+  await view.selectOption('Front living');await click('Stairs');
+  assert.equal(await view.inputValue(),'South staircase');
+  const homes={
+    South:['South basement stair','South staircase','South upper staircase','South stair arrival'],
+    Garden:['Garden basement stair','Oak staircase','Upper staircase','Garden stair arrival'],
+  };
+  for(const [home,stops] of Object.entries(homes)){
+    const row=p.getByRole('group',{name:`${home} stairs`});
+    for(const [j,tag] of ['B1','G','01','02'].entries()){
+      await button(row,tag).click();
+      assert.equal(await view.inputValue(),stops[j]);
+      assert.equal(await p.locator('main').getAttribute('data-floor'),'BGFA'[j]);
+      await renders(p,`main-${home}-${tag}`);
+    }
+  }
+  await view.selectOption('Stair profile');
+  const start=await pose(p),oak=await renders(p,'main-oak');
+  await choose('Steel & oak');
+  assert.ok(different(oak,await renders(p,'main-steel'))>20);
+  for(const [label,value] of [['Vertical bars','bars'],['Iron','iron'],['Glass','glass'],['Mesh',null]]){
+    await choose(label);assert.equal(setting(p,'railing'),value);
+    assert.equal(await stairOption(p,label).getAttribute('aria-pressed'),'true');
+    assert.equal(await pose(p),start);
+  }
+  await choose('Original');assert.equal(setting(p,'stairs'),null);assert.equal(await pose(p),start);
+  await choose('Bridge');assert.equal(await view.inputValue(),'Bedroom bridge');
+  await renders(p,'main-bridge');await choose('Office');await choose('Close stair options');
+  for(const name of ['Tiled roof','Roof lounge']){
+    await view.selectOption(name);await renders(p,`main-${name.replace(' ','-')}`);
+  }
+
+  await click('Floor plan');
+  const svg=dialog.locator('.planDrawing');
+  for(const [id,floor,up,down,solid,guards] of [
+    ['B','Basement','B-G',null,[10,10],0],['G','Ground floor','G-F','G-B',[6,6],3],
+    ['F','First floor','F-A','F-G',[8,7],4],['A','Attic',null,'A-F',[],2],
+  ]){
+    await button(dialog,floor).click();
+    const ascents=svg.locator('[data-stair-up]'),descents=svg.locator('[data-stair-down]');
+    assert.deepEqual(await ascents.evaluateAll(gs=>gs.map(g=>g.dataset.stairUp)),up?[up,up]:[]);
+    assert.deepEqual(await ascents.evaluateAll(gs=>gs.map(g=>g.querySelectorAll('rect.tread').length)),solid);
+    assert.deepEqual(await descents.evaluateAll(gs=>gs.map(g=>g.dataset.stairDown)),down?[down,down]:[]);
+    assert.equal(await svg.locator('[data-landing-guard]').count(),guards);
+    const rails=svg.locator('[data-open-stair]');
+    assert.equal(await rails.count(),2);
+    assert.ok(await rails.evaluateAll((gs,ascending)=>gs.every(g=>{
+      const lines=[...g.querySelectorAll('polyline')];
+      const solid=lines.find(l=>getComputedStyle(l).strokeDasharray==='none');
+      const dashed=lines.find(l=>getComputedStyle(l).strokeDasharray!=='none');
+      return solid&&(ascending?dashed&&dashed.getTotalLength()>solid.getTotalLength():!dashed);
+    }),!!up),`Only the overhead portions of the ${floor} railings should be dashed`);
+    assert.equal(await svg.locator('[data-window-tread], [data-stair-up] polygon, [data-stair-down] polygon').count(),0);
+    for(const descent of await descents.all()){
+      assert.equal(await descent.locator('.descentLabel').textContent(),'DN');
+      assert.ok(await descent.evaluate(g=>{
+        const clip=g.querySelector('clipPath'),steps=g.querySelector('g[clip-path]');
+        const box=r=>['x','y','width','height'].map(k=>r.getAttribute(k)).join(',');
+        const holes=[...g.querySelectorAll('.treadDown')].map(box);
+        return steps?.querySelector('rect.tread')&&steps.getAttribute('clip-path')===`url(#${clip.id})`&&
+          holes.length&&holes.join(';')===[...clip.children].map(box).join(';');
+      }),`The descending treads on ${floor} must be clipped to the floor openings`);
+    }
+    if(id==='G'){
+      const table=svg.locator('[data-south-dining="entry"] .dining');
+      assert.equal(await table.locator(':scope > g').count(),6);
+      assert.equal(await table.locator(':scope > rect').getAttribute('width'),'1.8');
+      for(const label of ['West window','By island'])assert.equal(await button(dialog,label).count(),0);
+    }
+    if(output)await svg.screenshot({path:join(output,`main-plan-${id}.png`)});
+    await button(dialog,'Original PDF').click();
+    const ref=await readFile(new URL(`../src/assets/plan-6-${id}.webp`,import.meta.url));
+    assert.ok(await dialog.locator('.sheetImage').evaluate(async (img,original)=>{
+      await img.decode();return img.naturalWidth>0&&img.src.endsWith(original);
+    },ref.toString('base64')),`Wrong Main drawing for ${floor}`);
+    await button(dialog,'Interactive model').click();
+  }
+  await button(dialog,'Close dialog').click();
+  await click('Stairs');await choose('Steel & oak');await choose('Glass');await choose('Close stair options');
+  await click('My plans');await dialog.getByLabel('Plan name').fill('Main stairs');
+  await button(dialog,'Save plan').click();await dialog.locator('.planSaved').waitFor();
+  await button(dialog,'Close dialog').click();await plan.selectOption('placement');
+  await p.waitForURL(u=>u.searchParams.get('plan')==='placement',{timeout:loadTimeout});await ready();
+  await click('Stairs');await stairOption(p,'Landing').waitFor();await choose('Close stair options');
+  await click('My plans');await button(dialog,'Open Main stairs').click();
+  await p.waitForURL(u=>u.searchParams.get('plan')==='main',{timeout:loadTimeout});await ready();
+  assert.equal(setting(p,'stairs'),'steel');assert.equal(setting(p,'railing'),'glass');
+
+  await view.selectOption('Upper staircase');await click('Plan editor');
+  const cad=p.locator('svg.cadPlan'),width=p.getByLabel('Flight width (cm)');
+  await cad.locator('[data-cad="stair|s:FA:4770:11940"]').click();
+  assert.equal(await width.inputValue(),'90');
+  await width.fill('70');await width.press('Enter');
+  await p.locator('.cadAnchor select').selectOption('start');
+  const first=cad.locator('[data-stair-up="F-A"] rect.tread').first();
+  assert.equal(Math.round(100*Number(await first.getAttribute('width'))),70);
+  assert.equal(Math.round(100*Number(await first.getAttribute('x'))),452);
+  await p.getByRole('button',{name:'Back to 3D'}).click();
+  assert.deepEqual(JSON.parse(setting(p,'model')).stairs['s:FA:4770:11940'],{width:.7,anchor:'start'});
+  await renders(p,'main-resized');
+}
 const entryOnly=process.argv.includes('--entry');
 const sketchOnly=process.argv.includes('--sketch');
 const furnitureOnly=process.argv.includes('--furniture');
@@ -1274,6 +1478,25 @@ const editorOnly=process.argv.includes('--editor');
 const realityOnly=process.argv.includes('--reality');
 const studioOnly=process.argv.includes('--studio');
 async function run(){
+  if(mainOnly){
+    const desktop=await open({},false,'');
+    await checkMain(desktop.page);await desktop.ctx.close();
+    const phone=await open({viewport:{width:390,height:790},isMobile:true,hasTouch:true},false,'?plan=main');
+    const p=phone.page;
+    await button(p,'Stairs').tap();
+    for(const home of ['Garden','South']){
+      const row=p.getByRole('group',{name:`${home} stairs`});
+      assert.ok(await row.evaluate(el=>el.scrollWidth<=el.clientWidth));
+      await button(row,'02').tap();assert.equal(await p.locator('#viewpoint').inputValue(),`${home} stair arrival`);
+    }
+    await renders(p,'main-phone');await phone.ctx.close();return;
+  }
+  if(parkingOnly){
+    const desktop=await open({},false,'?plan=main&view=parking');
+    await checkParking(desktop.page);await desktop.ctx.close();
+    const phone=await open({viewport:{width:390,height:790},isMobile:true,hasTouch:true},false,'?site=study');
+    await checkParking(phone.page,true);await phone.ctx.close();return;
+  }
   if(solarOnly){
     const desktop=await open({timezoneId:'America/Chicago'},false,'?plan=central&railing=glass&mesh=white&tvWall=concrete&centralTv=on');
     await checkSolar(desktop.page);await desktop.ctx.close();
@@ -1731,7 +1954,9 @@ async function run(){
 try{
   await run();
   assert.deepEqual(problems,[]);assert.deepEqual([...requests],[]);
-  if(solarOnly)console.log('Passed: offline seasonal and hourly shadows, Israel time, north calibration, restoration, Insane Reality, photo export and touch controls.');
+  if(mainOnly)console.log('Passed: offline Main default, both staircases, four drawings, finishes, bridge, editing, saved plan, historical switch and touch.');
+  else if(parkingOnly)console.log('Passed: offline Main parking, models, movement, tandem drag, removal, restore, drawing, reload, historic plan switch and touch.');
+  else if(solarOnly)console.log('Passed: offline seasonal and hourly shadows, Israel time, north calibration, restoration, Insane Reality, photo export and touch controls.');
   else if(studioOnly)console.log('Passed: default Studio, Classic preference, live canvas, camera and design preservation, focus mode, viewpoints, restricted storage and compact touch controls.');
   else if(realityOnly)console.log('Passed: offline Insane Reality, matched views, lighting, cutaway, exterior, quality switching, focus, rebuilt openings, privacy glazing, armchairs and touch.');
   else if(sketchOnly)console.log('Passed: offline recessed entry, measured footprint exchange, both homes, kitchen, dining, door, stair wall, four levels and touch.');

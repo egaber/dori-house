@@ -47,9 +47,9 @@ const studyCeiling:Partial<Record<Id,Pt[]>>={
     [10.55,8.97],[7.94,10.34],[8.22,8.11],[5.30,9.91],[9.12,14.08]],
   B:[[1.62,13.24],[5.45,13.38],[9.67,14.23],[8.77,9.90],[10.62,10.91],[3.24,5.42],[7.51,14.88],[8.43,4.72],[7.72,11.58]],
 };
-function hearthSpots(i:Item):Spot[]{
+function hearthSpots(i:Item,main=false):Spot[]{
   // Even with the office removed, the new pair is mounted under solid ceiling.
-  const offset=i===centralHearth?-1.90:-.92;
+  const offset=i===centralHearth||main&&i.a===0?-1.90:-.92;
   return [-.64,.64].map(x=>({at:placedPoint(i,x,offset),aim:placedPoint(i,x,-.13),height:1.44,intensity:3.45}));
 }
 // A linear light crossing the edge of a lowered panel follows both ceiling planes.
@@ -79,7 +79,7 @@ function mountedSlots(l:Level,slots:Slot[],mode:HomeDesign['ceiling']){
 }
 export function fixtures(l:Level,swap=false,entry?:EntryDesign&Poses&Partial<CentralDesign>,mode:HomeDesign['ceiling']='none'){
   // The comparison sheets' basement adds two washrooms beside the switchback shaft.
-  const extra:Pt[]=l.id==='B'&&activePlan.id!=='placement'?[[1.62,10.25],[3.70,10.30]]:[];
+  const extra:Pt[]=l.id==='B'&&!l.main&&activePlan.id!=='placement'?[[1.62,10.25],[3.70,10.30]]:[];
   const points=l.sketch?studyCeiling[l.id]??ceiling[l.id]:ceiling[l.id];
   const spots:Spot[]=[...points,...extra].map(at=>({at,aim:at,height:0,intensity:l.id==='B'?11:5.6}));
   const slots:Slot[]=[],washes:Wash[]=[],speakers:{at:Pt;mount:number}[]=[];
@@ -117,7 +117,7 @@ export function fixtures(l:Level,swap=false,entry?:EntryDesign&Poses&Partial<Cen
     }else if(i.k==='media'&&i.style===1){
       if(i!==centralHearth||screenFit(i.w,tvTop(l,entry?.tvHeight)).fire)
         washes.push({source:'hearth',at:placedPoint(i,0,-i.d/2-.014),angle:i.a,length:i.w*.68,height:.39});
-      spots.push(...hearthSpots(i));
+      spots.push(...hearthSpots(i,l.main));
     }else if(i.k==='lamp'&&i.style===1){
       const scale=i.editScale??1;
       washes.push({source:'globe',at:[i.x,i.y],height:(globeBase-.004)*scale,length:.14*scale,angle:i.a});

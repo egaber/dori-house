@@ -6,7 +6,7 @@ import { FurnitureEditor } from './FurnitureEditor';
 import { isDeleted,moves,openingEdits,changeOpening,openingKey } from './edits';
 import { PlanLibrary,PlansButton } from './PlanLibrary';
 import { usePlanLibrary } from './usePlanLibrary';
-import { Archive,PencilRuler,SunMoon } from 'lucide-react';
+import { Archive,CarFront,PencilRuler,SunMoon } from 'lucide-react';
 import { PlanEditor,type CommitOptions } from './PlanEditor';
 import { ModelHistory,type DesignState } from './modelHistory';
 import { applyModelEdits,currentEdits,currentEditsRaw,readModelEdits,sameEdits,structureRevision } from './structure';
@@ -21,7 +21,7 @@ import { MetalFinish,OfficeSwitch,StairPanel,WestWall } from './StairPanel';
 import { EntryPanel,EntryPlacement } from './EntryPanel';
 import { LivingChoices,LivingPanel } from './LivingPanel';
 import { defaultLiving,livingAbove,livingOverview,sideLiving,writeLiving } from './living';
-import { centralHearth,centralViews,isCentralPlan,tvHeightRange,writeTvHeight } from './centralDesign';
+import { centralHearth,centralViews,isCentralPlan,tvHeightRange,tvTransom,writeTvHeight } from './centralDesign';
 import { screenFit } from './media';
 import { NumberField } from './ElementControls';
 import { writeEntry } from './homeDesign';
@@ -31,18 +31,20 @@ import { SolarPanel } from './SolarPanel';
 import { clock,defaultSun,writeLighting,type Lighting } from './solar';
 import { writePergola } from './pergolaDesign';
 import { DiningPanel } from './DiningPanel';
+import { ParkingPanel } from './ParkingPanel';
+import { writeParking } from './parking';
 import { AreaComparison } from './AreaComparison';
 import { sketchViews } from './sketchStudy';
 import { readNorthDining,writeNorthDining } from './northDining';
-import { writeDesign } from './gardenDesign';
-import { maxSetback } from './south';
+import { gardenFront,writeDesign } from './gardenDesign';
+import { maxSetback,parkingAbove } from './south';
 import { SiteGallery,StreetLink } from './SiteGallery';
 import type { State,Mode,Quality,Finishes } from './engine';
 import { layouts,belowOffice,belowBridge,bridgeView,roofFloorView,northPergola,pergolaAbove,gardenAbove } from './levels';
 import { roofFloors,roofSize,roofStyle,type RoofFloor } from './roofFloor';
 import { PlanView,FloorTabs,elevation,floorTag } from './PlanView';
 import { RoomIcon,StudioPanel,StudioShelf,Viewpoint,useAppearance,type StudioTool } from './Studio';
-import { activePlan,central,northTv,planChoices,referencePlan,selectedPlan,lightLabels,comparisonViews,switchbackPlan,sketch } from './options';
+import { activePlan,central,mainPlan,northTv,planChoices,referencePlan,selectedPlan,lightLabels,comparisonViews,startComparison,switchbackPlan,sketch } from './options';
 import { eastKitchenView,worktopView,writeEastKitchen } from './eastKitchen';
 import { westStairView } from './switchback';
 import { cinemaScreen,cinemaView,type Projection } from './cinemaDesign';
@@ -51,14 +53,15 @@ const drawing=(id:Id)=>drawings[`./assets/plan-${referencePlan.sheet}-${id}.webp
 const inSouth=(s:State)=>s.id==='G'&&groundWing(s)!=='North';
 const centralViewId=(s:State)=>central&&s.id==='G'?
   Object.entries(centralViews).find(([,v])=>v.name===s.spot&&s.mode===(v===centralViews.layout?'cutaway':'walk'))?.[0]:undefined;
-const comparisonId=(s:State)=>s.id==='G'&&s.mode==='walk'?Object.entries(comparisonViews).find(([,v])=>v.name===s.spot)?.[0]:undefined;
+const comparisonId=(s:State)=>s.id==='G'?
+  Object.entries(comparisonViews).find(([,v])=>v.name===s.spot&&s.mode===(v===parkingAbove?'cutaway':'walk'))?.[0]:undefined;
 function viewUrl(finish:State,designOnly=false){
   const {rail,chairs,site,tvWall,stairWall,light}=finish;
   const url=new URL(location.href);
   if(designOnly)url.search='';
   else if(finish.quality==='insane')url.searchParams.set('quality','insane');
   else url.searchParams.delete('quality');
-  writeDesign(url.searchParams,finish,sketch);
+  writeDesign(url.searchParams,finish,selectedPlan.id);
   writeEntry(url.searchParams,finish);
   writeFrontDoor(url.searchParams,finish);
   writeEastKitchen(url.searchParams,finish);
@@ -67,6 +70,8 @@ function viewUrl(finish:State,designOnly=false){
   writeLiving(url.searchParams,finish);
   writePergola(url.searchParams,finish);
   writeNorthDining(url.searchParams,finish,selectedPlan.id);
+  if(mainPlan)writeParking(url.searchParams,finish.parking);
+  else url.searchParams.delete('parking');
   if(selectedPlan.id==='central'&&finish.centralTv)url.searchParams.set('centralTv','on');
   else url.searchParams.delete('centralTv');
   writeTvHeight(url.searchParams,finish.tvHeight);
@@ -102,7 +107,7 @@ function viewUrl(finish:State,designOnly=false){
   if(savedView)url.searchParams.set('view',savedView);
   else if(finish.mode==='walk'&&finish.spot===roofFloorView.name)url.searchParams.set('view','terrace');
   else if(finish.spot===cinemaView.name)url.searchParams.set('view','sofa');
-  else if(['sofa','terrace','east-kitchen','worktop-window','west-stair',...Object.keys(centralViews),...Object.keys(sketchViews)].includes(url.searchParams.get('view')??''))url.searchParams.delete('view');
+  else if(['sofa','terrace','east-kitchen','worktop-window','west-stair',...Object.keys(centralViews),...Object.keys(sketchViews),...Object.keys(comparisonViews)].includes(url.searchParams.get('view')??''))url.searchParams.delete('view');
   if(finish.projection!=='up')url.searchParams.set('screen','down');
   else url.searchParams.delete('screen');
   if(finish.projection==='on')url.searchParams.set('projector','on');
@@ -117,13 +122,14 @@ function viewUrl(finish:State,designOnly=false){
   }
   return url;
 }
-function choosePlan(id:string,finish:State){
+function choosePlan(id:string,finish:State,openParking=false){
   const url=viewUrl(finish),nextCentral=isCentralPlan(id);
   url.searchParams.set('plan',id);
   url.searchParams.delete('furniture');
+  url.searchParams.delete('parking');
   // Plan editor changes belong to the drawing they were made on.
   url.searchParams.delete('model');
-  if(id==='sketch'||sketch){
+  if(id==='sketch'||sketch||id==='main'||mainPlan){
     for(const key of ['view','wing','northTable','northSeats','northChairs','southDining','stools'])url.searchParams.delete(key);
     writeLiving(url.searchParams,defaultLiving);
   }
@@ -131,7 +137,7 @@ function choosePlan(id:string,finish:State){
     url.searchParams.delete('eastCabinets');url.searchParams.delete('eastOffset');url.searchParams.delete('worktopWindow');
     if(['east-kitchen','worktop-window'].includes(url.searchParams.get('view')??''))url.searchParams.delete('view');
   }
-  if(id==='placement'||nextCentral||id==='cinema'){
+  if(id==='placement'||id==='main'||nextCentral||id==='cinema'){
     url.searchParams.delete('westWall');
     if(url.searchParams.get('view')==='west-stair')url.searchParams.delete('view');
   }
@@ -144,7 +150,7 @@ function choosePlan(id:string,finish:State){
   if(id==='north-tv'||northTv){
     url.searchParams.delete('northSeats');url.searchParams.delete('northChairs');
   }
-  if(id==='north-tv')url.searchParams.delete('glazing');
+  if(id==='north-tv'||id==='main'||mainPlan)url.searchParams.delete('glazing');
   if(nextCentral)writeLiving(url.searchParams,defaultLiving);
   if(id==='cinema'||nextCentral){
     url.searchParams.delete('wing');url.searchParams.delete('view');
@@ -153,6 +159,7 @@ function choosePlan(id:string,finish:State){
     url.searchParams.delete('screen');url.searchParams.delete('projector');
     if(url.searchParams.get('view')==='sofa')url.searchParams.delete('view');
   }
+  if(openParking&&id==='main')url.searchParams.set('view','parking');
   location.assign(url.href);
 }
 import type { Id,Pt } from './plan';
@@ -160,7 +167,7 @@ import './style.css';
 import './studio.css';
 
 type Panel='plan'|'help'|'photo'|'site'|'library'|null;
-type RoomPanel='kitchen'|'stairs'|'entry'|'pergola'|'living'|'dining';
+type RoomPanel='kitchen'|'stairs'|'entry'|'pergola'|'living'|'dining'|'parking';
 type DesignPanel=RoomPanel|StudioTool|'solar';
 const qualityLabels={standard:'Standard rendering',fast:'Fast rendering',insane:'Insane Reality'};
 function PreparingGraphics({quality}:{quality:Quality}){
@@ -210,8 +217,8 @@ function App(){
   const [compare,setCompare]=useState(false);
   const [source,setSource]=useState(false);
   const [designOpen,setDesignOpen]=useState<DesignPanel|null>(null);
-  const lastSun=useRef(initial.solar??defaultSun),sunSave=useRef<number|undefined>(undefined);
-  useEffect(()=>()=>window.clearTimeout(sunSave.current),[]);
+  const lastSun=useRef(initial.solar??defaultSun),viewSave=useRef<number|undefined>(undefined);
+  useEffect(()=>()=>window.clearTimeout(viewSave.current),[]);
   const [editor,setEditor]=useState<{id:Id;three:boolean;windows?:boolean}|null>(null);
   const [undoStack]=useState(()=>new FurnitureHistory());
   // The plan editor: structural changes, their undo history and automatic saves.
@@ -230,12 +237,12 @@ function App(){
   const [focused,setFocused]=useState(false);
   const studioTool=designOpen==='finishes'||designOpen==='site'?designOpen:null;
   useEffect(()=>{
-    if((!studio&&designOpen!=='solar')||panel||preparing||(!focused&&!designOpen))return;
+    if((!studio&&designOpen!=='solar'&&designOpen!=='parking')||panel||preparing||(!focused&&!designOpen))return;
     function escape(e:KeyboardEvent){
       if(e.key!=='Escape'||e.defaultPrevented||e.repeat||document.pointerLockElement||tour.current?.state.measuring||tour.current?.state.cabinet)return;
       if(focused)setFocused(false);
       else{
-        document.querySelector<HTMLButtonElement>('.studioShelf [aria-expanded="true"],.solarButton[aria-expanded="true"]')?.focus({preventScroll:true});
+        document.querySelector<HTMLButtonElement>('.studioShelf [aria-expanded="true"],.topActions [aria-expanded="true"],.solarButton[aria-expanded="true"]')?.focus({preventScroll:true});
         setDesignOpen(null);
       }
     }
@@ -254,7 +261,10 @@ function App(){
         const assets=await loadAssets();if(!active)return;
         tour.current=new Tour(canvas.current!,assets,setS,message,marks.current??undefined);
         await tour.current.ready;
-        if(active)setReady(true);
+        if(active){
+          setReady(true);
+          if(startComparison===parkingAbove)setDesignOpen('parking');
+        }
       }catch(e){
         if(!active)return;
         void tour.current?.dispose();tour.current=null;
@@ -296,7 +306,9 @@ function App(){
   }
   function toggleDesign(which:DesignPanel){
     if(designOpen===which){setDesignOpen(null);return;}
-    if(which==='dining'){
+    if(which==='parking'){
+      if(mainPlan)viewWall(parkingAbove.name);
+    }else if(which==='dining'){
       if(isDeleted(moves(s)[northSet])){
         message('The north dining set is deleted. Select it in Furniture and choose Restore piece first.');return;
       }
@@ -312,13 +324,18 @@ function App(){
       if(!comparing&&!s.seated)viewWall('Garden entry closets');
     }else if(s.mode==='walk'&&!s.seated){
       const switchingRoom=designOpen&&!studioTool;
-      if(which==='stairs'&&(s.spot==='Garden living'||s.spot===eastKitchenView.name||s.spot===worktopView.name||switchingRoom))viewWall(switchbackPlan?westStairView.name:'Oak staircase');
+      if(which==='stairs'&&(s.spot==='Garden living'||mainPlan&&s.spot==='Front living'||s.spot===eastKitchenView.name||s.spot===worktopView.name||switchingRoom))
+        viewWall(mainPlan&&south?'South staircase':switchbackPlan?westStairView.name:'Oak staircase');
       if(which==='kitchen'&&(s.spot==='Garden living'||s.spot==='Front living'||s.spot===westStairView.name||switchingRoom))viewWall(south?'Front kitchen':byId.G.eastKitchen?eastKitchenView.name:'Island & wine');
     }
     setDesignOpen(which);
   }
-  function saveView(state:State){
-    window.clearTimeout(sunSave.current);
+  function saveView(state:State,sliding=false){
+    window.clearTimeout(viewSave.current);
+    if(sliding){
+      viewSave.current=window.setTimeout(()=>saveView(state),200);
+      return;
+    }
     const dori=plans.changed(viewUrl(state,true).searchParams);
     try{history.replaceState({...history.state,dori},'',viewUrl(state));}
     catch(e){
@@ -350,11 +367,11 @@ function App(){
     return ()=>window.removeEventListener('keydown',saveShortcut);
   },[panel,ready,error,preparing]);
   useEffect(()=>{
-    if(!ready||!(byId.G.cinema||byId.G.central||switchbackPlan))return;
+    if(!ready||!(byId.G.cinema||byId.G.central||switchbackPlan||mainPlan))return;
     const saved=new URLSearchParams(location.search).get('view');
     if(byId.G.cinema){
       if((saved==='sofa')!==(s.spot===cinemaView.name))saveView(s);
-    }else if(switchbackPlan){
+    }else if(switchbackPlan||mainPlan){
       if(comparisonId(s)!==(saved&&Object.hasOwn(comparisonViews,saved)?saved:undefined))saveView(s);
     }else if(centralViewId(s)!==(saved&&Object.hasOwn(centralViews,saved)?saved:undefined))saveView(s);
   },[ready,s.spot,s.mode]);
@@ -394,10 +411,7 @@ function App(){
     if(typeof light!=='string')lastSun.current=light;
     else if(designOpen==='solar')setDesignOpen(null);
     current.light(light);
-    if(sliding){
-      window.clearTimeout(sunSave.current);
-      sunSave.current=window.setTimeout(()=>saveView(current.state),200);
-    }else saveView(current.state);
+    saveView(current.state,sliding);
   }
   // ---------- Plan editor ----------
   const liveState=()=>tour.current?.state??stateRef.current;
@@ -514,7 +528,7 @@ function App(){
     else setSheetMsg('That point is not open floor. Choose a clear space away from furniture, walls and stairs.');
   }
   const here=byId[s.id],draw=byId[sheet],locked=s.locked,south=inSouth(s);
-  const modelMap=studio||sketch||!!here.central;
+  const modelMap=studio||sketch||mainPlan||!!here.central;
   const roofSwitch=ready&&tour.current&&<FinishSwitch<RoofFloor> label={roofFloorView.name}
     view={()=>viewWall(roofFloorView.name)} value={s.roofFloor} select={roofFloor=>chooseFinish({roofFloor})}
     options={roofFloors.map(f=>[f.id,f.label,f.short])} samples={tour.current.terrace.samples} detail={roofSize(roofStyle(s.roofFloor))}/>;
@@ -524,8 +538,10 @@ function App(){
   const cinemaControls=ready&&byId.G.cinema&&<CinemaControls state={s} visit={()=>viewWall(cinemaView.name)} select={projection=>chooseFinish({projection})}/>;
   function tvControls(front:boolean){
     const optional=selectedPlan.id==='central'&&!front;
-    const {min,max}=tvHeightRange,glass=max-s.tvHeight;
-    const height=central&&!front&&s.centralTv&&<div className="tvHeight">
+    const {min,max}=tvHeightRange,adjustable=central&&!front&&s.centralTv;
+    const pane=adjustable?gardenFront(byId.G,s.glazing,s.worktopWindow,s).flatMap(w=>w.gaps).find(g=>g.id===tvTransom):undefined;
+    const glass=Math.round((pane?.h??0)*100);
+    const height=adjustable&&<div className="tvHeight">
       <NumberField label="TV wall height" value={s.tvHeight} disabled={false} update={tvHeight=>{
         if(Number.isInteger(tvHeight)&&tvHeight>=min&&tvHeight<=max)chooseFinish({tvHeight});
         else message(`Choose a whole number from ${min} to ${max} cm.`);
@@ -561,8 +577,9 @@ function App(){
   const rooms=ready&&<>
     {room('kitchen','Kitchen',south?'South kitchen and dining':'Garden kitchen and glazing',<SlidersHorizontal/>)}
     {sideLiving(byId.G)&&room('living','Living','North sofa and armchairs',<Armchair/>)}
-    {room('dining','Dining',sketch?'North house · eight-place oak table':'North house round oak dining table',<Utensils/>)}
+    {room('dining','Dining',s.northSeats===8?'North house · eight-place oak table':'North house round oak dining table',<Utensils/>)}
     {room('entry','Entry','North entry: front door, wardrobe and bench',<DoorClosed/>)}
+    {room('parking','Parking',mainPlan?'South entrance and parking for both houses':'View parking on 26-20 Main',<CarFront/>)}
     {room('stairs','Stairs','Stairs, railings and bedroom bridge',
       <svg className="lucide" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round"><path d="M2 21h6v-5h6v-5h6V6h2M3 14 18 2M5 13v8M17 3v8"/></svg>)}
     {room('pergola','Pergola','North garden pergola',
@@ -589,7 +606,7 @@ function App(){
   const reset=<button className="iconButton reset" disabled={!ready} title="Reset current level viewpoint" aria-label="Reset viewpoint" onClick={()=>{if(south)viewWall('Front living');else visit(s.id,0);tour.current?.zoom(0);}}><RotateCcw/></button>;
   const fittings=ready&&<>
     <MetalFinish design={s} select={chooseFinish}/>
-    <FinishSwitch label="Armchairs" options={[['upholstered','Upholstered'],['sling','Oak sling']]} value={s.chairs} select={chairs=>chooseFinish({chairs})}/>
+    {!mainPlan&&<FinishSwitch label="Armchairs" options={[['upholstered','Upholstered'],['sling','Oak sling']]} value={s.chairs} select={chairs=>chooseFinish({chairs})}/>}
   </>;
   const surroundings=<div className={studio?'siteOptions':'siteControls'}>
     <FinishSwitch label="Surroundings" options={[['real','Real site'],['study','Study']]} value={s.site} select={site=>chooseFinish({site})}/>
@@ -628,7 +645,7 @@ function App(){
     <section className="viewport" aria-label="Architectural viewer">
       <canvas ref={canvas} className="scene" tabIndex={0} aria-label="3D house. Use W A S D to move and arrow keys or drag to look. Scroll or pinch to zoom."/>
       <div ref={marks} className="marks" aria-hidden="true"/>
-      {(!ready&&!error)&&<div className="splash" role="status">{studio?<span className="studioMark"/>:<Mark/>}<h2>{s.quality==='insane'?'Preparing Insane Reality':'Opening the house'}</h2><p>Preparing surfaces, lighting and four furnished levels.</p><progress aria-label="Preparing graphics"/></div>}
+      {(!ready&&!error)&&<div className="splash" role="status">{studio?<span className="studioMark"/>:<Mark/>}<h2>{s.quality==='insane'?'Preparing Insane Reality':'Opening the house'}</h2><p>Preparing surfaces and lighting on all four levels.</p><progress aria-label="Preparing graphics"/></div>}
       {error&&<div className="splash"><Box/><h2>3D could not start</h2><p>Open this file in a current desktop browser with WebGL 2 and graphics acceleration enabled.</p><details><summary>Technical detail</summary>{error}</details><button className="primary" onClick={()=>open('plan')}>Explore the floor plans</button></div>}
       {!studio&&<div className="sceneChoices">
         <div className="planHandles">{planPicker}{(ready||error)&&plansButton}</div>{fittings}
@@ -650,7 +667,7 @@ function App(){
             <img src={drawing(s.id)} alt={here.name}/>
             {s.id==='G'&&s.mode==='walk'&&s.x>=0&&s.x<=12&&s.y>=0&&s.y<=16.16&&
               <i style={{left:`${100*((activePlan.id==='east'?21:14)+s.x*28.35)/370}%`,top:`${100*(475-s.y*28.35)/490}%`,transform:`translate(-50%,-50%) rotate(${-s.yaw}rad)`}}/>}
-          </div>:<PlanView l={here} design={s} mini position={s.mode==='walk'?[s.x,s.y]:undefined} yaw={s.yaw}/>}
+          </div>:<PlanView l={here} design={s} mini parkingView={s.spot===parkingAbove.name} position={s.mode==='walk'?[s.x,s.y]:undefined} yaw={s.yaw}/>}
         </button>
         <div className="viewDock">
           <div className="viewTools">
@@ -718,6 +735,9 @@ function App(){
     </StudioPanel>}
     {designOpen==='kitchen'&&<KitchenPanel south={south} design={s} select={chooseFinish} visit={viewWall} close={()=>setDesignOpen(null)}/>}
     {designOpen==='entry'&&<EntryPanel design={s} select={chooseFinish} visit={viewWall} close={()=>setDesignOpen(null)} door={s.mode==='walk'&&doorViews.includes(s.spot)}/>}
+    {designOpen==='parking'&&<ParkingPanel parking={s.parking} spot={comparisonId(s)?s.spot:''} visit={viewWall} close={()=>setDesignOpen(null)}
+      openMain={mainPlan?undefined:()=>{if(plans.canLeave())choosePlan('main',s,true);}}
+      select={(parking,dragging)=>{const t=tour.current;if(t?.finishes({parking}))saveView(t.state,dragging);}}/>}
     {designOpen==='living'&&<LivingPanel design={s} select={chooseFinish} visit={viewWall} arrange={()=>arrange('G')} close={()=>setDesignOpen(null)}/>}
     {designOpen==='dining'&&<DiningPanel design={{...s,...northDiningAt(s)}} select={chooseFinish} notice={message} close={()=>setDesignOpen(null)}
       place={to=>{const t=tour.current;if(t){t.placeTable(to);saveView(t.state);}}}
@@ -784,18 +804,21 @@ function App(){
           </>:<>
             <h3>Dimension controls</h3><p className="toolHint">Select a dimension to locate it on the model plan.</p><div className="dimList">{draw.dims.map((d,j)=><button key={d.text} aria-pressed={control===j} onClick={()=>{setControl(j);setPts([]);}}><Ruler/>{d.text}</button>)}</div>
             <h4>Placement notes</h4><p>{draw.notes}</p>
-            <p>{draw.sketch?'These are the study’s base openings, not the 19 Nov reference or subsequent edits.':'Floor-level glazing reaches the ceiling in the model. The register and PDF retain the original opening heights and spacing.'}</p>
+            {draw.main?<p>The floor plan follows the PDF tread lines and rectangular landings. The heights of individual risers are inferred from the levels, not a stair section.</p>:
+              <p>{draw.sketch?'These are the study’s base openings, not the 19 Nov reference or subsequent edits.':'Floor-level glazing reaches the ceiling in the model. The register and PDF retain the original opening heights and spacing.'}</p>}
             {draw.cinema&&<p>The North cinema study joins G12 and G13 into 3.30 m of fixed east glazing behind a retractable screen. The two facing sofas are 2.64 × 0.94 m each.</p>}
-            {draw.tvPier?<p>The 16 December drawing places the TV on a 2.00 m north wall between two 0.50 m windows. The sofa faces north. Six chairs surround the round table by the east entrance and its 3.00 m window. The garden exit is at G03.</p>:
+            {draw.main&&draw.tvPier?<p>Two 4.00 m garden windows flank a solid 2.05 m TV wall. The garden exit is at G03. The eight-seat table stands by the east window.</p>:
+              draw.tvPier?<p>The 16 December drawing places the TV on a 2.00 m north wall between two 0.50 m windows. The sofa faces north. Six chairs surround the round table by the east entrance and its 3.00 m window. The garden exit is at G03.</p>:
               draw.central&&<p>The entry dining study joins G12 and G13 into one fixed east window (3.30 m with the original door). The TV and fireplace replace the middle 1.98 m of G02 with a solid wall. The automatic slider and paved garden crossing stay at G03. The PDF shows the original openings.</p>}
             {draw.eastKitchen&&<><p>The model adds a fixed east kitchen window beside the entrance, 2.90 m wide with the original door. The cabinets and fridge move along it. The island shifts 70 cm west when they are shown.</p>
               <p>G03 above the north counter can widen from the registered 2.44 m to the full 4.98 m run. Its sill stays at 1.00 m. Panorama replaces the separate openings.</p></>}
-            {sheet==='G'&&<p>The south windows are combined into wide glazed openings. The narrow pool follows the front garden sketch; its dimensions are approximate.</p>}
-            <details><summary>Facade opening register</summary><table><thead><tr><th>ID</th><th>W × H (m)</th><th>Sill (m)</th></tr></thead><tbody>{draw.walls.flatMap(w=>w.gaps).filter(g=>g.id).sort((a,b)=>a.id!.localeCompare(b.id!)).map(g=><tr key={g.id}><td>{g.id}</td><td>{g.w.toFixed(2)} × {g.h.toFixed(2)}</td><td>{g.sill===undefined?'Unknown':g.sill.toFixed(2)}</td></tr>)}</tbody></table></details>
+            {sheet==='G'&&<p>{mainPlan?'The south pool is 6.50 × 2.20 m. Two pairs of 2.40 × 5.00 m parking bays flank the 1.10 m path from the street.':'The south windows are combined into wide glazed openings. The narrow pool follows the front garden sketch; its dimensions are approximate.'}</p>}
+            {draw.walls.some(w=>w.gaps.some(g=>g.id))&&<details><summary>Facade opening register</summary><table><thead><tr><th>ID</th><th>W × H (m)</th><th>Sill (m)</th></tr></thead><tbody>{draw.walls.flatMap(w=>w.gaps).filter(g=>g.id).sort((a,b)=>a.id!.localeCompare(b.id!)).map(g=><tr key={g.id}><td>{g.id}</td><td>{g.w.toFixed(2)} × {g.h.toFixed(2)}</td><td>{g.sill===undefined?'Unknown':g.sill.toFixed(2)}</td></tr>)}</tbody></table></details>}
           </>}
         </div></div>
         </>}
-        <div className="sourceLine"><Info/><span>{sketch?'Paper sketch study · East entry, 19 Nov is the reference only. The transverse stair changes the basement and both upper floors.':
+        <div className="sourceLine"><Info/><span>{mainPlan?'26-20_Main.pdf · 18 Dec 2026. Both houses from basement to attic.':
+          sketch?'Paper sketch study · East entry, 19 Nov is the reference only. The transverse stair changes the basement and both upper floors.':
           `${referencePlan.label} · ${referencePlan.date} 2026. ${activePlan.id==='placement'?'Ground-floor design study. Other levels use':'Ground-floor and basement design study with the sheet’s switchback stair through every level. The upper floors otherwise use'} the December placement model.`} Dimensions are model distances, not site measurements.</span></div>
       </>:<>
         <div className="helpGrid"><div><h3>{studio?'Design Studio':'Classic walkthrough'}</h3>
@@ -807,27 +830,28 @@ function App(){
           </>}
           <p>The camera opens <b>Photo studio</b> to preview or refine lighting. <b>Copy image</b> and <b>Save image</b> capture the view without controls.</p>
           <h3>Moving around</h3>
-          <p>Choose <b>Plan → North · Recessed entry</b> to approach from parking. Walk north to the lounge or turn left for the bedroom and stairs. Open the ground-floor map to compare both homes with <b>East entry · 19 Nov</b>.</p>
+          <p>Open <b>Parking</b> on <b>26-20 Main</b>. The model assumes the left pair serves the south house and the right pair the north house, looking in from the street. Choose a car and model, then drag it on the diagram or use the arrows. <b>One car per unit</b> leaves one car in each lane. The sizes exclude mirrors and open doors.</p>
+          <p><b>Remove</b> frees the space for the other car in that lane. Select an empty slot to <b>Restore</b> it. <b>One car per unit</b> keeps your selected car and one for the other house. <b>Reset</b> returns all four cars to their starting positions.</p>
           <p>Scroll, pinch or use <b>− / +</b> to zoom. In Walk, zooming out shows more of the room from the same spot. Click the percentage or press <b>0</b> for the original framing.</p>
           <p>Choose <b>Daylight</b>, <b>Golden hour</b> or <b>Night</b>. Try Night from <b>Facing the garden</b> for the path lights, then <b>Real site · garden panorama</b> to look back at the lit house.</p>
           <p>Choose <b>Sun &amp; shadow</b> next to Night. Pick a season or date, then slide through the day in Israel time. Try <b>Above</b> for the north garden. The adjustable 14° bearing east of north is a map estimate. Only modeled objects cast shadows, not the boundary photographs. Close the panel to keep the sun, or choose a lighting preset to exit.</p>
           <p>Choose <b>Plan → North · TV wall · 16 Dec</b> for the north TV wall, central sofa and six-seat table by the east entrance. Choose <b>Seating from above</b> to see the whole room.</p>
           <p>In <b>North · Entry dining</b>, turn on <b>TV &amp; fireplace</b> to replace the middle of the glass with a solid wall. Choose <b>Garden glazing</b> to see the white plaster outside, or <b>TV &amp; fireplace ↗</b> to compare finishes inside. Turn it off to restore the glass. The garden exit stays beside the dining area.</p>
-          <p>In either plan, use <b>TV wall height</b> in {studio?<b>Finishes</b>:'the bottom bar'}. Slide or type 100–300 cm. Lowering the wall adds a window above it; 300 cm closes it. The screen resizes and the fireplace hides if it no longer fits.</p>
+          <p>In either plan, use <b>TV wall height</b> in {studio?<b>Finishes</b>:'the bottom bar'}. Slide or type 100–300 cm. Lowering the wall adds a window up to the ceiling; 300 cm closes it. The screen resizes and the fireplace hides if it no longer fits.</p>
           <p>Choose <b>Plan → North · Glass &amp; cinema</b> for two matching three-seat sofas and a glazed east wall in place of the garden TV and fireplace. Choose <b>View from sofa</b>, then <b>Lower screen</b> and <b>Turn on projector</b>. Turning it off leaves the screen down. Raising the screen turns the projector off. Choose <b>Alternate placement</b> for the original room.</p>
           <p>Open <b>Furniture</b> and drag a piece on the plan or in <b>3D edit</b>. Arrow keys move 1 cm, Shift + arrows 10 cm, and R turns 15°. Change <b>Scale</b> to resize. Press Delete to remove; select it in the list to restore. Esc cancels a drag. Compare <b>Layout A</b> and <b>Layout B</b> with the locked <b>Original</b>.</p>
           <p><b>Windows</b> lets you drag an opening along its wall and change the width, sill, height, top clearance and glass. Use <b>Wall view</b> to compare clear, frosted and reeded glass. <b>My plans</b> (Ctrl/Cmd+S) saves a named design with both layouts and all presets. Export JSON for a portable backup.</p>
           <p>Walk toward a door to open it. On 01, choose <b>Primary suite doors</b> for the white country pair or <b>Office glazing</b> for the steel and glass front opposite the stairs.</p>
           <p>In the office or on its landing, use the office door button or press <b>E</b> to hold it open or closed. Step clear before closing. Leave the area or choose a viewpoint to restore automatic operation.</p>
           <p>On <b>01</b> or in <b>Stairs</b>, switch <b>Bedroom floor</b> to <b>Bridge</b> for a double-height space. Try <b>Bridge overlook</b> upstairs or <b>Double height</b> from below. Choose <b>Office</b> to restore the desks, glazing and floor.</p>
-          <p>Choose <b>Front living</b> for the south house. Click <b>South dining</b> to compare <b>West window</b> and <b>By island</b>. Drag <b>Living room</b> to move the seating without moving the dining table. The default and reset position is {maxSetback} cm back from the original layout.</p>
+          <p>Choose <b>Front living</b> for the south house. {mainPlan?<>Choose <b>South dining</b> to see the six-seat table in the entry bay. Move it in <b>Furniture</b>.</>:<>Click <b>South dining</b> to compare <b>West window</b> and <b>By island</b>.</>} Drag <b>Living room</b> to move the seating without moving the dining table. The default and reset position is {maxSetback} cm back from the original layout.</p>
           <p>{sketch?<>Choose <b>South dining → Entry</b> to see the dining set in the enlarged bay. </>:<>Choose <b>Front entry bench</b> for the 30 cm-deep oak seat and planter. Select <b>Sit on bench</b> or press <b>E</b>. </>}Try <b>Outdoor lounge → Sit by pool</b> for the view from the garden sofa. Stand up with <b>E</b> or start walking. <b>Outdoor kitchen</b> faces the sink, preparation counter and two cooking zones.</p>
-          <p>Try <b>Pool garden</b> by day and night. From <b>South gates</b>, walk toward the oak gate to slide it open. The glass guards on the first-floor balcony and all roof terraces are independent of the staircase. Choose <b>South roof terrace</b> to look over the planting.</p>
+          <p>Try <b>Pool garden</b> by day and night. {mainPlan?<>From <b>Parking entrance</b>, walk up the path between the cars and turn left for the <b>South front door</b>.</>:<>From <b>South gates</b>, walk toward the oak gate to slide it open.</>} The glass guards on the first-floor balcony and all roof terraces are independent of the staircase. Choose <b>South roof terrace</b> to look over the planting.</p>
           <p>Follow <b>North approach</b> from the parking area to the north house. On <b>02</b>, choose <b>Tiled roof</b> to orbit above the terracotta tiles. Choose <b>White rafters</b> to look up at the exposed beams from inside, or <b>Cutaway</b> to lift off the roof.</p>
           <p>Choose <b>Viewpoint → Roof flooring</b> to compare large silver stone tiles, warm travertine, dark basalt, teak boards and the original pavers. The swatches on <b>02</b> change all three roof terraces without moving the camera. The arrow returns you to the comparison view.</p>
-          {sketch?<p>The lounge has three chairs and a sofa by the north glass. Use <b>Furniture</b> to try a different arrangement.</p>:<p>Open <b>Living</b> to place the sofa along the <b>North glass</b> or turn it toward the garden. Face both chairs toward the TV, toward the sofa, or choose <b>Split</b>. Adjust the gap to the coffee table, or choose <b>Above</b> to compare the walkways. <b>Original</b> restores the drawing. The cinema study keeps its own layout.</p>}
-          <p>Open <b>Dining</b> for the {sketch?'2.06 × 0.90 m eight-seat':'1.20 m round'} oak table in the north house. Drag it on the small plan or grab it in 3D, or nudge it 1, 5 or 10 cm. The panel shows the distance from the edge of the top to the nearest wall, glass or furniture.{!sketch&&' Choose 4 or 6 chairs, square or turned.'}</p>
-          <p>Choose <b>Living armchairs</b> to compare <b>Upholstered</b> and <b>Oak sling</b> in both living rooms. Both the armchair choice and stair finish carry over to other plans and photos. <b>Oak bar stools</b> faces the garden island.</p>
+          {mainPlan||sketch?<p>{mainPlan?'The garden lounge has two sofas at right angles.':'The lounge has three chairs and a sofa by the north glass.'} Use <b>Furniture</b> to try a different arrangement.</p>:<p>Open <b>Living</b> to place the sofa along the <b>North glass</b> or turn it toward the garden. Face both chairs toward the TV, toward the sofa, or choose <b>Split</b>. Adjust the gap to the coffee table, or choose <b>Above</b> to compare the walkways. <b>Original</b> restores the drawing. The cinema study keeps its own layout.</p>}
+          <p>Open <b>Dining</b> for the {s.northSeats===8?'2.06 × 0.90 m eight-seat':'1.20 m round'} oak table in the north house. Drag it on the small plan or grab it in 3D, or nudge it 1, 5 or 10 cm. The panel shows the distance from the edge of the top to the nearest wall, glass or furniture.{s.northSeats!==8&&' Choose 4 or 6 chairs, square or turned.'}</p>
+          {!mainPlan&&<p>Choose <b>Living armchairs</b> to compare <b>Upholstered</b> and <b>Oak sling</b> in both living rooms. Both the armchair choice and stair finish carry over to other plans and photos. <b>Oak bar stools</b> faces the garden island.</p>}
           <p>Open <b>Kitchen</b> to change both islands and worktops. <b>Glass display</b> adds a lit cabinet under the island. In the garden kitchen, select one numbered stool or all {sketch?'three':'six'} and pull them out or tuck them in.</p>
           {byId.G.eastKitchen&&<><p>On <b>East entry</b>, choose <b>Kitchen → Worktop window ↗</b> to face the counter. Drag the width slider or choose <b>Full width</b> for 4.98 m. The reset arrow restores 2.44 m. In <b>Panorama</b>, choose <b>Use worktop window</b> to bring back the separate openings and your last width.</p>
             <p>Use <b>Kitchen → Tall cabinets &amp; fridge</b> to compare storage with clear east glass. Slide the cabinet bank towards the entry or reset it beside the counter.</p></>}
@@ -835,11 +859,12 @@ function App(){
           <p>Open <b>Entry</b> to try wardrobe depths from 30 to 60 cm at the north entrance. <b>Bench + 1</b> keeps one 60 cm wardrobe. Drag the bench in the sketch or choose <b>By door</b> or <b>60 cm in</b>. With <b>Bench only</b> the first bay stays clear when the bench moves in. <b>Oak cubbies</b> replaces the stair-side cabinet or extends a shorter run. Reset restores the original full run at 60 cm.</p>
           <p>In <b>Entry → Front door</b>, choose a <b>Paneled</b>, <b>Rustic</b> (with a window), <b>Modern</b> or <b>Glazed</b> door, a single leaf or <b>Leaf + half</b>, its width and height, and a wood, paint or custom color. <b>Outside</b> and <b>Inside</b> show both faces.</p>
           <p>Choose <b>Pergola → Add pergola</b> to shade the north terrace. Adjust the roof, materials, colors and dimensions. Use <b>Above</b> to see the roof, <b>Inside</b> to check the view through the glass, and <b>Hide</b> to compare without losing your settings.</p>
-          <p>Click <b>Garden facade</b> in Kitchen to face the full-height glazing. Keep the plan spacing, narrow the wall between adjacent windows to <b>30 cm</b> or <b>10 cm</b>, or choose <b>Panorama</b> to remove those dividers. The TV wall keeps its chosen height.</p>
+          <p>Click <b>Garden facade</b> in Kitchen to face the full-height glazing. {mainPlan?<>Choose <b>Plan openings</b> for the two 4 m windows or <b>Panorama</b> to widen the glazing on both sides of the fixed 2.05 m TV wall.</>:<>Keep the plan spacing, narrow the wall between adjacent windows to <b>30 cm</b> or <b>10 cm</b>, or choose <b>Panorama</b> to remove those dividers. The TV wall keeps its chosen height.</>}</p>
           <p>Click <b>TV wall</b> or <b>Stair wall</b> in {studio?<b>Finishes</b>:'the bottom bar'} to face that wall. The finish buttons keep your camera still. Compare the original oak and stone, natural stone or exposed concrete around the same fireplace. The main stair wall switches independently between plaster and exposed concrete.</p>
-          <p>Open <b>Stairs</b> to compare the original staircase with open black steel and solid oak treads. Choose <b>Glass</b>, looped <b>Iron</b>, <b>Mesh</b> or <b>Vertical bars</b> with either stair type. Pick black (default), white or a custom color for the metalwork. Use <b>Front</b>, <b>Side</b> or <b>Landing</b> for another angle.</p>
+          <p>Open <b>Stairs</b> to compare the original staircase with open black steel and solid oak treads. Choose <b>Glass</b>, looped <b>Iron</b>, <b>Mesh</b> or <b>Vertical bars</b> with either stair type. Pick black (default), white or a custom color for the metalwork. {mainPlan?<>Use the <b>Garden</b> or <b>South</b> row to visit the stairs on each level from B1 to 02.</>:<>Use <b>Front</b>, <b>Side</b> or <b>Landing</b> for another angle.</>}</p>
           <dl><dt>Walk</dt><dd>W / A / S / D. Hold Shift to move faster. Up and Down also walk.</dd><dt>Measure</dt><dd>Choose <b>Measure</b> or press <b>M</b>, then click two surfaces. The live tape follows the cursor and snaps to corners and square runs. Esc clears; Backspace removes the last tape. <b>Dimensions</b> shows the room, ceiling and furniture sizes around you.</dd><dt>Look</dt><dd>Drag the scene, or turn with Left and Right. Free look follows your mouse until Esc.</dd><dt>Touch</dt><dd>Hold the movement pad and drag the scene with your other thumb.</dd>
-          <dt>Basement stair</dt><dd>{sketch?'Face west from the east landing. The right (north) flight descends to B1. The left (south) flight climbs to 01.':
+          <dt>Basement stair</dt><dd>{mainPlan?'Choose Basement stair landing in the garden house or South basement landing in the front house. Descend three or four treads respectively, then turn west on the square landing.':
+            sketch?'Face west from the east landing. The right (north) flight descends to B1. The left (south) flight climbs to 01.':
             activePlan.id==='placement'?'Compare Front door view with Basement stair landing. From the landing, walk straight down and turn along the divider. The welcome closet is beside the stair, not across it.':'From Basement stair, walk down the west flight, turn on the landing and continue down to the lounge. The east flight beside it climbs to 01.'}</dd>
           <dt>Change level</dt><dd>Take the stairs or choose B1, G, 01 or 02. Use Viewpoint to enter either living wing.</dd><dt>Inspect</dt><dd>Cutaway opens the selected floor. Exterior shows the stacked house. Drag to orbit; scroll or pinch to zoom.</dd></dl></div>
           <div><h3>Ceilings, fittings and furniture</h3>
@@ -849,8 +874,11 @@ function App(){
           <h3>Cabinet clearance</h3>
           <p>Choose <b>Cabinets</b> (C), then <b>View drawers</b> on G, or walk to a wardrobe. Tap a front to open or close it. <b>Full</b> shows the travel; <b>Blocked</b> shows how far it opens out of the total, in cm or degrees. Open fronts can block each other.</p>
           <p><b>Close all</b> resets the preview. Esc exits. This checks the model, not construction tolerances, and does not save open positions.</p>
-          <h3>What is to scale?</h3><p>One model unit equals one metre. The supplied 1:100 placement sheet and measurement extraction set the dimensioned runs, room cuts and 35 paired facade openings.</p>
+          <h3>What is to scale?</h3>{mainPlan?<><p>One model unit equals one metre. The 18 December Main drawing sets the wall layout, stair widths, tread spacing and landings for both homes. The model uses −2.95 m, ±0.00 m, +3.40 m and +6.60 m for the four levels.</p>
+          <p>The sheet has no full stair section. Riser heights, supports, guard details, opening heights, furniture and finishes are interpretations. Attic terrace glazing is modeled at 2.10 m under the sloping roof.</p></>:<>
+          <p>One model unit equals one metre. The supplied 1:100 placement sheet and measurement extraction set the dimensioned runs, room cuts and 35 paired facade openings.</p>
           <p>Basement −2.95 m, ground +0.01 m and first +3.41 m use the printed spot levels. The attic’s +0.00 tags have an unresolved datum: <b>+6.61 m is assumed</b>.</p><p>Stacking follows the depicted stairs provisionally. Unscheduled partitions and doors, sill defaults, ceiling and roof heights, flights, joinery, furnishings, glazing and landscaping are interpretations. The open panels are for touring, not a door schedule.</p>
+          </>}
           <p className="note">A design visualization, not an as-built survey or construction drawing. See Plan evidence on each floor.</p></div></div>
         <div className="settings">
           <label><input type="checkbox" checked={(preparing??s.quality)==='insane'} disabled={!ready||!!preparing} onChange={e=>chooseQuality(e.target.checked?'insane':'standard')}/> Insane Reality</label><span>More realistic daylight, soft shadows and reflections. Uses more GPU power and sharpens when you stop moving.</span>

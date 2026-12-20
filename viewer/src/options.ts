@@ -10,31 +10,20 @@ import { readLighting } from './solar';
 import { readFrontDoor } from './frontDoor';
 import { eastDoorAt,eastKitchenView,eastRun,readEastKitchen,worktopSpan,worktopView } from './eastKitchen';
 import { readNorthDining } from './northDining';
+import { defaultParking,readParking } from './parking';
+import { parkingAbove,parkingApproach,southPorch } from './south';
 import { roofStyle } from './roofFloor';
 import type { RailFinish } from './materials';
 import { basementAccess,gardenDivider,gardenReturnWall,stairSide,welcomeWall } from './stairAccess';
 import { basementTop,core,coreDivider,shaftWall,understairPanel,westPartition,westStairView } from './switchback';
 import { sketchViews } from './sketchStudy';
 import { noEdits,readModelEdits } from './structure';
+import { mainPlan,options,selectedPlan,selection } from './plans';
+export { mainPlan,options,planChoices,selectedPlan } from './plans';
 
-export const options = [
-  {id:'placement', sheet:2, label:'Alternate placement', date:'13 Dec'},
-  {id:'kitchen', sheet:0, label:'East corner · Kitchen', date:'13 Dec'},
-  {id:'living', sheet:1, label:'East corner · Living', date:'13 Dec'},
-  {id:'north', sheet:4, label:'North entry', date:'26 Nov'},
-  {id:'east', sheet:3, label:'East entry', date:'19 Nov'},
-] as const;
-// Each study retains a reference sheet, never a modified copy of the PDF.
-export const planChoices=[options[0],
-  {id:'north-tv',sheet:5,label:'North · TV wall',date:'16 Dec'},
-  {id:'cinema',label:'North · Glass & cinema',date:'Study'},
-  {id:'central',label:'North · Entry dining',date:'Study'},
-  ...options.slice(1),{id:'sketch',label:'North · Recessed entry',date:'Sketch'}] as const;
-const selection=new URLSearchParams(typeof window==='undefined'?'':window.location.search);
 export const lightLabels={day:'Daylight',late:'Golden hour',night:'Night'};
 export type Light=keyof typeof lightLabels;
 export const initialLight=readLighting(selection);
-export const selectedPlan=planChoices.find(o=>o.id===selection.get('plan'))??options[0];
 // Structural edits from the plan editor (walls, openings, fittings, stairs, floors).
 const modelParam=readModelEdits(selection.get('model'));
 export const initialModelEdits=modelParam??noEdits;
@@ -46,17 +35,20 @@ export const referencePlan='sheet' in selectedPlan?selectedPlan:sketch?options[4
 // The 16 Dec drawing keeps the placement core and L-stair, not the comparison sheets' switchback.
 export const activePlan=referencePlan.id==='north-tv'?options[0]:referencePlan;
 const east=selectedPlan.id==='east';
-export const switchbackPlan=activePlan.id!=='placement';
+export const switchbackPlan=activePlan.id!=='placement'&&!mainPlan;
+export const parkingUnreadable=mainPlan&&readParking(selection.get('parking'))===null;
 export function designSettings(params:URLSearchParams){
   const doorDesign=readFrontDoor(params);
-  return {...readDesign(params,sketch),...readEntry(params),...readPergola(params),...doorDesign,
+  return {...readDesign(params,selectedPlan.id),...readEntry(params),...readPergola(params),...doorDesign,
     ...readEastKitchen(params,east,doorDesign),openWest:switchbackPlan&&params.get('westWall')==='off',
-    ...(central||sketch?defaultLiving:readLiving(params)),...readNorthDining(params,selectedPlan.id),
+    ...(central||sketch||mainPlan?defaultLiving:readLiving(params)),...readNorthDining(params,selectedPlan.id),
+    parking:mainPlan?readParking(params.get('parking'))??defaultParking:defaultParking,
     centralTv:northTv||central&&params.get('centralTv')==='on',tvHeight:central?readTvHeight(params):tvHeightRange.max};
 }
 export const initialDesign=designSettings(selection);
 export const startCentralView=central?Object.entries(centralViews).find(([id])=>id===selection.get('view'))?.[1]:undefined;
-export const comparisonViews={...(east?{'east-kitchen':eastKitchenView,'worktop-window':worktopView}:{}),
+export const comparisonViews={...(mainPlan?{parking:parkingAbove,'parking-entrance':parkingApproach,'south-porch':southPorch}:{}),
+  ...(east?{'east-kitchen':eastKitchenView,'worktop-window':worktopView}:{}),
   ...(sketch?sketchViews:switchbackPlan?{'west-stair':westStairView}:{})};
 export const startComparison=Object.entries(comparisonViews).find(([id])=>id===selection.get('view'))?.[1];
 export const initialProjection:Projection=selectedPlan.id!=='cinema'?'up':

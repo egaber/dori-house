@@ -1,6 +1,8 @@
 import { memo, useId, useRef } from 'react';
 import type { MouseEvent } from 'react';
 import { NorthDiningMark } from './DiningPanel';
+import { ParkingMarks } from './ParkingPanel';
+import { driveway,type Parking } from './parking';
 import type { NorthDiningDesign } from './northDining';
 import { levels,byId,bridgeDeck,bridgeGuard } from './levels';
 import { cinemaScreen,eastGlass,type Projection } from './cinemaDesign';
@@ -9,13 +11,16 @@ import { eastKitchenGlass,pantry,refrigerator,withEastKitchen,worktopSpan } from
 import { westOpen,westWallFor,westRimFor } from './switchback';
 import { approach,landing } from './sketchStudy';
 import { roofOrigin,roofStyle,type RoofFloor } from './roofFloor';
-import { stairs,basementFlight,windowTreads,ceilingSupport } from './navigation';
+import { stairs,basementFlight,windowTreads,ceilingSupport,landingGuards } from './navigation';
+import { stairKey } from './stairEdits';
 import { catalog } from './catalog';
-import type { Step } from './navigation';
+import type { Point3 } from './batch';
+import type { Stair,Step } from './navigation';
 import { basementAccess } from './stairAccess';
+import { flightLines } from './stairRails';
 import { withEntry,wardrobePanels } from './entry';
 import { northSeat,livingStop,type LivingDesign } from './living';
-import { movable,moves,northDiningAt,pieceKey,southTable,withFurniture,type Arrangement } from './furniture';
+import { movable,moves,northDiningAt,pieceKey,southSet,southTable,withFurniture,type Arrangement } from './furniture';
 import { PieceMark,pieceTransform } from './PieceMark';
 import { LivingSeat } from './LivingPanel';
 import { entryProjection,mainEntry } from './homeDesign';
@@ -26,8 +31,8 @@ import { defaultFrontDoor,isFrontGap } from './frontDoor';
 import { FrontDoorPlan } from './FrontDoorPanel';
 import { FootprintChanges } from './AreaComparison';
 import type { GardenDesign,GroundOptions } from './gardenDesign';
-import { wallParts,wallRect,doorSpan,footprint,placedRect,pools,southLawns,wardrobeFront,installed,inside } from './plan';
-import { apron,diningChairs,driveGate,drivePaving,gardenGate,outdoorFit,shoeBench,southBeds,southSeating,southWalls,tableDiameter } from './south';
+import { wallParts,wallRect,doorSpan,footprint,placedRect,mainWells,pools,rearLawn,southLawns,wardrobeFront,installed,inside } from './plan';
+import { apron,bins,diningChairs,driveGate,drivePaving,foyer,gardenGate,outdoorFit,shoeBench,southBeds,southSeating,southWalls,tableDiameter } from './south';
 import type { Level,Pt,Rect,Wall,Gap } from './plan';
 import { isAddedItem,structureRevision } from './structure';
 
@@ -80,6 +85,60 @@ function Tread({t,style,counted}:{t:Step;style:string;counted?:boolean}){
   const props={className:style,'data-window-tread':counted?t.n:undefined};
   return t.triangle?<polygon {...props} points={t.triangle.map(p=>p.join(',')).join(' ')}/>:<rect {...props} {...box(t.r)}/>;
 }
+// The sheet cuts each ascent on its eastward run, after different treads on 01.
+function mainCut(s:Stair){
+  const n=s.lower==='B'?10:s.lower==='G'?6:s.railSide===1?8:7;
+  return s.steps[n-1];
+}
+function StairArrow({from:[x,y],to,label,mini,cut}:{from:Pt;to:Pt;label:string;mini:boolean;cut?:Step}){
+  const dx=Math.sign(to[0]-x),dy=Math.sign(to[1]-y);
+  // Keep the south stair labels below the arrows but between the dashed attic nosings.
+  const gap=byId.G.main&&dy>0?.25:.34;
+  return <>
+    {cut?<path className="descentArrow" d={`M${x} ${y}V${(cut.r.y+cut.r.Y)/2}H${cut.r.X}m-.21 .21l.21 -.21-.21 -.21`}/>:
+      <path className="descentArrow" transform={`translate(${x} ${y}) rotate(${Math.atan2(dy,dx)*180/Math.PI})`} d="M0 0H.83m-.21 .21L.83 0 .62 -.21"/>}
+    {!mini&&<text className="descentLabel" transform={`translate(${x-dx*gap} ${y-dy*gap}) scale(1 -1)`} textAnchor="middle">{label}</text>}
+  </>;
+}
+function StairDown({s,mini}:{s:Stair;mini:boolean}){
+  const clip=useId(),main=byId[s.upper].main,winding=s===basementFlight&&windowTreads.length>0;
+  return <g data-stair-down={`${s.upper}-${s.lower}`}>
+    {s.holes.map((r,j)=><rect key={j} {...box(r)} className="treadDown"/>)}
+    {main&&<>
+      <defs><clipPath id={clip}>{s.holes.map((r,j)=><rect key={j} {...box(r)}/>)}</clipPath></defs>
+      <g clipPath={`url(#${clip})`}>{s.steps.map(t=><Tread key={t.n} t={t} style="tread"/>)}</g>
+    </>}
+    {winding&&windowTreads.map(t=><Tread key={t.n} t={t} style="fiveTreads" counted/>)}
+    <StairArrow from={s.path.at(-1)!} to={s.path.at(-2)!} label={winding?`DN · ${basementAccess.count}`:'DN'} mini={mini}/>
+  </g>;
+}
+function StairMarks({l,mini}:{l:Level;mini:boolean}){
+  const down=stairs.filter(s=>s.upper===l.id).map(s=><StairDown key={stairKey(s)} s={s} mini={mini}/>);
+  const pitch=(line:Point3[],j:number)=><polyline key={j} points={line.map(([x,y])=>`${x} ${y}`).join(' ')}/>;
+  return <g transform={`translate(${-l.offset[0]} ${-l.offset[1]})`}>
+    {l.main&&down}
+    {stairs.filter(s=>s.lower===l.id).map(s=>{
+      const cut=l.main?mainCut(s):undefined;
+      return <g key={stairKey(s)} data-stair-up={`${s.lower}-${s.upper}`}>
+        {s.steps.map((t,j)=>{
+          const overhead=cut?t.n>cut.n:t.h>l.ffl+.99;
+          return <Tread key={j} t={t} style={overhead?'treadOver':'tread'}/>;
+        })}
+        {cut&&<StairArrow from={s.path[0]} to={s.path[1]} label="UP" mini={mini} cut={cut}/>}
+      </g>;
+    })}
+    {!l.main&&down}
+    {stairs.filter(s=>s.guards&&(s.lower===l.id||l.id==='A'&&s.upper===l.id)).map(s=>{
+      const cut=l.main&&s.lower===l.id?mainCut(s):undefined;
+      return <g key={stairKey(s)} data-open-stair="" fill="none" stroke="var(--cp-text-muted)" strokeWidth=".035">
+        <title>Open centre · stair railing</title>
+        {cut&&<g className="treadOver">{flightLines(s).map(pitch)}</g>}
+        {flightLines(s,cut?.h).map(pitch)}
+      </g>;
+    })}
+    {l.main&&landingGuards[l.id].map((r,j)=><rect key={j} data-landing-guard="" {...box(r)} className="lowWall"><title>Landing guard</title></rect>)}
+  </g>;
+}
 function DoubleHeight({l,mini}:{l:Level;mini:boolean}){
   if(l.openAbove)return <rect {...box(l.openAbove)} className="treadOver" data-double-height="above"><title>Double height above</title></rect>;
   if(!l.openBelow)return null;
@@ -104,7 +163,7 @@ function RoofJoints({decks,finish}:{decks:Rect[];finish:RoofFloor}){
   </g>;
 }
 // rev changes when the plan editor edits the level in place, so the memo redraws.
-export const Drawing=memo(function Drawing({l,mini,structure=false,stools,glazing,southDining,southSetback,roofFloor,rev:_rev,...entry}:{l:Level;mini:boolean;structure?:boolean;roofFloor:RoofFloor;rev?:number}&Pick<GardenDesign,'stools'|'glazing'|'southDining'|'southSetback'>&EntryDesign&LivingDesign&Arrangement&GroundOptions){
+export const Drawing=memo(function Drawing({l,mini,structure=false,stools,glazing,southDining,southSetback,roofFloor,parking,rev:_rev,...entry}:{l:Level;mini:boolean;structure?:boolean;roofFloor:RoofFloor;parking:Parking;rev?:number}&Pick<GardenDesign,'stools'|'glazing'|'southDining'|'southSetback'>&EntryDesign&LivingDesign&Arrangement&GroundOptions){
   const projection=l.id==='G'?entryProjection(entry):undefined;
   const door={...defaultFrontDoor,...entry},front=frontEntrance(l,door);
   const table=southTable({...entry,southDining}),edits=moves(entry);
@@ -117,7 +176,7 @@ export const Drawing=memo(function Drawing({l,mini,structure=false,stools,glazin
     {l.id==='G'&&<>
       {southLawns.map((r,j)=><rect key={j} {...box(r)} className="lawn"><title>South lawn</title></rect>)}
       <rect data-prep-apron="" {...box(apron)} className="plot"><title>Outdoor kitchen paving</title></rect>
-      {pools.map((r,j)=><rect key={j} {...box(r)} className="yardFeature"><title>{j?'South pool · illustrative':'Garden pool'}</title></rect>)}
+      {pools.map((r,j)=><rect key={j} {...box(r)} className="yardFeature"><title>{l.main?'South pool · 6.50 × 2.20 m':j?'South pool · illustrative':'Garden pool'}</title></rect>)}
       {drivePaving.map((r,j)=><rect key={j} {...box(r)} className="plot"/>)}
       {l.sketch&&<g data-entry-paving="">
         <rect {...box(approach)} className="plot"/><rect {...box(landing)} className="plot"/>
@@ -125,17 +184,30 @@ export const Drawing=memo(function Drawing({l,mini,structure=false,stools,glazin
       </g>}
       {southWalls.map((r,j)=><rect key={j} {...box(r)} className="lowWall"><title>Courtyard wall</title></rect>)}
       {southBeds.map((r,j)=><rect key={j} {...box(r)} className="screenBed"><title>Tall privacy planting</title></rect>)}
-      <rect data-south-gate="walk" {...box(gardenGate)} className="window"><title>Sliding pedestrian gate</title></rect>
-      <rect data-south-gate="drive" {...box(driveGate)} className="window"><title>Double vehicle gate</title></rect>
+      {l.main?<>
+        <rect {...box(rearLawn)} className="lawn"><title>Rear lawn</title></rect>
+        {mainWells.map((r,j)=><g key={j} className="tread">
+          <title>Grated lightwell</title><rect {...box(r)}/>
+          {!mini&&Array.from({length:Math.floor((r.X-r.x)/.1)},(_,k)=>
+            <path key={k} d={`M${r.x+.05+.1*k} ${r.y}V${r.Y}`}/>)}
+        </g>)}
+        {bins.map((r,j)=><rect key={j} {...box(r)} className="fixture" rx=".06"><title>Refuse bin · 360 L</title></rect>)}
+        <ParkingMarks parking={parking}/>
+      </>:<>
+        <rect data-south-gate="walk" {...box(gardenGate)} className="window"><title>Sliding pedestrian gate</title></rect>
+        <rect data-south-gate="drive" {...box(driveGate)} className="window"><title>Double vehicle gate</title></rect>
+      </>}
     </>}
     {l.floor.map((r,j)=><rect key={`s${j}`} {...box(r)} className="slab"/>)}
     <DoubleHeight l={l} mini={mini}/>
-    {!structure&&l.id==='G'&&!table.deleted&&<g data-south-dining={southDining} transform={pieceTransform(table)}>
+    {!structure&&l.id==='G'&&!table.deleted&&(l.main?<g data-south-dining={southDining}>
+      <PieceMark i={table} id={southSet} label="South dining · six seats"/>
+    </g>:<g data-south-dining={southDining} transform={pieceTransform(table)}>
       <title>South dining · Ø {Math.round(tableDiameter*(table.editScale??1)*100)} cm</title>
       {diningChairs.map(c=><rect key={c.a} transform={`translate(${c.x} ${c.y}) rotate(${c.a})`}
         x={-c.w/2} y={-c.d/2} width={c.w} height={c.d} rx=".09" className="fixture"/>)}
       <circle r={tableDiameter/2} className="fixture"/>
-    </g>}
+    </g>)}
     {[...l.wet,...l.raw].map((r,j)=><rect key={`r${j}`} {...box(r)} className="wet"/>)}
     {!structure&&<GypsumMarks l={l}/>}
     {items.filter(i=>i.k==='rug').map(i=>{
@@ -228,22 +300,8 @@ export const Drawing=memo(function Drawing({l,mini,structure=false,stools,glazin
     {l.central&&entry.centralTv&&<rect data-central-tv="" {...box(footprint(centralHearth))} className="lowWall">
       <title>TV wall · {centralHearth.w.toFixed(2)} m wide · {entry.tvHeight??tvHeightRange.max} cm high</title>
     </rect>}
-    {stairs.filter(s=>s.lower===l.id).map((s,k)=><g key={k} transform={`translate(${-l.offset[0]} ${-l.offset[1]})`}>
-      {s.steps.map((t,j)=><Tread key={j} t={t} style={t.h>byId[s.lower].ffl+.99?'treadOver':'tread'}/>)}
-    </g>)}
-    {stairs.filter(s=>s.upper===l.id).map((s,k)=>{
-      const [x,y]=s.path[s.path.length-1],prev=s.path[s.path.length-2],dx=Math.sign(prev[0]-x),dy=Math.sign(prev[1]-y);
-      return <g key={`down${k}`} data-stair-down={`${s.upper}-${s.lower}`} transform={`translate(${-l.offset[0]} ${-l.offset[1]})`}>
-        {s.holes.map((r,j)=><rect key={j} {...box(r)} className="treadDown"/>)}
-        {s===basementFlight&&windowTreads.map(t=><Tread key={`w${t.n}`} t={t} style="fiveTreads" counted/>)}
-        <path className="descentArrow" d={`M${x},${y}l${dx*.83},${dy*.83}m${-.21*(dx+dy)},${-.21*(dy-dx)}l${.21*(dx+dy)},${.21*(dy-dx)}l${-.21*(dx-dy)},${-.21*(dy+dx)}`}/>
-        {!mini&&<text className="descentLabel" transform={`translate(${x-dx*.34} ${y-dy*.34}) scale(1 -1)`} textAnchor="middle">{s===basementFlight?`DN · ${basementAccess.count}`:'DN'}</text>}
-      </g>;
-    })}
+    <StairMarks l={l} mini={mini}/>
     {westOpen(l,entry)&&<rect data-west-rail="" {...box(westRimFor(l))} className="window"><title>West stair railing</title></rect>}
-    {stairs.filter(s=>s.guards&&(s.lower===l.id||l.id==='A'&&s.upper===l.id)).map(s=>
-      <polyline key={s.lower} data-open-stair="" points={s.guards![0].line.map(([x,y])=>`${x} ${y-l.offset[1]}`).join(' ')}
-        fill="none" stroke="var(--cp-text-muted)" strokeWidth=".035"><title>Open centre · stair railing</title></polyline>)}
     {visibleWalls(l,glazing,door).map((w,j)=><g key={j} data-west-wall={w===westWallFor(l)?'':undefined}>
       {w.guard==='glass'&&<rect data-glass-guard="" {...box(wallRect(w,w.lo,w.hi))} className="window"><title>Clear glass guard · {w.height} m</title></rect>}
       {wallParts(w,l.clear).filter(s=>s.type==='wall'&&(s.bottom===0&&s.top>.09)).map((s,k)=><rect key={k} {...box(s.bounds)} className={s.top<1.6?'lowWall':'wall'}/>)}
@@ -280,11 +338,12 @@ function PergolaOutline({design}:{design:PergolaDesign}){
     </text>
   </g>;
 }
-export function PlanView({l,design,mini=false,compare=false,position,yaw=0,points=[],control,onPoint}:{l:Level;design:GardenDesign&EntryDesign&LivingDesign&PergolaDesign&NorthDiningDesign&Arrangement&CentralDesign&GroundOptions&{roofFloor:RoofFloor;projection:Projection};mini?:boolean;compare?:boolean;position?:Pt;yaw?:number;points?:Pt[];control?:number;onPoint?:(p:Pt)=>void}){
+export function PlanView({l,design,mini=false,parkingView=false,compare=false,position,yaw=0,points=[],control,onPoint}:{l:Level;design:GardenDesign&EntryDesign&LivingDesign&PergolaDesign&NorthDiningDesign&Arrangement&CentralDesign&GroundOptions&{roofFloor:RoofFloor;projection:Projection;parking:Parking};mini?:boolean;parkingView?:boolean;compare?:boolean;position?:Pt;yaw?:number;points?:Pt[];control?:number;onPoint?:(p:Pt)=>void}){
   const ref=useRef<SVGGElement>(null);
   const overlay=compare&&l.sketch&&l.id==='G'&&!mini;
   const siteView=l.id==='G'&&!overlay&&(!mini||(position&&(position[1]>17.1||position[1]<-.6||position[0]>12.9)));
-  const bounds=siteView?[-1.3,-29.3,17.6,36.4]:l.id==='A'?[-.94,-14.5,14.4,17.85]:[-1.05,l.id==='B'?-18.55:-17.1,l.id==='B'?15.5:14.6,l.id==='B'?19.6:18.15];
+  const parkingMap=mini&&l.id==='G'&&l.main&&(parkingView||position&&position[0]>=driveway.x&&position[1]<=foyer.Y);
+  const bounds=parkingMap?[4.5,-7.6,11.7,14.4]:siteView?[-1.3,-29.3,17.6,36.4]:l.id==='A'?[-.94,-14.5,14.4,17.85]:[-1.05,l.id==='B'?-18.55:-17.1,l.id==='B'?15.5:14.6,l.id==='B'?19.6:18.15];
   const dim=control!==undefined?l.dims[control]:undefined;
   const measure=points.length===2?points:dim?[dim.from,dim.to]:null;
   const north=northDiningAt(design);
@@ -294,7 +353,7 @@ export function PlanView({l,design,mini=false,compare=false,position,yaw=0,point
   }
   return <svg className={`planDrawing ${mini?'miniDrawing':''}`} aria-label={`${l.name} model plan, sheet-up orientation`} role="img" viewBox={bounds.join(' ')} onClick={click}>
     <g ref={ref} transform="scale(1 -1)">
-      <Drawing l={l} mini={mini||!!overlay} rev={structureRevision()} furniture={design.furniture} roofFloor={design.roofFloor} stools={design.stools} glazing={design.glazing} southDining={design.southDining} southSetback={design.southSetback}
+      <Drawing l={l} mini={mini||!!overlay} rev={structureRevision()} parking={design.parking} furniture={design.furniture} roofFloor={design.roofFloor} stools={design.stools} glazing={design.glazing} southDining={design.southDining} southSetback={design.southSetback}
         northSofa={design.northSofa} chairLayout={design.chairLayout} coffeeGap={design.coffeeGap} centralTv={design.centralTv} tvHeight={design.tvHeight}
         eastCabinets={design.eastCabinets} eastOffset={design.eastOffset} worktopWindow={design.worktopWindow} openWest={design.openWest}
         entryDepth={design.entryDepth} entryStorage={design.entryStorage} entryBench={design.entryBench} entryEnd={design.entryEnd}
@@ -324,7 +383,7 @@ export function PlanView({l,design,mini=false,compare=false,position,yaw=0,point
   </svg>;
 }
 export const floorTag=(id:string)=>({B:'B1',G:'G',F:'01',A:'02'})[id]??id;
-export const elevation=(l:Level)=>`${l.ffl>0?'+':''}${l.ffl.toFixed(2)} m${l.id==='A'?'*':''}`;
+export const elevation=(l:Level)=>`${l.ffl>0?'+':''}${l.ffl.toFixed(2)} m${l.id==='A'&&!l.main?'*':''}`;
 export function FloorTabs({current,select}:{current:string;select:(id:Level['id'])=>void}){
   return <div className="floorTabs" aria-label="Drawing level">{levels.map(l=><button key={l.id} aria-pressed={current===l.id} onClick={()=>select(l.id)}>{l.name}</button>)}</div>;
 }

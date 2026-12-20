@@ -1,3 +1,4 @@
+import './placement';
 import { describe,it } from 'node:test';
 import assert from 'node:assert/strict';
 import { register } from 'tsx/esm/api';
@@ -60,14 +61,8 @@ import { Batch } from '../src/batch';
 import { buildCeilingSlab } from '../src/homeGeometry';
 import { catalog } from '../src/catalog';
 import { DoubleSide,Group,MeshBasicMaterial,MeshStandardMaterial,MeshPhysicalMaterial,Raycaster,Box3,Vector3,Mesh,Texture } from 'three';
+import { meshes,near,route,testPalette } from './geometry';
 
-const near=(a:number,b:number,tol=.000001)=>assert.ok(Math.abs(a-b)<tol,`Expected ${a} to be within ${tol} of ${b}`);
-function testPalette(){
-  return new Proxy({stoneDepth:()=>.02} as Palette,{get(target,key){
-    if(!Reflect.has(target,key))Reflect.set(target,key,new MeshStandardMaterial());
-    return Reflect.get(target,key);
-  }});
-}
 describe('Planned ceilings',()=>{
   it('clips stepped drops to the actual ceiling, mounts fittings once and keeps the bridge void open',()=>{
     const g=layouts.bridge.G,p=testPalette(),b=new Batch(),[x,y]=[3.3,4.55];
@@ -215,17 +210,13 @@ describe('Furniture editor',()=>{
       const {layoutProblem}=await page.import('../src/furnitureSpace.ts',import.meta.url);
       const all=levels.flatMap(l=>piecesFor(l,initialDesign));
       assert.equal(new Set(all.map(p=>p.key)).size,all.length);
-      for(const l of levels)assert.ok(all.some(p=>p.key.startsWith(l.id+'-')));
-      const target=all.find(p=>p.key===sofa.key)!;near(target.home.x,4.55);
-      for(const office of ['bridge','office'])assert.equal(layoutProblem({...initialDesign,office,furniture:edited(sofa.key,[20,0,0])}),'');
+      for(const l of levels)assert.equal(all.some(p=>p.key.startsWith(l.id+'-')),!(id==='main'&&l.id==='B'));
+      const target=all.find(p=>p.label==='South Sofa');
+      assert.ok(target);near(target.home.x,id==='main'?4.09:4.55);
+      for(const office of ['bridge','office'])assert.equal(layoutProblem({...initialDesign,office,furniture:edited(target.key,[20,0,0])}),'');
     }finally{delete (globalThis as {window?:unknown}).window;await page.unregister();}
   });
 });
-function meshes(group:Pick<Group,'updateMatrixWorld'|'traverseVisible'>){
-  const out:Mesh[]=[];group.updateMatrixWorld(true);
-  // The isolated plan imports have their own Three.js constructors.
-  group.traverseVisible(o=>{if((o as Mesh).isMesh)out.push(o as Mesh);});return out;
-}
 describe('Cabinet clearance',()=>{
   const parts=(g:Group)=>[...new Set(meshes(g).map(cabinetAt).filter(p=>p!==undefined))];
   it('respects the handles of an already extended opposing drawer, and ignores closed internal boxes',()=>{
@@ -451,13 +442,6 @@ function follow(p:Pose,points:Pt[],walk=move){
   for(const [x,y] of points){
     p=walk(p,x-p.x,y-p.y);near(p.x,x,.012);near(p.y,y,.012);
   }return p;
-}
-function route(s:Stair,reverse=false){
-  const path=reverse?[...s.path].reverse():[...s.path];
-  const a=path[0],b=path[1],z=path.at(-1)!,q=path.at(-2)!;
-  const approach:Pt=[a[0]-.24*Math.sign(b[0]-a[0]),a[1]-.24*Math.sign(b[1]-a[1])];
-  const exit:Pt=[z[0]+.24*Math.sign(z[0]-q[0]),z[1]+.24*Math.sign(z[1]-q[1])];
-  return [approach,...path,exit];
 }
 describe('Reference seating',()=>{
   const shadow=new MeshBasicMaterial({transparent:true});
@@ -1914,7 +1898,7 @@ describe('North entry dining study',()=>{
         assert.equal(front.gaps.filter(o=>o.pass).length,1);
         const [lower]=gardenFront(g,glazing,undefined,{...d,tvHeight:180});
         const pane=wallParts(lower,g.clear).find(s=>s.type==='glass'&&inside(s.bounds,sofa.x,front.line))!;
-        near(pane.bottom,1.8);near(pane.top,3);near(pane.bounds.X-pane.bounds.x,2);
+        near(pane.bottom,1.8);near(pane.top,g.clear);near(pane.bounds.X-pane.bounds.x,2);
         assert.deepEqual(lower.gaps.filter(o=>o.pass),front.gaps.filter(o=>o.pass));
         assert.equal(openingProblem(g,{...d,glazing,tvHeight:180,furniture:changeOpening(emptyVariations(),'G:G02-west',{width:40})}),'');
         for(const office of ['office','bridge'] as const){
@@ -1969,7 +1953,7 @@ describe('North entry dining study',()=>{
       }
     }
   });
-  it('opens a fixed upper pane without exposing the screen or leaving a fire beneath a low TV',()=>{
+  it('glazes a lowered TV wall up to the ceiling without exposing the screen or leaving a fire beneath a low TV',()=>{
     const g={...byId.G,central:true},p=testPalette(),front=buildGardenFront(g,p)!;
     for(const mode of ['plan','gap10','gap30','panorama'] as const)for(const cm of [100,175,299,300]){
       front.select(mode,undefined,{centralTv:true,tvHeight:cm});
@@ -1980,7 +1964,8 @@ describe('North entry dining study',()=>{
         return ray.intersectObjects<Mesh>(surfaces,false)[0]?.object.material;
       };
       assert.equal(material(cm/100-.01),p.plaster);
-      assert.equal(material((3+cm/100)/2),cm===300?p.plaster:p.windowGlass);
+      assert.equal(material((g.clear+cm/100)/2),cm===300?p.plaster:p.windowGlass);
+      assert.equal(material(g.clear-.05),cm===300?p.plaster:p.windowGlass);
       const fit=screenFit(centralHearth.w,cm/100);
       assert.ok(fit.bottom>0&&fit.bottom+mediaSize(centralHearth.w).height<cm/100);
       assert.equal(fit.fire,cm!==100);

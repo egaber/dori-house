@@ -445,6 +445,8 @@ details{margin-top:12px;font-size:12px}summary{cursor:pointer;font-weight:650;co
 .stairViews{display:flex;gap:8px;border-top:1px solid var(--cp-border);padding-top:12px}
 .stairViews button{display:flex;flex:1;align-items:center;justify-content:center;gap:4px;font-size:12px;font-weight:600;min-height:36px;padding:4px;touch-action:manipulation}
 .stairViews svg.lucide{width:14px;color:var(--cp-accent)}
+.stairPanel .stairViews>.eyebrow{align-self:center;flex:0 0 56px}
+.stairPanel .stairViews+.stairViews{border-top:0;margin-top:8px;padding-top:0}
 .stairViews.bridgeViews{border-top:0;margin-top:8px;padding-top:0}
 .stairNote{margin-top:12px;font-size:13px;line-height:1.6;color:var(--cp-text-muted)}
 .entryPanel .kitchenTitle>div:first-child{display:block;margin-right:auto}
@@ -464,13 +466,13 @@ details{margin-top:12px;font-size:12px}summary{cursor:pointer;font-weight:650;co
 .entryStats .entryBaseline{margin-right:auto;margin-left:-6px;color:var(--cp-text-muted)}
 .entryPanel .stairViews button{white-space:nowrap}
 @container (max-width:720px){
-  .app:has(.entryPanel,.pergolaPanel,.livingPanel,.diningPanel,.solarPanel) .scene{height:calc(100% - 44px)}
-  .app:has(.entryPanel,.pergolaPanel,.livingPanel,.diningPanel,.solarPanel) .marks{bottom:44px}
-  .app:has(.entryPanel,.pergolaPanel,.livingPanel,.diningPanel,.solarPanel) .viewDock{bottom:3px}
-  .app:has(.entryPanel,.pergolaPanel,.livingPanel,.diningPanel,.solarPanel) .viewTools{flex-direction:row;align-self:stretch;margin:0 4px;gap:4px;align-items:center;justify-content:safe center;overflow-x:auto;scrollbar-width:none;pointer-events:auto}
-  .app:has(.entryPanel,.pergolaPanel,.livingPanel,.diningPanel,.solarPanel) .sceneTools button{min-width:clamp(25px,8cqw,38px);min-height:36px;padding:4px 2px}
-  .app:has(.entryPanel,.pergolaPanel,.livingPanel,.diningPanel,.solarPanel) .saveImage svg{display:block}
-  .app:has(.entryPanel,.pergolaPanel,.livingPanel,.diningPanel,.solarPanel) :is(.saveImage,.realityButton,.lightChoices button) span{display:none}
+  .app:has(.entryPanel,.pergolaPanel,.livingPanel,.diningPanel,.parkingPanel,.solarPanel) .scene{height:calc(100% - 44px)}
+  .app:has(.entryPanel,.pergolaPanel,.livingPanel,.diningPanel,.parkingPanel,.solarPanel) .marks{bottom:44px}
+  .app:has(.entryPanel,.pergolaPanel,.livingPanel,.diningPanel,.parkingPanel,.solarPanel) .viewDock{bottom:3px}
+  .app:has(.entryPanel,.pergolaPanel,.livingPanel,.diningPanel,.parkingPanel,.solarPanel) .viewTools{flex-direction:row;align-self:stretch;margin:0 4px;gap:4px;align-items:center;justify-content:safe center;overflow-x:auto;scrollbar-width:none;pointer-events:auto}
+  .app:has(.entryPanel,.pergolaPanel,.livingPanel,.diningPanel,.parkingPanel,.solarPanel) .sceneTools button{min-width:clamp(25px,8cqw,38px);min-height:36px;padding:4px 2px}
+  .app:has(.entryPanel,.pergolaPanel,.livingPanel,.diningPanel,.parkingPanel,.solarPanel) .saveImage svg{display:block}
+  .app:has(.entryPanel,.pergolaPanel,.livingPanel,.diningPanel,.parkingPanel,.solarPanel) :is(.saveImage,.realityButton,.lightChoices button) span{display:none}
 }
 @media(max-width:1180px){
   .mast{gap:8px}.mast .identity,.mast .topActions{min-width:0}
@@ -707,3 +709,60 @@ details{margin-top:12px;font-size:12px}summary{cursor:pointer;font-weight:650;co
   .diningPanel .stairViews{margin-top:0;padding-top:0}
 }
 @media(max-height:670px) and (orientation:landscape){.kitchenPanel.diningPanel{max-height:none}}
+
+.parkingPanel{display:flex;flex-direction:column;gap:12px;scrollbar-width:thin}
+.parkingPanel>*{flex:none}
+.parkingPanel .kitchenTitle>div:first-child{display:block}
+.parkingPanel .stairViews{margin:0;padding:0;border:0;gap:4px}
+.parkingPanel .stairViews button{white-space:nowrap}
+.parkingIntro{display:grid;gap:12px;font-size:14px}
+.parkingLayout{display:grid;grid-template-columns:42% minmax(0,1fr);align-items:center;gap:12px}
+.parkingMap{width:100%;max-height:228px;display:block;touch-action:none;user-select:none}
+.parkingMap:focus-visible{outline:2px solid var(--cp-accent);outline-offset:2px;border-radius:.625rem}
+.parkingMap text{fill:var(--cp-text-muted);text-anchor:middle;font-size:.56px;font-weight:600;pointer-events:none}
+.parkingMap [data-parked-car]{cursor:grab}
+.parkingMap:active [data-parked-car]{cursor:grabbing}
+.parkingBay{fill:none;stroke:var(--cp-border-strong);stroke-width:.04;stroke-dasharray:.15 .08}
+.parkingMap .parkingBay{fill:var(--cp-surface-soft);cursor:pointer}
+.parkingMap .parkingBay[data-active=true]{fill:var(--cp-accent-soft);stroke:var(--cp-accent)}
+.parkingMarks [data-parked-car]{fill:var(--cp-text-muted)}
+.parkingMarks [data-parked-car]>rect{fill:var(--cp-surface);stroke:var(--cp-text);stroke-width:.05}
+.parkingMarks [data-active=true][data-parked-car]{fill:var(--cp-accent-fg)}
+.parkingMarks [data-active=true][data-parked-car]>rect{fill:var(--cp-accent);stroke:var(--cp-accent)}
+.parkingSlots{display:grid;gap:4px}
+.parkingSlots button{padding:6px 10px;min-height:46px;font-size:13px;font-weight:600;text-align:left;touch-action:manipulation}
+@media(min-height:651px){.parkingSlots button:nth-child(3){margin-top:4px}}
+.parkingSlots span,.parkingSize span,.parkingHint{display:block;font-size:12px;color:var(--cp-text-muted);font-weight:400}
+.parkingSlots span{margin-bottom:2px;font-size:11px}
+.parkingHint{margin-top:-6px;text-align:center}
+.parkingModel{display:flex;gap:8px}
+.parkingModel select{flex:1;min-width:0;padding:6px;background:var(--cp-surface);border:1px solid var(--cp-border);border-radius:.625rem;font-size:14px}
+.parkingModel button{display:flex;align-items:center;justify-content:center;gap:5px;padding:6px 10px;font-size:12px;min-height:38px;font-weight:600}
+.parkingModel svg.lucide{width:15px}
+.parkingSize{font-size:13px;font-variant-numeric:tabular-nums;margin-top:-6px}
+.parkingMove{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.parkingMove>div+div{flex:1}
+.parkingMove .stepChoice{display:flex;margin-inline:auto;white-space:nowrap}
+.parkingMove output{display:block;text-align:center;font-size:12px;margin-top:6px;font-variant-numeric:tabular-nums}
+.parkingPanel .parkingActions{padding-top:12px;border-top:1px solid var(--cp-border)}
+.parkingActions button:first-child{flex:1.8;background:var(--cp-accent);color:var(--cp-accent-fg);border-color:var(--cp-accent)}
+.parkingActions button:first-child:hover{background:var(--cp-accent-hover)}
+@media(max-height:820px),(max-width:850px) and (orientation:portrait){
+  .parkingPanel{gap:8px}
+  .parkingPanel .kitchenTitle h2{font-size:16px}
+  .parkingPanel .kitchenTitle span{font-size:11px}
+  .parkingMap{max-height:194px}
+  .parkingSlots button{min-height:40px;padding-block:4px}
+  .parkingPanel .parkingActions{padding-top:6px}
+}
+@media(max-width:850px) and (orientation:portrait){
+  .kitchenPanel.parkingPanel{max-height:48dvh}
+  .parkingPanel .kitchenTitle>div:first-child{display:flex;align-items:center;gap:10px}
+}
+@media(max-height:650px){
+  .parkingPanel{gap:6px}
+  .parkingMap{max-height:176px}
+}
+@media(max-height:670px) and (orientation:landscape){
+  .kitchenPanel.parkingPanel{max-height:none}
+}

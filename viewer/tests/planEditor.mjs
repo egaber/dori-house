@@ -66,7 +66,7 @@ try{
     await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
   };
 
-  await page.goto(url,{waitUntil:'domcontentloaded'});await ready(page);
+  await page.goto(url+'?plan=placement',{waitUntil:'domcontentloaded'});await ready(page);
   await page.getByRole('button',{name:'Plan editor'}).click();await editor().waitFor();
 
   // A wall moves by dragging and by the keyboard. One drag is one undo step.

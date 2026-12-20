@@ -1,6 +1,9 @@
+import { Box3,Group,Vector3 } from 'three';
 import { Batch } from './batch';
 import type { M } from './batch';
 import { site } from './plan';
+import { mainPlan } from './plans';
+import { bays,carRect,vehicles,type Parking,type Vehicle } from './parking';
 import type { Pt } from './plan';
 import { streetMaterials } from './streetMaterials';
 import type { StreetBase,StreetMaterials,StreetPhotos } from './streetMaterials';
@@ -10,16 +13,22 @@ import { streetPlanting } from './streetPlanting';
 // South is decreasing plan Y. Keep every layer outside the modelled pool deck.
 const near=site.front-3.35,far=near-8.15,opposite=far-2.55;
 const paving=-.035,road=-.18;
-const lamps:Pt[]=[[-3.55,near-1.12],[13.66,near-1.12],[-1.85,far+1.12],[23.8,far+1.12]];
-const pits=[-20.6,-14.35,-6.3,.41,10.16,17.88,25.35,33.6];
+const lamps:Pt[]=[[-3.55,near-1.12],[mainPlan?16.5:13.66,near-1.12],[-1.85,far+1.12],[23.8,far+1.12]];
+const pits=[-20.6,-14.35,-6.3,.41,mainPlan?5.35:10.16,17.88,25.35,33.6];
 const pitY=site.front-1.54;
 
 function publicWay(b:Batch,m:StreetMaterials){
   function strip(x:number,X:number,y:number,Y:number,top:number,mat:M){
     b.box((x+X)/2,(y+Y)/2,-.41,X-x,Y-y,top+.41,mat);
   }
-  strip(-104,116,near,near+.17,paving,m.curb);
-  strip(-104,116,near+.17,site.front-2.10,paving,m.parking);
+  for(const [x,X] of mainPlan?[[-104,9],[16,116]]:[[-104,116]]){
+    strip(x,X,near,near+.17,paving,m.curb);
+    strip(x,X,near+.17,site.front-2.10,paving,m.parking);
+  }
+  if(mainPlan){
+    b.surface(1,1,(u,v)=>[9+7*u,near+.68*v,road+(paving-road)*v],m.curb);
+    strip(9,16,near+.68,site.front-2.10,paving,m.parking);
+  }
   strip(-104,116,site.front-2.10,site.front-1.99,paving,m.curb);
   strip(-104,116,site.front-1.99,site.front,paving,m.walk);
   strip(-104,116,far,near,road,m.asphalt);
@@ -35,7 +44,7 @@ function publicWay(b:Batch,m:StreetMaterials){
   for(const y of [near,far]){
     const hand=y===near?1:-1;
     for(let k=-42;k<51;k++){
-      if(y===far&&k< -5&&k>=-15)continue;
+      if(y===far&&k< -5&&k>=-15||mainPlan&&y===near&&k>=9&&k<16)continue;
       const ramp=y===far&&k>=14&&k<19;
       b.box(k+.5,y+hand*.091,road,.994,.182,paving-road+.013,k< -2&&k>=-5&&k%2?m.marking:m.curb);
       if(!ramp)b.box(k+.5,y-hand*.093,road,.996,.186,.009,m.curb);
@@ -65,10 +74,15 @@ function publicWay(b:Batch,m:StreetMaterials){
   b.box(13.95,opposite-.3,.74,.27,.31,.12,m.dark);
 }
 
-function car(b:Batch,m:StreetMaterials,x:number,y:number,z:number,angle:number,paint:M,wagon=false){
+function car(b:Batch,m:StreetMaterials,x:number,y:number,z:number,angle:number,paint:M,wagon=false,model?:Vehicle){
   b.at(x,y,z,angle,()=>{
-    const back=wagon?-1.51:-.86,h=wagon?1.55:1.40,tail=wagon?-1.96:-1.77;
-    b.disc(0,0,.018,5.68,2.63,m.shadow);
+    const tesla=model?.id==='tesla',compact=model?.id==='picanto';
+    const back=tesla?-1.01:compact?-1.68:model?.id==='i20'?-1.33:wagon?-1.51:-.86;
+    const tail=tesla?-2.01:compact?-1.99:wagon?-1.96:-1.77;
+    // The outer faces of the two plates define the template's overall length.
+    const span=2*(2.162+.034/2),axle=model?span*model.wheelbase/model.length/2:0;
+    const h=model?span*model.height/model.length-.11:wagon?1.55:1.40;
+    if(!model)b.disc(0,0,.018,5.68,2.63,m.shadow);
     b.box(0,0,.175,4.28,1.69,.47,paint,.157);
     b.box(-.32,0,.427,3.65,1.768,.487,paint,.156);
     b.box(1.52,0,.427,1.30,1.72,.365,paint,.14);
@@ -76,7 +90,7 @@ function car(b:Batch,m:StreetMaterials,x:number,y:number,z:number,angle:number,p
     for(let i=0;i<profile.length-1;i++){
       const [a,w,t]=profile[i],[A,W,T]=profile[i+1];
       b.surface(4,4,(u,v)=>[a+u*(A-a),(w+u*(W-w))*(2*v-1),
-        t+u*(T-t)+.048*Math.sin(Math.PI*v)+(i===1?.068:.016)*Math.sin(Math.PI*u)],i%2?paint:m.carGlass);
+        t+u*(T-t)+.048*Math.sin(Math.PI*v)+(i===1?.068:.016)*Math.sin(Math.PI*u)],i%2&&!(tesla&&i===1)?paint:m.carGlass);
     }
     for(const s of [-1,1]){
       b.surface(4,2,(u,v)=>[(tail+(1.32-tail)*u)*(1-v)+(back+(.46-back)*u)*v,s*(.78-.147*v+.047*Math.sin(v*Math.PI)),
@@ -87,12 +101,12 @@ function car(b:Batch,m:StreetMaterials,x:number,y:number,z:number,angle:number,p
       b.rod(-1.19,s*.875,.76,1.17,s*.875,.71,.011,m.aluminium);
       b.rod(-.24,s*.887,.81,-.24,s*.874,.32,.007,m.railing);
       b.box(0,s*.862,.194,2.04,.048,.074,m.dark);
-      b.ball(.96,s*.90,.94,.24,.20,.13,paint,8);
+      b.ball(.96,s*(model?.84:.90),.94,.24,.20,.13,paint,8);
       for(const u of [-1.12,.11])b.box(u,s*.878,.73,.17,.024,.028,m.aluminium);
       b.box(s*2.162,0,.437,.034,.45,.12,m.plate);
-      b.box(2.12,s*.595,.60,.088,.42,.123,m.pearl,.034);
+      b.box(2.12,s*.595,.60,.088,.42,tesla?.065:.123,m.pearl,.034);
       b.box(-2.10,s*.662,.61,.13,.32,.18,m.tail,.041);
-      for(const u of [-1.38,1.35]){
+      for(const u of model?[-axle,axle]:[-1.38,1.35]){
         b.rod(u,s*.705,.321,u,s*.907,.321,.328,m.tyre,.328,18);
         b.tube(Array.from({length:9},(_,i)=>[u+.36*Math.cos(i*Math.PI/8),s*.864,.31+.36*Math.sin(i*Math.PI/8)]),.027,paint,false,12);
         b.rod(u,s*.907,.321,u,s*.917,.321,.217,m.aluminium,.217,16);
@@ -103,9 +117,47 @@ function car(b:Batch,m:StreetMaterials,x:number,y:number,z:number,angle:number,p
         }
       }
     }
-    b.box(2.161,0,.575,.035,.83,.133,m.dark);
-    b.box(2.13,0,.345,.033,1.30,.074,m.tyre);
+    if(tesla){
+      b.box(2.153,0,.641,.026,1.32,.024,m.pearl);
+      b.box(-2.151,0,.718,.027,1.42,.038,m.tail);
+    }else b.box(2.161,0,.575,.035,.83,.133,m.dark);
+    b.box(2.13,0,.345,.033,1.30,.074,model?m.dark:m.tyre);
   });
+}
+
+export function parkedVehicle(m:StreetMaterials,model:Vehicle){
+  const b=new Batch(),paint=m.pearl.clone();
+  if(model.id==='sportage')paint.color.copy(m.graphite.color);
+  if(model.id==='picanto')paint.color.set(0xaa4137);
+  if(model.id==='i20')paint.color.set(0x597e91);
+  car(b,m,0,0,0,90,paint,model.id!=='tesla',model);
+  const body=b.finish(model.name),box=new Box3().setFromObject(body,true),size=box.getSize(new Vector3());
+  body.scale.set(model.width/size.x,model.height/size.y,model.length/size.z);
+  body.position.y=-box.min.y*body.scale.y;
+  b.disc(0,0,.012,model.width+.55,model.length+.72,m.shadow);
+  b.attach(body);
+  return b.finish(`Parked ${model.name}`);
+}
+
+function parkingCars(m:StreetMaterials){
+  const group=new Group(),shapes=vehicles.map(v=>parkedVehicle(m,v));
+  group.name='Driveway cars';
+  // Clones share the same four sets of geometries and materials, even for duplicate models.
+  const slots=bays.map((bay,i)=>{
+    const slot=new Group();
+    slot.name=`${bay.unit} · ${bay.inner?'inner':'street'}`;
+    slot.add(...(i?shapes.map(s=>s.clone()):shapes));group.add(slot);
+    return slot;
+  });
+  function update(parking:Parking){
+    parking.forEach((car,i)=>{
+      const slot=slots[i],r=carRect(i,car);
+      slot.visible=!car.removed;
+      slot.position.set((r.x+r.X)/2,0,-(r.y+r.Y)/2);
+      slot.children.forEach((shape,j)=>{shape.visible=vehicles[j]===car.model;});
+    });
+  }
+  return {group,update};
 }
 
 function apartment(b:Batch,m:StreetMaterials){
@@ -196,12 +248,13 @@ function neighbours(b:Batch,m:StreetMaterials){
   }
   // Lattice and stucco return at the timber-gabled neighbour, not a fence
   // across the front house's sight line.
-  b.box(18.79,y+3,-.06,7.14,5.21,2.75,m.cream);
-  b.box(15.15,y+2.29,-.06,.21,2.03,2.74,m.cream);
-  for(const s of [-1,1])b.slope(18.79,y+3.1,3.94,18.79+s*3.94,y+3.1,2.65,5.78,.15,m.roofTile);
-  b.box(18.79,y+.22,-.06,7.43,.28,.39,m.limestone);
+  const next=site.plotWidth+3.79;
+  b.box(next,y+3,-.06,7.14,5.21,2.75,m.cream);
+  b.box(site.plotWidth+.15,y+2.29,-.06,.21,2.03,2.74,m.cream);
+  for(const s of [-1,1])b.slope(next,y+3.1,3.94,next+s*3.94,y+3.1,2.65,5.78,.15,m.roofTile);
+  b.box(next,y+.22,-.06,7.43,.28,.39,m.limestone);
   for(let k=0;k<=4;k++){
-    const x=15.19+k*1.8;
+    const x=site.plotWidth+.19+k*1.8;
     b.box(x,y+.22,.32,.23,.28,1.31,m.cream);b.box(x,y+.22,1.63,.296,.38,.085,m.sand);
     if(k===4)continue;
     b.box(x+.9,y+.22,1.48,1.61,.106,.086,m.soil);
@@ -279,11 +332,11 @@ export function southStreet(base:StreetBase,photos:StreetPhotos){
   }
   car(way,m,.58,far+1.19,road,181,m.graphite);
   car(way,m,11.43,far+1.15,road,178,m.pearl,true);
-  car(way,m,15.63,near-1.16,road,0,m.graphite);
+  car(way,m,mainPlan?19.6:15.63,near-1.16,road,0,m.graphite);
   car(way,m,21.3,opposite-1.83,paving,0,m.graphite,true);
   car(way,m,21.3,opposite-4.40,paving,0,m.pearl);
   car(way,m,-19.42,near-1.16,road,0,m.pearl);
   const group=way.finish('Yaakov Dori street');
   group.add(block.finish('Opposite residence'),plants.finish('Street planting'));
-  return {group,setNight:m.setNight,foliage:{hedge:m.hedge,crown:m.crown}};
+  return {group,setNight:m.setNight,foliage:{hedge:m.hedge,crown:m.crown},parking:mainPlan?parkingCars(m):undefined};
 }

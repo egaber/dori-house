@@ -1,3 +1,4 @@
+import './placement';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { register } from 'tsx/esm/api';
@@ -19,6 +20,7 @@ test('every base, floor and facade exposes exactly the active glazed openings, n
     try{
       const {levels}:typeof import('../src/levels')=await page.import('../src/levels.ts',import.meta.url);
       const {initialDesign:base}:typeof import('../src/options')=await page.import('../src/options.ts',import.meta.url);
+      const {knownOpeningKeys,openingsFor,visibleWalls,openingProblem}:typeof import('../src/gardenDesign')=await page.import('../src/gardenDesign.ts',import.meta.url);
       const keys=knownOpeningKeys(levels);
       for(const l of levels){
         const source=JSON.stringify(l.walls);
@@ -26,7 +28,8 @@ test('every base, floor and facade exposes exactly the active glazed openings, n
           const d={...base,glazing,centralTv};
           const openings=openingsFor(l,d),items=visibleWalls(l,glazing,d).flatMap(w=>w.gaps.filter(glazedGap));
           assert.deepEqual(openings.map(o=>o.home),items);
-          assert.ok(items.length>0);
+          if(id==='main'&&l.id==='B')assert.equal(items.length,0);
+          else assert.ok(items.length>0);
           assert.equal(new Set(openings.map(o=>o.key)).size,items.length);
           let furniture=emptyVariations();
           for(const {key} of openings){

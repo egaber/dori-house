@@ -6,6 +6,7 @@ import { readDesign,writeDesign } from './gardenDesign';
 import { entryKeys,readEntry,writeEntry } from './homeDesign';
 import { livingKeys,readLiving,writeLiving } from './living';
 import { readNorthDining,writeNorthDining } from './northDining';
+import { readParking,writeParking } from './parking';
 import { pergolaKeys,readPergola,writePergola } from './pergolaDesign';
 import { lightingKeys,readLighting,writeLighting } from './solar';
 import { isEmpty,readModelEdits,writeModelEdits } from './structure';
@@ -25,7 +26,7 @@ export const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='ob
 type Base=typeof planChoices[number]['id'];
 // This must describe the target sheet, not the model loaded by options.ts.
 const switchback:Record<Base,boolean>={
-  placement:false,cinema:false,central:false,'north-tv':false,kitchen:true,living:true,north:true,east:true,sketch:true,
+  main:false,placement:false,cinema:false,central:false,'north-tv':false,kitchen:true,living:true,north:true,east:true,sketch:true,
 };
 function isBase(value:unknown):value is Base{
   return typeof value==='string'&&Object.hasOwn(switchback,value);
@@ -41,7 +42,7 @@ const fields=[
   'islandEnd','worktop','islandFront','glazing','southDining','southSetback','stools',
   ...entryKeys,...frontDoorKeys,...livingKeys,...pergolaKeys,...lightingKeys,
   'eastCabinets','eastOffset','worktopWindow','northTable','northSeats','northChairs',
-  'centralTv','tvHeight','westWall','railColor','screen','projector','model',
+  'centralTv','tvHeight','westWall','railColor','screen','projector','model','parking',
 ] as const;
 type Setting=typeof fields[number]|keyof typeof presets;
 const allowed=new Set<string>([...fields,...Object.keys(presets)]);
@@ -54,8 +55,8 @@ export interface PlanSnapshot {
 // The viewer tolerates bad links by clamping or falling back to defaults.
 // A saved design must instead survive a full reader/writer cycle unchanged.
 function check(settings:URLSearchParams,plan:Base){
-  const out=new URLSearchParams(),sketch=plan==='sketch',door=readFrontDoor(settings);
-  writeDesign(out,readDesign(settings,sketch),sketch);
+  const out=new URLSearchParams(),door=readFrontDoor(settings);
+  writeDesign(out,readDesign(settings,plan),plan);
   writeEntry(out,readEntry(settings));
   writeFrontDoor(out,door);
   writeEastKitchen(out,readEastKitchen(settings,plan==='east',door));
@@ -64,8 +65,13 @@ function check(settings:URLSearchParams,plan:Base){
   if(!light)invalid();
   writeLighting(out,light);
   const living=readLiving(settings);
-  if(!sketch&&!isCentralPlan(plan))writeLiving(out,living);
+  if(plan!=='sketch'&&plan!=='main'&&!isCentralPlan(plan))writeLiving(out,living);
   writeNorthDining(out,{...living,...readNorthDining(settings,plan)},plan);
+  if(plan==='main'){
+    const parking=readParking(settings.get('parking'));
+    if(!parking)invalid();
+    writeParking(out,parking);
+  }
   if(switchback[plan]&&settings.get('westWall')==='off')out.set('westWall','off');
   if(plan==='central'&&settings.get('centralTv')==='on')out.set('centralTv','on');
   if(isCentralPlan(plan))writeTvHeight(out,readTvHeight(settings));
@@ -76,7 +82,7 @@ function check(settings:URLSearchParams,plan:Base){
   const color=settings.get('railColor');
   if(color&&/^[a-f0-9]{6}$/i.test(color)&&!settings.has('mesh'))out.set('railColor',color);
   // Plan editor edits are stored in their canonical form only.
-  const model=readModelEdits(settings.get('model'));
+  const model=readModelEdits(settings.get('model'),plan==='main');
   if(model&&!isEmpty(model))out.set('model',writeModelEdits(model));
   for(const [key,values] of Object.entries(presets)){
     const value=settings.get(key);

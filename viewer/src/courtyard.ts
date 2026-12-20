@@ -3,7 +3,9 @@ import { Batch } from './batch';
 import { random } from './materials';
 import type { Palette } from './materials';
 import type { Rect } from './plan';
-import { driveGate,gardenGate,poolBed,southBeds,southWalls } from './south';
+import { bins,driveGate,foyer,gardenGate,poolBed,southBeds,southWalls } from './south';
+import { mainPlan } from './plans';
+import { bays,bayLength,bayWidth,driveway } from './parking';
 import { streetPlanting } from './streetPlanting';
 import type { StreetMaterials } from './streetMaterials';
 
@@ -113,20 +115,50 @@ function planting(p:Palette,foliage:Foliage){
   return b.finish('South planting · evergreen screen, palms and broad leaves');
 }
 
+function entrance(b:Batch,p:Palette){
+  for(const r of bins){
+    const x=middle(r),y=(r.y+r.Y)/2;
+    b.box(x,y,.115,.60,.74,.91,p.leafDark,.057);
+    b.box(x,y,1.02,.66,.815,.075,p.leaf,.025);
+    b.box(x,r.Y-.035,1.095,.43,.045,.04,p.coal,.012);
+    for(const s of [-1,1])b.rod(x+s*.25,y+.25,.114,x+s*.31,y+.25,.114,.113,p.coal,.113,16);
+  }
+  for(let x=foyer.X-.45;x>foyer.x;x-=.45)b.box(x,(foyer.y+foyer.Y)/2,0,.008,foyer.Y-foyer.y,.003,p.concrete);
+  for(let y=foyer.Y-.45;y>foyer.y;y-=.45)b.box(middle(foyer),y,0,foyer.X-foyer.x,.008,.003,p.concrete);
+  // Flush inlays stop at the edges of the lightwell. The steel grate stays exposed.
+  for(const {x,y,inner} of bays){
+    for(const s of [-1,1]){
+      const end=y+s*bayLength/2;
+      for(const side of [-1,1])b.box(x+side*(bayWidth/2-.19),end,.003,.38,.043,.004,p.chalk);
+    }
+    const edge=x+(x<foyer.X?1:-1)*bayWidth/2;
+    const length=inner&&x<foyer.X?2.58:bayLength;
+    b.box(edge,y-bayLength/2+length/2,0,.05,length,.005,p.travertine);
+  }
+  const leaves=new Batch(),r=random(36);
+  for(let j=0;j<26;j++)for(let i=0;i<7;i++)
+    leaves.leaf(driveway.x-.59+(r()-.5)*.26,-4.60+j*.176,0,r()*6.28,.12+r()*.11,.048,.12+r()*.24,i%2?p.leaf:p.leafLight);
+  return leaves.finish('South planted strip');
+}
+
 export function courtyard(p:Palette,foliage:Foliage){
   const b=new Batch();
+  const height=mainPlan?1.25:2.01;
   for(const wall of southWalls){
-    b.block(wall,-.05,2.06,p.plaster);
-    b.block(wall,2.01,.016,p.gunmetal);
-    b.block(wall,2.026,.053,p.travertine);
+    b.block(wall,-.05,height+.05,p.plaster);
+    b.block(wall,height,.016,p.gunmetal);
+    b.block(wall,height+.016,.053,p.travertine);
   }
   for(const bed of southBeds){
     b.block(bed,.01,.105,p.travertine);
     b.box(middle(bed),(bed.y+bed.Y)/2,.115,bed.X-bed.x-.048,bed.Y-bed.y-.048,.006,p.walnut);
   }
-  const gate=gates(b,p),group=b.finish('South garden walls and gates'),plants=planting(p,foliage);
-  group.add(gate,plants);
+  const gate=mainPlan?undefined:gates(b,p),plants=mainPlan?entrance(b,p):planting(p,foliage);
+  const group=b.finish(mainPlan?'South entry and parking':'South garden walls and gates');
+  group.add(plants);
+  if(gate)group.add(gate);
   function position(walking:boolean,x:number,y:number){
+    if(!gate)return false;
     const distance=Math.hypot(y-gateTrack,Math.max(0,gardenGate.x-x,x-gardenGate.X));
     const slide=walking?(gardenGate.X-gardenGate.x+.16)*(1-MathUtils.smoothstep(distance,.32,1.12)):0;
     if(slide===gate.position.x)return false;

@@ -11,7 +11,7 @@ import { primaryBed,oakNightstand } from './bedroom';
 import { hangingLight,kitchen,trailingPlant } from './kitchen';
 import { mediaFixtures,wallScreen } from './media';
 import { opalFloorLamp } from './fixtures';
-import { diningChairs,diningLocations,shoeBench,tableDiameter } from './south';
+import { diningChairs,diningLocations,shoeBench,southTableSize,tableDiameter } from './south';
 import { gardenSeat,gardenTable,prepCounter } from './patio';
 import type { SouthDining } from './south';
 import { chairSize,defaultNorthDining,northChairs,northTableDiameter,northTableHeight,northTableSize } from './northDining';
@@ -152,14 +152,20 @@ function chair(b:Batch,p:Palette){
 }
 export function buildSouthDining(p:Palette,ceil:number){
   const b=new Batch(),tau=2*Math.PI,r=tableDiameter/2;
-  b.disc(0,0,.018,1.46,1.46,p.shadow);
-  b.cyl(0,0,.004,.208,.212,.022,p.bronze,64);
-  b.surface(240,8,(u,v)=>{
-    const a=u*tau,radius=.186-.049*Math.sin(v*Math.PI)+.006*Math.cos(48*a);
-    return [radius*Math.cos(a),radius*Math.sin(a),.026+.68*v];
-  },p.brushedOak,1.10,.68);
-  b.cyl(0,0,.706,r-.04,.20,.012,p.bronze,64);
-  b.turned(0,0,.718,[[0,0],[r-.021,0],[r,.016],[r,.035],[r-.006,.042],[0,.042]],p.travertine,80);
+  const {w,d}=southTableSize;
+  b.disc(0,0,.018,w+.50,d+.50,p.shadow);
+  if(w!==d){
+    for(const x of [-.55,.55])b.box(x,0,0,.12,.52,.718,p.brushedOak,.02);
+    b.box(0,0,.718,w,d,.042,p.travertine,.012);
+  }else{
+    b.cyl(0,0,.004,.208,.212,.022,p.bronze,64);
+    b.surface(240,8,(u,v)=>{
+      const a=u*tau,radius=.186-.049*Math.sin(v*Math.PI)+.006*Math.cos(48*a);
+      return [radius*Math.cos(a),radius*Math.sin(a),.026+.68*v];
+    },p.brushedOak,1.10,.68);
+    b.cyl(0,0,.706,r-.04,.20,.012,p.bronze,64);
+    b.turned(0,0,.718,[[0,0],[r-.021,0],[r,.016],[r,.035],[r-.006,.042],[0,.042]],p.travertine,80);
+  }
   vase(b,0,0,.76,.58,p,true);
   for(const seat of diningChairs)b.at(seat.x,seat.y,0,seat.a,()=>{
     b.disc(0,0,.012,.52,.54,p.shadow);
@@ -183,7 +189,7 @@ export function buildSouthDining(p:Palette,ceil:number){
       light.ball(x,y,z,d,d,d,p.opal,32);
     }
   });
-  const group=b.finish('South dining · round travertine and oak');
+  const group=b.finish(w===d?'South dining · round travertine and oak':'South dining · rectangular travertine and oak');
   function select(choice:SouthDining){
     const [x,y]=diningLocations[choice];group.position.set(x,0,-y);
   }

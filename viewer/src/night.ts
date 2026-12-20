@@ -3,6 +3,7 @@ import { Batch } from './batch';
 import { random } from './materials';
 import type { Palette } from './materials';
 import { inside,placedPoint,pools,site,trees } from './plan';
+import { mainPlan } from './plans';
 import { driveGate,gardenGate,outdoorKitchen,patioTable,poolBed } from './south';
 import { frontEntrance } from './gardenDesign';
 import { defaultFrontDoor,isFrontGap,porchSide,type FrontDoorDesign } from './frontDoor';
@@ -35,7 +36,9 @@ export const pathLights:Pt[]=[
   [.46,18.58],[.46,22.9],[.46,25.44],
   ...[1.6,4.48,7.36,10.24,13.12].map((x):Pt=>[x,27.65]),
   ...[7.84,11.06,14.28,17.5,20.72,23.94,26.52].map((y):Pt=>[14.76,y]),
-  [14.19,4.66],[14.19,-.66],[14.19,-3.83],[10.27,-4.49],[7.66,-4.76],[.58,-2.61],
+  ...mainPlan?[[15,4.76],[14.96,6.32],[8.72,-.43],[8.72,-2.38],[8.72,-4.35]] satisfies Pt[]:
+    [[14.19,4.66],[14.19,-.66],[14.19,-3.83],[10.27,-4.49],[7.66,-4.76]] satisfies Pt[],
+  [.58,-2.61],
 ];
 const terrace:Pt[]=[.9,3.44,5.98,8.52,11.06].map(x=>[x,17.9]);
 const poolLights=pools.flatMap(pool=>[pool.y,pool.Y].flatMap(y=>
@@ -43,7 +46,7 @@ const poolLights=pools.flatMap(pool=>[pool.y,pool.Y].flatMap(y=>
 const amber=0xffbc76,ice=0x64e0ff;
 const uplights=[
   ...trees.map(([x,y,h])=>({x,y,h,u:x+(x<site.plotWidth/2?.35:-.35),v:y-.15})),
-  ...[1.26,3.7,6.14].map(x=>({x,y:poolBed.y+.065,h:4.75,u:x,v:poolBed.Y-.074})),
+  ...(mainPlan?[]:[1.26,3.7,6.14]).map(x=>({x,y:poolBed.y+.065,h:4.75,u:x,v:poolBed.Y-.074})),
 ];
 
 // The ground batches already have metre-scale plan UVs. Bake the local spill once
@@ -126,7 +129,7 @@ export function nightLighting(p:Palette,levels:Level[],skyWidth:number,door:Fron
     {id:'G',porch:true,position:lantern,intensity:.48},
     {id:'G',porch:true,position:prep,intensity:.85},
   );
-  for(const gate of [gardenGate,driveGate]){
+  if(!ground.main)for(const gate of [gardenGate,driveGate]){
     sources.push({id:'G',porch:true,position:new T.Vector3((gate.x+gate.X)/2,2.05,-gate.Y-.62)});
   }
   const porchLamp=(w:Wall,g:Gap)=>{
