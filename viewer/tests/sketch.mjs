@@ -59,7 +59,7 @@ export async function checkSketch(page,{url,loadTimeout,renders,different,mobile
   assert.equal(await plan.locator('[data-south-dining=entry]').count(),1);
   assert.equal(await plan.locator('[data-north-dining="8"]').count(),1);
   assert.equal(await plan.locator('[data-kitchen-glass],[data-shoe-bench],[data-door=concealed]').count(),0);
-  assert.match(await plan.locator('[data-front-door] title').textContent(),/Rustic · 102 \+ 56 × 300 cm/);
+  assert.match(await plan.locator('[data-front-door] title').textContent(),/Rustic · 102 \+ 56 × 295 cm/);
   await choose('Compare footprints',dialog);
   assert.equal(await plan.locator('[data-area-exchange] rect').count(),5);
   await fits(dialog.locator('.areaComparison'));await fits(dialog);

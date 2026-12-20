@@ -10,7 +10,7 @@ import { Archive,CarFront,PencilRuler,SunMoon } from 'lucide-react';
 import { PlanEditor,type CommitOptions } from './PlanEditor';
 import { ModelHistory,type DesignState } from './modelHistory';
 import { applyModelEdits,currentEdits,currentEditsRaw,readModelEdits,sameEdits,structureRevision } from './structure';
-import { decodeFurniture } from './edits';
+import { restoreFurniture } from './furnitureSpace';
 import type { PlanVersion } from './planVersions';
 import { answerLayoutCheck } from './planNavigation';
 import { encodeFurniture,FurnitureHistory,groundWing,northDiningAt,northSet,type Variations } from './furniture';
@@ -21,10 +21,10 @@ import { MetalFinish,OfficeSwitch,StairPanel,WestWall } from './StairPanel';
 import { EntryPanel,EntryPlacement } from './EntryPanel';
 import { LivingChoices,LivingPanel } from './LivingPanel';
 import { defaultLiving,livingAbove,livingOverview,sideLiving,writeLiving } from './living';
-import { centralHearth,centralViews,isCentralPlan,tvHeightRange,tvTransom,writeTvHeight } from './centralDesign';
+import { centralHearth,centralViews,isCentralPlan,tvHeightRange,tvTop,tvTransom,writeTvHeight } from './centralDesign';
 import { screenFit } from './media';
 import { NumberField } from './ElementControls';
-import { writeEntry } from './homeDesign';
+import { writeEntry,writeHeights } from './homeDesign';
 import { doorViews,writeFrontDoor } from './frontDoor';
 import { PergolaPanel } from './PergolaPanel';
 import { SolarPanel } from './SolarPanel';
@@ -32,6 +32,7 @@ import { clock,defaultSun,writeLighting,type Lighting } from './solar';
 import { writePergola } from './pergolaDesign';
 import { DiningPanel } from './DiningPanel';
 import { ParkingPanel } from './ParkingPanel';
+import { HeightsPanel } from './HeightsPanel';
 import { writeParking } from './parking';
 import { AreaComparison } from './AreaComparison';
 import { sketchViews } from './sketchStudy';
@@ -63,6 +64,7 @@ function viewUrl(finish:State,designOnly=false){
   else url.searchParams.delete('quality');
   writeDesign(url.searchParams,finish,selectedPlan.id);
   writeEntry(url.searchParams,finish);
+  writeHeights(url.searchParams,finish);
   writeFrontDoor(url.searchParams,finish);
   writeEastKitchen(url.searchParams,finish);
   if(switchbackPlan&&finish.openWest)url.searchParams.set('westWall','off');
@@ -167,7 +169,7 @@ import './style.css';
 import './studio.css';
 
 type Panel='plan'|'help'|'photo'|'site'|'library'|null;
-type RoomPanel='kitchen'|'stairs'|'entry'|'pergola'|'living'|'dining'|'parking';
+type RoomPanel='kitchen'|'stairs'|'entry'|'pergola'|'living'|'dining'|'parking'|'heights';
 type DesignPanel=RoomPanel|StudioTool|'solar';
 const qualityLabels={standard:'Standard rendering',fast:'Fast rendering',insane:'Insane Reality'};
 function PreparingGraphics({quality}:{quality:Quality}){
@@ -237,7 +239,7 @@ function App(){
   const [focused,setFocused]=useState(false);
   const studioTool=designOpen==='finishes'||designOpen==='site'?designOpen:null;
   useEffect(()=>{
-    if((!studio&&designOpen!=='solar'&&designOpen!=='parking')||panel||preparing||(!focused&&!designOpen))return;
+    if((!studio&&designOpen!=='solar'&&designOpen!=='parking'&&designOpen!=='heights')||panel||preparing||(!focused&&!designOpen))return;
     function escape(e:KeyboardEvent){
       if(e.key!=='Escape'||e.defaultPrevented||e.repeat||document.pointerLockElement||tour.current?.state.measuring||tour.current?.state.cabinet)return;
       if(focused)setFocused(false);
@@ -308,6 +310,8 @@ function App(){
     if(designOpen===which){setDesignOpen(null);return;}
     if(which==='parking'){
       if(mainPlan)viewWall(parkingAbove.name);
+    }else if(which==='heights'){
+      if(s.mode!=='walk')viewWall('Facing the garden');
     }else if(which==='dining'){
       if(isDeleted(moves(s)[northSet])){
         message('The north dining set is deleted. Select it in Furniture and choose Restore piece first.');return;
@@ -489,7 +493,7 @@ function App(){
     const rest=(p:URLSearchParams)=>{const c=new URLSearchParams(p);c.delete('model');c.delete('furniture');c.sort();return c.toString();};
     const note=`Restored the version from ${new Date(v.at).toLocaleString()}`;
     if(params.get('plan')===selectedPlan.id&&rest(params)===rest(current)){
-      const model=readModelEdits(params.get('model')),furniture=decodeFurniture(params.get('furniture')??'',selectedPlan.id);
+      const model=readModelEdits(params.get('model')),furniture=restoreFurniture(params.get('furniture')??'',selectedPlan.id);
       if(model&&furniture){
         const problem=commitDesign({model,furniture},note);
         if(problem)message(problem);
@@ -538,17 +542,20 @@ function App(){
   const cinemaControls=ready&&byId.G.cinema&&<CinemaControls state={s} visit={()=>viewWall(cinemaView.name)} select={projection=>chooseFinish({projection})}/>;
   function tvControls(front:boolean){
     const optional=selectedPlan.id==='central'&&!front;
-    const {min,max}=tvHeightRange,adjustable=central&&!front&&s.centralTv;
+    const {min}=tvHeightRange,max=Math.round(byId.G.clear*100),adjustable=central&&!front&&s.centralTv;
+    const cm=Math.round(tvTop(byId.G,s.tvHeight)*100);
+    function chooseHeight(value:number){
+      if(Number.isInteger(value)&&value>=min&&value<=max)chooseFinish({tvHeight:value===max?tvHeightRange.max:value});
+      else message(`Choose a whole number from ${min} to ${max} cm.`);
+    }
     const pane=adjustable?gardenFront(byId.G,s.glazing,s.worktopWindow,s).flatMap(w=>w.gaps).find(g=>g.id===tvTransom):undefined;
     const glass=Math.round((pane?.h??0)*100);
+    const detail=glass?`${glass} cm glass above`:cm===max?'Full height':'No glass above';
     const height=adjustable&&<div className="tvHeight">
-      <NumberField label="TV wall height" value={s.tvHeight} disabled={false} update={tvHeight=>{
-        if(Number.isInteger(tvHeight)&&tvHeight>=min&&tvHeight<=max)chooseFinish({tvHeight});
-        else message(`Choose a whole number from ${min} to ${max} cm.`);
-      }}/>
-      <input type="range" min={min} max={max} step={1} aria-label="TV wall height" value={s.tvHeight}
-        aria-valuetext={`${s.tvHeight} cm, ${glass?`${glass} cm glass above`:'full height'}`} onChange={e=>chooseFinish({tvHeight:e.currentTarget.valueAsNumber})}/>
-      <small>{glass?`${glass} cm glass above${screenFit(centralHearth.w,s.tvHeight/100).fire?'':' · TV only'}`:'Full height'}</small>
+      <NumberField label="TV wall height" value={cm} disabled={false} update={chooseHeight}/>
+      <input type="range" min={min} max={max} step={1} aria-label="TV wall height" value={cm}
+        aria-valuetext={`${cm} cm, ${detail}`} onChange={e=>chooseHeight(e.currentTarget.valueAsNumber)}/>
+      <small>{detail}{screenFit(centralHearth.w,cm/100).fire?'':' · TV only'}</small>
     </div>;
     return <FinishSwitch label="TV wall" view={()=>viewWall(front?'South TV & fire':'TV & fireplace')} value={front?s.southTv:s.tvWall}
       below={height}
@@ -582,6 +589,7 @@ function App(){
     {room('parking','Parking',mainPlan?'South entrance and parking for both houses':'View parking on 26-20 Main',<CarFront/>)}
     {room('stairs','Stairs','Stairs, railings and bedroom bridge',
       <svg className="lucide" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round"><path d="M2 21h6v-5h6v-5h6V6h2M3 14 18 2M5 13v8M17 3v8"/></svg>)}
+    {room('heights','Heights','Walking height and view, glazing, gypsum ceiling, LEDs and curtains',<Ruler/>)}
     {room('pergola','Pergola','North garden pergola',
       <svg className="lucide" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round"><path d="M2 8h20M4 8v13M20 8v13M2 5h20M5 3v4M12 3v4M19 3v4M4 13l5-5M20 13l-5-5"/></svg>)}
   </>;
@@ -734,6 +742,8 @@ function App(){
       {studioTool==='site'?surroundings:<>{finishes}<div className="fittingOptions">{fittings}</div></>}
     </StudioPanel>}
     {designOpen==='kitchen'&&<KitchenPanel south={south} design={s} select={chooseFinish} visit={viewWall} close={()=>setDesignOpen(null)}/>}
+    {designOpen==='heights'&&<HeightsPanel design={s} visit={viewWall} notice={message} close={()=>setDesignOpen(null)}
+      select={(change,sliding)=>{const t=tour.current;if(t?.finishes(change))saveView(t.state,sliding);}}/>}
     {designOpen==='entry'&&<EntryPanel design={s} select={chooseFinish} visit={viewWall} close={()=>setDesignOpen(null)} door={s.mode==='walk'&&doorViews.includes(s.spot)}/>}
     {designOpen==='parking'&&<ParkingPanel parking={s.parking} spot={comparisonId(s)?s.spot:''} visit={viewWall} close={()=>setDesignOpen(null)}
       openMain={mainPlan?undefined:()=>{if(plans.canLeave())choosePlan('main',s,true);}}
@@ -805,7 +815,8 @@ function App(){
             <h3>Dimension controls</h3><p className="toolHint">Select a dimension to locate it on the model plan.</p><div className="dimList">{draw.dims.map((d,j)=><button key={d.text} aria-pressed={control===j} onClick={()=>{setControl(j);setPts([]);}}><Ruler/>{d.text}</button>)}</div>
             <h4>Placement notes</h4><p>{draw.notes}</p>
             {draw.main?<p>The floor plan follows the PDF tread lines and rectangular landings. The heights of individual risers are inferred from the levels, not a stair section.</p>:
-              <p>{draw.sketch?'These are the study’s base openings, not the 19 Nov reference or subsequent edits.':'Floor-level glazing reaches the ceiling in the model. The register and PDF retain the original opening heights and spacing.'}</p>}
+              <p>{draw.sketch?'These are the study’s base openings, not the 19 Nov reference or subsequent edits.':'The register and PDF retain the original opening heights and spacing.'}</p>}
+            {sheet==='G'&&<p>Floor-level glass reaches the bare 2.95 m ceiling by default. Heights adjusts the modeled glazing and gypsum ceiling without changing the drawing.</p>}
             {draw.cinema&&<p>The North cinema study joins G12 and G13 into 3.30 m of fixed east glazing behind a retractable screen. The two facing sofas are 2.64 × 0.94 m each.</p>}
             {draw.main&&draw.tvPier?<p>Two 4.00 m garden windows flank a solid 2.05 m TV wall. The garden exit is at G03. The eight-seat table stands by the east window.</p>:
               draw.tvPier?<p>The 16 December drawing places the TV on a 2.00 m north wall between two 0.50 m windows. The sofa faces north. Six chairs surround the round table by the east entrance and its 3.00 m window. The garden exit is at G03.</p>:
@@ -830,6 +841,8 @@ function App(){
           </>}
           <p>The camera opens <b>Photo studio</b> to preview or refine lighting. <b>Copy image</b> and <b>Save image</b> capture the view without controls.</p>
           <h3>Moving around</h3>
+          <p>In <b>Heights</b>, set <b>Person height</b> to 100–210 cm on any floor without leaving your spot. The default 160 cm puts your eyes 1.50 m above the floor. Eye level scales with your height.</p>
+          <p>Turn on <b>Third-person walk</b> to follow a person of that height from behind. Use W A S D or the touch pad to walk and drag to look around. The view returns to first person while seated, measuring, inspecting cabinets or when there is no room behind you.</p>
           <p>Open <b>Parking</b> on <b>26-20 Main</b>. The model assumes the left pair serves the south house and the right pair the north house, looking in from the street. Choose a car and model, then drag it on the diagram or use the arrows. <b>One car per unit</b> leaves one car in each lane. The sizes exclude mirrors and open doors.</p>
           <p><b>Remove</b> frees the space for the other car in that lane. Select an empty slot to <b>Restore</b> it. <b>One car per unit</b> keeps your selected car and one for the other house. <b>Reset</b> returns all four cars to their starting positions.</p>
           <p>Scroll, pinch or use <b>− / +</b> to zoom. In Walk, zooming out shows more of the room from the same spot. Click the percentage or press <b>0</b> for the original framing.</p>
@@ -837,10 +850,12 @@ function App(){
           <p>Choose <b>Sun &amp; shadow</b> next to Night. Pick a season or date, then slide through the day in Israel time. Try <b>Above</b> for the north garden. The adjustable 14° bearing east of north is a map estimate. Only modeled objects cast shadows, not the boundary photographs. Close the panel to keep the sun, or choose a lighting preset to exit.</p>
           <p>Choose <b>Plan → North · TV wall · 16 Dec</b> for the north TV wall, central sofa and six-seat table by the east entrance. Choose <b>Seating from above</b> to see the whole room.</p>
           <p>In <b>North · Entry dining</b>, turn on <b>TV &amp; fireplace</b> to replace the middle of the glass with a solid wall. Choose <b>Garden glazing</b> to see the white plaster outside, or <b>TV &amp; fireplace ↗</b> to compare finishes inside. Turn it off to restore the glass. The garden exit stays beside the dining area.</p>
-          <p>In either plan, use <b>TV wall height</b> in {studio?<b>Finishes</b>:'the bottom bar'}. Slide or type 100–300 cm. Lowering the wall adds a window up to the ceiling; 300 cm closes it. The screen resizes and the fireplace hides if it no longer fits.</p>
+          <p>In either plan, use <b>TV wall height</b> in {studio?<b>Finishes</b>:'the bottom bar'}. Slide or type 100–295 cm. A window fills the gap up to the glazing top if the wall is lower. The screen resizes and the fireplace hides if it no longer fits.</p>
           <p>Choose <b>Plan → North · Glass &amp; cinema</b> for two matching three-seat sofas and a glazed east wall in place of the garden TV and fireplace. Choose <b>View from sofa</b>, then <b>Lower screen</b> and <b>Turn on projector</b>. Turning it off leaves the screen down. Raising the screen turns the projector off. Choose <b>Alternate placement</b> for the original room.</p>
           <p>Open <b>Furniture</b> and drag a piece on the plan or in <b>3D edit</b>. Arrow keys move 1 cm, Shift + arrows 10 cm, and R turns 15°. Change <b>Scale</b> to resize. Press Delete to remove; select it in the list to restore. Esc cancels a drag. Compare <b>Layout A</b> and <b>Layout B</b> with the locked <b>Original</b>.</p>
-          <p><b>Windows</b> lets you drag an opening along its wall and change the width, sill, height, top clearance and glass. Use <b>Wall view</b> to compare clear, frosted and reeded glass. <b>My plans</b> (Ctrl/Cmd+S) saves a named design with both layouts and all presets. Export JSON for a portable backup.</p>
+          <p>Choose <b>Heights → Garden view</b> to face the ground-floor glazing. Lower full-height glazing and worktop windows by 0–95 cm. Turn on <b>Gypsum ceiling</b> for a 15 cm drop (2.95 to 2.80 m), or set a different drop. Both drops start at 2.95 m. <b>Match glazing to ceiling</b> copies the current ceiling drop.</p>
+          <p><b>Wall gap</b> sets the horizontal recess around the gypsum (0–50 cm, initially 15 cm). <b>Perimeter LEDs</b> light the edge by default from 2 cm. Allow at least 12 cm for <b>Concealed curtains</b> at floor-level glass. Reducing the gap pauses options that no longer fit. <b>Reset heights</b> also resets the walking view.</p>
+          <p><b>Windows</b> lets you drag an opening along its wall and change the width, sill, height, top clearance and glass. Individual height edits override Heights. Use <b>Wall view</b> to compare clear, frosted and reeded glass. <b>My plans</b> (Ctrl/Cmd+S) saves a named design with both layouts and all presets. Export JSON for a portable backup.</p>
           <p>Walk toward a door to open it. On 01, choose <b>Primary suite doors</b> for the white country pair or <b>Office glazing</b> for the steel and glass front opposite the stairs.</p>
           <p>In the office or on its landing, use the office door button or press <b>E</b> to hold it open or closed. Step clear before closing. Leave the area or choose a viewpoint to restore automatic operation.</p>
           <p>On <b>01</b> or in <b>Stairs</b>, switch <b>Bedroom floor</b> to <b>Bridge</b> for a double-height space. Try <b>Bridge overlook</b> upstairs or <b>Double height</b> from below. Choose <b>Office</b> to restore the desks, glazing and floor.</p>
@@ -859,7 +874,7 @@ function App(){
           <p>Open <b>Entry</b> to try wardrobe depths from 30 to 60 cm at the north entrance. <b>Bench + 1</b> keeps one 60 cm wardrobe. Drag the bench in the sketch or choose <b>By door</b> or <b>60 cm in</b>. With <b>Bench only</b> the first bay stays clear when the bench moves in. <b>Oak cubbies</b> replaces the stair-side cabinet or extends a shorter run. Reset restores the original full run at 60 cm.</p>
           <p>In <b>Entry → Front door</b>, choose a <b>Paneled</b>, <b>Rustic</b> (with a window), <b>Modern</b> or <b>Glazed</b> door, a single leaf or <b>Leaf + half</b>, its width and height, and a wood, paint or custom color. <b>Outside</b> and <b>Inside</b> show both faces.</p>
           <p>Choose <b>Pergola → Add pergola</b> to shade the north terrace. Adjust the roof, materials, colors and dimensions. Use <b>Above</b> to see the roof, <b>Inside</b> to check the view through the glass, and <b>Hide</b> to compare without losing your settings.</p>
-          <p>Click <b>Garden facade</b> in Kitchen to face the full-height glazing. {mainPlan?<>Choose <b>Plan openings</b> for the two 4 m windows or <b>Panorama</b> to widen the glazing on both sides of the fixed 2.05 m TV wall.</>:<>Keep the plan spacing, narrow the wall between adjacent windows to <b>30 cm</b> or <b>10 cm</b>, or choose <b>Panorama</b> to remove those dividers. The TV wall keeps its chosen height.</>}</p>
+          <p>Click <b>Garden facade</b> in Kitchen to face the glazing. {mainPlan?<>Choose <b>Plan openings</b> for the two 4 m windows or <b>Panorama</b> to widen the glazing on both sides of the fixed 2.05 m TV wall.</>:<>Keep the plan spacing, narrow the wall between adjacent windows to <b>30 cm</b> or <b>10 cm</b>, or choose <b>Panorama</b> to remove those dividers. The TV wall keeps its chosen height.</>}</p>
           <p>Click <b>TV wall</b> or <b>Stair wall</b> in {studio?<b>Finishes</b>:'the bottom bar'} to face that wall. The finish buttons keep your camera still. Compare the original oak and stone, natural stone or exposed concrete around the same fireplace. The main stair wall switches independently between plaster and exposed concrete.</p>
           <p>Open <b>Stairs</b> to compare the original staircase with open black steel and solid oak treads. Choose <b>Glass</b>, looped <b>Iron</b>, <b>Mesh</b> or <b>Vertical bars</b> with either stair type. Pick black (default), white or a custom color for the metalwork. {mainPlan?<>Use the <b>Garden</b> or <b>South</b> row to visit the stairs on each level from B1 to 02.</>:<>Use <b>Front</b>, <b>Side</b> or <b>Landing</b> for another angle.</>}</p>
           <dl><dt>Walk</dt><dd>W / A / S / D. Hold Shift to move faster. Up and Down also walk.</dd><dt>Measure</dt><dd>Choose <b>Measure</b> or press <b>M</b>, then click two surfaces. The live tape follows the cursor and snaps to corners and square runs. Esc clears; Backspace removes the last tape. <b>Dimensions</b> shows the room, ceiling and furniture sizes around you.</dd><dt>Look</dt><dd>Drag the scene, or turn with Left and Right. Free look follows your mouse until Esc.</dd><dt>Touch</dt><dd>Hold the movement pad and drag the scene with your other thumb.</dd>
@@ -869,7 +884,7 @@ function App(){
           <dt>Change level</dt><dd>Take the stairs or choose B1, G, 01 or 02. Use Viewpoint to enter either living wing.</dd><dt>Inspect</dt><dd>Cutaway opens the selected floor. Exterior shows the stacked house. Drag to orbit; scroll or pinch to zoom.</dd></dl></div>
           <div><h3>Ceilings, fittings and furniture</h3>
           <p>Open <b>Plan editor → Catalog</b>. Choose a light, ceiling speaker, plant or piece of furniture, then tap the plan. Set dimensions in <b>Properties</b>. Changes save automatically. Use <b>Back to 3D</b> to inspect them.</p>
-          <p>Drag a <b>Gypsum ceiling</b> rectangle or choose <b>Cover entire floor</b> after placing one. Set the drop to 5–50 cm. The deepest panel wins at overlaps. Voids stay open and the vaulted attic has no flat panels.</p>
+          <p>For a local drop, drag a <b>Gypsum ceiling</b> rectangle or choose <b>Cover entire floor</b> after placing one. Set the drop to 5–50 cm. The deepest drop wins, including any ground-floor drop in Heights. Voids stay open and the vaulted attic has no flat panels.</p>
           <p>Lights and speakers can sit above furniture and follow the ceiling. Adjust <b>Pendant drop</b> below it. For a <b>Wall outlet</b>, tap beside a solid wall and set <b>Height above floor</b> to the centre of the plate.</p>
           <h3>Cabinet clearance</h3>
           <p>Choose <b>Cabinets</b> (C), then <b>View drawers</b> on G, or walk to a wardrobe. Tap a front to open or close it. <b>Full</b> shows the travel; <b>Blocked</b> shows how far it opens out of the total, in cm or degrees. Open fronts can block each other.</p>

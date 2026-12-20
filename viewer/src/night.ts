@@ -162,12 +162,12 @@ export function nightLighting(p:Palette,levels:Level[],skyWidth:number,door:Fron
     spill.dispose();spill=gardenIrradiance(table,kitchen);
     for(const m of receivers)m.lightMap=spill;
   }
-  function update(enabled:boolean,mode:Mode,pose:Pose){
+  function update(enabled:boolean,mode:Mode,pose:Pose,eyeHeight:number){
     garden.visible=enabled&&mode!=='cutaway';
     for(const m of receivers)m.lightMapIntensity=garden.visible?6:0;
     p.water.emissive.set(garden.visible?0x075372:0x000000);
 
-    const eye=new T.Vector3(pose.x,pose.h+1.62,-pose.y);
+    const eye=new T.Vector3(pose.x,pose.h+eyeHeight,-pose.y);
     const nearby=enabled?sources.filter(s=>{
       if(s.position===lantern&&current.deleted||s.position===prep&&counter.deleted)return false;
       if(mode==='house')return (s.id==='G'||s.id==='F')&&!s.porch;

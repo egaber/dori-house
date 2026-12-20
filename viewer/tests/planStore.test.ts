@@ -22,6 +22,7 @@ const book:Variations={active:'original',A:{'G-sofa':[15,-3,90,120]},B:{'F-bed':
   openings:{A:{'G:G03':{offset:7,width:300,height:150,sill:70,glass:'reeded'}},
     B:{'G:Kitchen glass':{glass:'frosted'},'B:B09':{deleted:true}}}};
 const east={plan:'east',light:'night',glazing:'gap10',worktop:'marble',islandEnd:'fluted',islandFront:'glass',
+  personHeight:'178',thirdPerson:'on',glazingDrop:'25',ceiling:'ground',gypsumDrop:'20',gypsumGap:'24',perimeterLed:'off',curtains:'on',
   stools:'0,34,2,5,1,0',southSetback:'0',southDining:'island',entryDepth:'35',entryStorage:'bench-plus',
   entryBench:'after',entryEnd:'oak',doorLeaf:'half',doorWidth:'105',doorHeight:'260',doorHalf:'35',
   doorStyle:'glazed',doorColor:'petrol',eastCabinets:'on',eastOffset:'10',worktopWindow:'400',westWall:'off',
@@ -47,6 +48,8 @@ test('portable JSON retains presets and both inactive edit sets, never the view 
 
 test('base-specific defaults, color formats and v1 moves round-trip exactly',async()=>{
   for(const q of ['plan=sketch&southDining=west','plan=central&centralTv=on&mesh=white',
+    'plan=main&ceiling=ground','plan=main&glazingDrop=95&gypsumDrop=50','plan=placement&glazingDrop=1&ceiling=ground&gypsumDrop=5',
+    'plan=central&personHeight=100&thirdPerson=on&gypsumGap=0&curtains=on','plan=main&personHeight=210&gypsumGap=50&perimeterLed=off',
     'plan=central&light=solar&sunDate=2026-06-21&sunTime=12%3A42',
     'plan=east&light=solar&sunDate=2028-02-29&sunTime=09%3A01&sunBearing=-3.5',
     'plan=north-tv','plan=north-tv&northSeats=4&northChairs=diagonal&tvWall=stone&tvHeight=100',
@@ -61,6 +64,10 @@ test('base-specific defaults, color formats and v1 moves round-trip exactly',asy
 
 test('malformed options, ignored settings and clamping fail instead of changing the design',()=>{
   for(const q of ['','plan=unknown','plan=east&light=noon','plan=east&light=late&light=night',
+    'plan=main&glazingDrop=96','plan=main&glazingDrop=-1','plan=main&glazingDrop=2.5','plan=main&ceiling=kitchen',
+    'plan=main&gypsumDrop=4','plan=main&gypsumDrop=51','plan=main&gypsumDrop=15.5',
+    'plan=main&personHeight=99','plan=main&personHeight=211','plan=central&thirdPerson=true',
+    'plan=main&gypsumGap=51','plan=main&gypsumGap=-1','plan=main&perimeterLed=no','plan=main&curtains=1',
     'plan=east&eastOffset=999','plan=east&doorHeight=999','plan=north&worktopWindow=300',
     'plan=sketch&northSeats=6','plan=central&northSofa=glass','plan=cinema&chairLayout=split',
     'plan=north-tv&centralTv=on','plan=north-tv&northSofa=glass','plan=north-tv&westWall=off',

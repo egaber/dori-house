@@ -2,7 +2,7 @@ import { H, V, dim, door, entrance, fitted, item, rect, stop, win } from './plan
 import type { Item,Level,Wall } from './plan';
 import { readDesign } from './gardenDesign';
 import type { Projection } from './cinemaDesign';
-import { readEntry } from './homeDesign';
+import { readEntry,readHeights } from './homeDesign';
 import { defaultLiving,readLiving } from './living';
 import { centralViews,isCentralPlan,readTvHeight,tvHeightRange } from './centralDesign';
 import { readPergola } from './pergolaDesign';
@@ -39,7 +39,7 @@ export const switchbackPlan=activePlan.id!=='placement'&&!mainPlan;
 export const parkingUnreadable=mainPlan&&readParking(selection.get('parking'))===null;
 export function designSettings(params:URLSearchParams){
   const doorDesign=readFrontDoor(params);
-  return {...readDesign(params,selectedPlan.id),...readEntry(params),...readPergola(params),...doorDesign,
+  return {...readDesign(params,selectedPlan.id),...readEntry(params),...readHeights(params),...readPergola(params),...doorDesign,
     ...readEastKitchen(params,east,doorDesign),openWest:switchbackPlan&&params.get('westWall')==='off',
     ...(central||sketch||mainPlan?defaultLiving:readLiving(params)),...readNorthDining(params,selectedPlan.id),
     parking:mainPlan?readParking(params.get('parking'))??defaultParking:defaultParking,

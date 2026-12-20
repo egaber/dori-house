@@ -1,4 +1,4 @@
-import { H,V,dim,door,entrance,fitted,glassRail,item as i,mainServiceVoid,mainWells,rect as R,site,stop,win } from './plan';
+import { H,V,dim,door,entrance,fitted,glassRail,groundClearCm,item as i,mainServiceVoid,mainWells,rect as R,site,stop,win } from './plan';
 import type { Item,Level,Stop,Wall } from './plan';
 import { stairSide,welcomeWall } from './stairAccess';
 import { southEntry,southFurniture,southKitchen,southLiving,southStops } from './south';
@@ -33,7 +33,7 @@ export function mainBasement():Level{
 
 export function mainGround():Level{
   return {
-    main:true,id:'G',name:'Ground floor',subtitle:'Garden & front houses · 26-20 Main',ffl:0,clear:3.16,offset:[0,0],
+    main:true,id:'G',name:'Ground floor',subtitle:'Garden & front houses · 26-20 Main',ffl:0,clear:groundClearCm/100,offset:[0,0],
     floor:[R(0,0,6.19,16.16),R(6.19,3,9.29,16.16),R(9.29,6.92,11.89,16.16)],
     deck:[R(0,site.front,site.plotWidth,0),R(6.19,0,site.plotWidth,3),R(9.29,3,site.plotWidth,6.92),
       R(11.89,6.92,site.plotWidth,16.16),R(0,16.16,site.plotWidth,site.yardEnd)],

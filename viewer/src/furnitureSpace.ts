@@ -1,4 +1,4 @@
-import { inside,placedPoint,placedRect,rect,trees,wallRect,site } from './plan';
+import { groundClearCm,inside,placedPoint,placedRect,rect,trees,wallRect,site } from './plan';
 import type { Item,Level,Rect } from './plan';
 import { withEntry } from './entry';
 import { westOpen,westRimFor } from './switchback';
@@ -107,15 +107,31 @@ export function variationProblem(d:Design,book:Variations){
   }
   return '';
 }
+// Only migrate decoded layouts: live edits must still pass the current wall limits.
+export function restoreFurniture(raw:string,plan:string,known?:Set<string>,windows?:Set<string>){
+  const book=decodeFurniture(raw,plan,known,windows);
+  if(!book?.openings)return book;
+  for(const slot of Object.values(book.openings))for(const [key,edit] of Object.entries(slot)){
+    if(!key.startsWith('G:')||edit.height===undefined||edit.height<20)continue;
+    const id=key.slice(2),wall=byId.G.walls.find(w=>w.gaps.some(g=>g.id===id));
+    if(wall?.height!==undefined)continue;
+    const sill=edit.sill??Math.round((wall?.gaps.find(g=>g.id===id)?.sill??0)*100);
+    const head=sill+edit.height;
+    if(head<=groundClearCm||head>316)continue;
+    if(sill>groundClearCm-20)edit.sill=groundClearCm-20;
+    edit.height=groundClearCm-(edit.sill??sill);
+  }
+  return book;
+}
 export function readFurniture(raw:string,plan:string,d:Design){
   const known=new Set(Object.values(byId).flatMap(l=>piecesFor(l,d).map(p=>p.key)));
   const windows=knownOpeningKeys(Object.values(byId));
   if(isEmpty(currentEdits())){
-    const book=decodeFurniture(raw,plan,known,windows);
+    const book=restoreFurniture(raw,plan,known,windows);
     return book&&!variationProblem(d,book)?book:null;
   }
   // The plan editor places walls and objects freely. Its designs keep their
   // layouts, ignoring entries for elements that no longer exist.
-  const book=decodeFurniture(raw,plan);
+  const book=restoreFurniture(raw,plan);
   return book&&keepKnown(book,known,windows);
 }

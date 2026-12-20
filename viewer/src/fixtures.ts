@@ -7,17 +7,17 @@ import { eastBankFace } from './eastKitchen';
 import { inside,placedPoint } from './plan';
 import { withEntry } from './entry';
 import { withFurniture,type Poses } from './furniture';
-import { ceilingDrop,gypsumZones } from './homeDesign';
+import { ceilingPlan,type CeilingPlan } from './ceiling';
 import { spinPendant } from './kitchen';
 import { ceilingSupport } from './navigation';
-import type { HomeDesign,EntryDesign } from './homeDesign';
+import type { Ceiling,EntryDesign,HeightDesign } from './homeDesign';
 import { bridgeDeck } from './levels';
 import { vault } from './roof';
 import { activePlan } from './options';
 
 interface Spot {at:Pt; aim:Pt; height:number; intensity:number; mount?:number; fixture?:'downlight'|'pendant'}
 interface Slot {at:Pt; length:number; angle:number; mount?:number}
-interface Wash extends Slot {height:number; source:'hearth'|'niche'|'slot'|'globe'}
+interface Wash extends Slot {height:number; source:'hearth'|'niche'|'slot'|'globe'|'perimeter'}
 
 const globeBase=1.23,slotHalo=1.58;
 export function opalFloorLamp(b:Batch,w:number,d:number,p:Pick<Palette,'black'|'travertine'|'bronze'|'opal'>){
@@ -53,8 +53,7 @@ function hearthSpots(i:Item,main=false):Spot[]{
   return [-.64,.64].map(x=>({at:placedPoint(i,x,offset),aim:placedPoint(i,x,-.13),height:1.44,intensity:3.45}));
 }
 // A linear light crossing the edge of a lowered panel follows both ceiling planes.
-function mountedSlots(l:Level,slots:Slot[],mode:HomeDesign['ceiling']){
-  const zones=gypsumZones(l,mode);
+function mountedSlots(l:Level,slots:Slot[],{zones,dropAt}:CeilingPlan){
   if(!zones.length)return slots;
   return slots.flatMap(slot=>{
     const {at:[x,y],angle,length}=slot,a=angle*Math.PI/180,u=Math.cos(a),v=Math.sin(a);
@@ -71,13 +70,19 @@ function mountedSlots(l:Level,slots:Slot[],mode:HomeDesign['ceiling']){
       }
     }
     const points=[...cuts].sort((a,b)=>a-b);
-    return points.slice(1).flatMap((end,j)=>{
-      const start=points[j],center=at((start+end)/2);
-      return end-start<.015?[]:[{at:center,length:end-start,angle,mount:l.clear-ceilingDrop(l,center,mode)}];
-    });
+    const spans:{start:number;end:number;mount:number}[]=[];
+    for(let j=1;j<points.length;j++){
+      const start=points[j-1],end=points[j],last=spans.at(-1);
+      if(end-start<.00001)continue;
+      const mount=l.clear-dropAt(at((start+end)/2));
+      if(last?.mount===mount)last.end=end;
+      else spans.push({start,end,mount});
+    }
+    return spans.flatMap(({start,end,mount})=>end-start<.015?[]:[{at:at((start+end)/2),length:end-start,angle,mount}]);
   });
 }
-export function fixtures(l:Level,swap=false,entry?:EntryDesign&Poses&Partial<CentralDesign>,mode:HomeDesign['ceiling']='none'){
+export function fixtures(l:Level,swap=false,entry?:EntryDesign&Poses&Partial<CentralDesign&HeightDesign>,mode:Ceiling=entry??'none'){
+  const plan=ceilingPlan(l,mode),{dropAt}=plan;
   // The comparison sheets' basement adds two washrooms beside the switchback shaft.
   const extra:Pt[]=l.id==='B'&&!l.main&&activePlan.id!=='placement'?[[1.62,10.25],[3.70,10.30]]:[];
   const points=l.sketch?studyCeiling[l.id]??ceiling[l.id]:ceiling[l.id];
@@ -106,7 +111,7 @@ export function fixtures(l:Level,swap=false,entry?:EntryDesign&Poses&Partial<Cen
     if(i.k==='downlight'||i.k==='pendant'||i.k==='speaker'){
       support??=ceilingSupport(l);
       if(!support.some(r=>inside(r,i.x,i.y)))continue;
-      const at:Pt=[i.x,i.y],mount=l.id==='A'?vault(l).soffit(i.x)-.133:l.clear-ceilingDrop(l,at,mode);
+      const at:Pt=[i.x,i.y],mount=l.id==='A'?vault(l).soffit(i.x)-.133:l.clear-dropAt(at);
       if(i.k==='speaker')speakers.push({at,mount});
       else spots.push({at,aim:at,height:0,intensity:i.k==='pendant'?4.2:6.2,mount:mount-i.mountCm/100,fixture:i.k});
     }else if(bench){
@@ -141,19 +146,24 @@ export function fixtures(l:Level,swap=false,entry?:EntryDesign&Poses&Partial<Cen
     }
   }
   for(const s of spots)if(s.mount===undefined){
-    const drop=ceilingDrop(l,s.at,mode);
+    const drop=dropAt(s.at);
     if(drop)s.mount=l.clear-drop;
   }
-  const mounted=mountedSlots(l,slots,mode);
+  const mounted=mountedSlots(l,slots,plan);
   for(const slot of mounted)washes.push({...slot,source:'slot',height:(slot.mount??l.clear)-.026});
-  return {spots,slots:mounted,washes,speakers};
+  if(plan.led)for(const {axis,line,lo,hi,out} of plan.edges()){
+    if(hi-lo<.02)continue;
+    const mid=(hi+lo)/2,edge=line+out*.007;
+    washes.push({source:'perimeter',at:axis==='x'?[mid,edge]:[edge,mid],angle:axis==='x'?0:90,length:hi-lo,height:l.clear-plan.drop+.018});
+  }
+  return {spots,slots:mounted,washes,speakers,dropAt};
 }
 
-function spotFittings(l:Level,b:Batch,p:Palette,spots:Spot[],ceiling:HomeDesign['ceiling']){
+function spotFittings(l:Level,b:Batch,p:Palette,spots:Spot[],dropAt:CeilingPlan['dropAt']){
   for(const {at:[x,y],height,mount,fixture} of spots){
-    const z=mount??(l.clear-ceilingDrop(l,[x,y],ceiling));
+    const z=mount??(l.clear-dropAt([x,y]));
     if(fixture==='pendant'){
-      const top=l.id==='A'?vault(l).soffit(x):l.clear-ceilingDrop(l,[x,y],ceiling);
+      const top=l.id==='A'?vault(l).soffit(x):l.clear-dropAt([x,y]);
       b.at(x,y,0,0,()=>spinPendant(b,0,top,.18,p,p.brass,z));
       continue;
     }
@@ -168,12 +178,12 @@ function spotFittings(l:Level,b:Batch,p:Palette,spots:Spot[],ceiling:HomeDesign[
     }
   }
 }
-export function centralFittings(l:Level,b:Batch,p:Palette){
-  spotFittings(l,b,p,hearthSpots(centralHearth),'none');
+export function centralFittings(l:Level,b:Batch,p:Palette,ceiling:Ceiling='none'){
+  spotFittings(l,b,p,hearthSpots(centralHearth),ceilingPlan(l,ceiling).dropAt);
 }
-export function downlights(l:Level,b:Batch,p:Palette,ceiling:HomeDesign['ceiling']='none'){
-  const {spots,slots,speakers}=fixtures(l,false,undefined,ceiling);
-  spotFittings(l,b,p,spots,ceiling);
+export function downlights(l:Level,b:Batch,p:Palette,ceiling:Ceiling='none'){
+  const {spots,slots,speakers,washes,dropAt}=fixtures(l,false,undefined,ceiling);
+  spotFittings(l,b,p,spots,dropAt);
   for(const {at:[x,y],mount} of speakers){
     b.cyl(x,y,mount-.012,.12,.12,l.id==='A'?.20:.012,p.white,40);
     b.cyl(x,y,mount-.014,.106,.106,.003,p.gunmetal,40);
@@ -182,9 +192,15 @@ export function downlights(l:Level,b:Batch,p:Palette,ceiling:HomeDesign['ceiling
       b.turned(x,y,mount-.015,[[r-.003,0],[r+.003,0],[r+.003,.002]],p.trim,40);
     }
   }
-  for(const {at:[x,y],angle,length,mount} of slots)b.at(x,y,mount??(l.clear-ceilingDrop(l,[x,y],ceiling)),angle,()=>{
+  for(const {at:[x,y],angle,length,mount} of slots)b.at(x,y,mount??(l.clear-dropAt([x,y])),angle,()=>{
     b.box(0,0,-.011,length,.046,.011,p.gunmetal,.002);
     b.box(0,0,-.013,length-.014,.029,.005,p.led,.002);
     b.disc(0,0,-.015,length*slotHalo,.50,p.halo);
+  });
+  for(const {at:[x,y],angle,length,height,source} of washes)if(source==='perimeter')b.at(x,y,height,angle,()=>{
+    b.box(0,0,-.012,length,.014,.012,p.trim);
+    b.box(0,0,-.019,length,.011,.007,p.led);
+    b.disc(0,0,-.021,length,.19,p.coveGlow);
+    b.disc(0,0,l.clear-height-.001,length,.34,p.coveGlow);
   });
 }

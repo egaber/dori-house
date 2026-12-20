@@ -3,7 +3,7 @@ import { isCentralPlan,readTvHeight,writeTvHeight } from './centralDesign';
 import { readEastKitchen,writeEastKitchen } from './eastKitchen';
 import { frontDoorKeys,readFrontDoor,writeFrontDoor } from './frontDoor';
 import { readDesign,writeDesign } from './gardenDesign';
-import { entryKeys,readEntry,writeEntry } from './homeDesign';
+import { entryKeys,heightKeys,readEntry,readHeights,writeEntry,writeHeights } from './homeDesign';
 import { livingKeys,readLiving,writeLiving } from './living';
 import { readNorthDining,writeNorthDining } from './northDining';
 import { readParking,writeParking } from './parking';
@@ -40,7 +40,7 @@ const presets={
 };
 const fields=[
   'islandEnd','worktop','islandFront','glazing','southDining','southSetback','stools',
-  ...entryKeys,...frontDoorKeys,...livingKeys,...pergolaKeys,...lightingKeys,
+  ...entryKeys,...heightKeys,...frontDoorKeys,...livingKeys,...pergolaKeys,...lightingKeys,
   'eastCabinets','eastOffset','worktopWindow','northTable','northSeats','northChairs',
   'centralTv','tvHeight','westWall','railColor','screen','projector','model','parking',
 ] as const;
@@ -58,6 +58,7 @@ function check(settings:URLSearchParams,plan:Base){
   const out=new URLSearchParams(),door=readFrontDoor(settings);
   writeDesign(out,readDesign(settings,plan),plan);
   writeEntry(out,readEntry(settings));
+  writeHeights(out,readHeights(settings));
   writeFrontDoor(out,door);
   writeEastKitchen(out,readEastKitchen(settings,plan==='east',door));
   writePergola(out,readPergola(settings));

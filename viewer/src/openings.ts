@@ -35,7 +35,7 @@ function effectiveGap(l:Level,home:Gap,edit?:OpeningEdit):Gap{
     pass=pass&&hi-lo>=.8-eps&&pocket>=hi-lo-eps;
     slider=pass?{...slider,lo,hi}:undefined;
   }else if(pass)pass=w*.54>=.8-eps;
-  return {...home,at,w,h,sill,pass,slider,glass:edit.glass};
+  return {...home,at,w,h,sill,pass,slider,glass:edit.glass??home.glass};
 }
 
 export function editedWall(l:Level,wall:Wall,d:Arrangement):Wall{

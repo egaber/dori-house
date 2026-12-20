@@ -42,7 +42,8 @@ export function buildPergola(p:Palette,d:PergolaDesign,ceiling:number){
     b.box(x,(r.y+r.Y)/2,clear+.02,.14,run,beam-.02,frame.m,.004);
     // Suspend the ledger from the slab edge above the full-height glazing.
     b.box(x,r.y+.016,ceiling+.025,.16,.032,.115,frame.m,.004);
-    b.box(x,r.y+.022,clear+beam,.065,.044,ceiling+.065-clear-beam,frame.m,.003);
+    const hanger=ceiling+.065-clear-beam;
+    if(hanger>0)b.box(x,r.y+.022,clear+beam,.065,.044,hanger,frame.m,.003);
   }
   if(slats){
     const size=.07,pitch=size+d.pergolaGap/100,count=1+Math.floor((width-size)/pitch);

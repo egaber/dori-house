@@ -1,7 +1,8 @@
 import { useId,useRef,useState } from 'react';
 import { ArrowUpRight,RotateCcw,X } from 'lucide-react';
 import { byId } from './levels';
-import { gardenGapCm,islandSeats,isGardenIsland,islandLayout,maxPull,pierWidths,tucked } from './gardenDesign';
+import { gardenGapCm,glazingTop,islandSeats,isGardenIsland,islandLayout,maxPull,pierWidths,tucked } from './gardenDesign';
+import type { HeightDesign } from './homeDesign';
 import type { GardenDesign,Glazing } from './gardenDesign';
 import type { CentralDesign } from './centralDesign';
 import { defaultSetback,maxSetback } from './south';
@@ -11,10 +12,10 @@ import { isDeleted,moves,openingEdits,openingKey,scaleOf,type Arrangement } from
 import { pieceKey } from './furniture';
 
 interface Visibility {label:string;on:boolean;toggle:()=>void}
-export function SwitchHeading({label,on,toggle,children}:Visibility&{children:React.ReactNode}){
+export function SwitchHeading({label,on,toggle,disabled,children}:Visibility&{disabled?:boolean;children:React.ReactNode}){
   return <div className="wallHeading">
     {children}
-    <button role="switch" aria-checked={on} aria-label={label} onClick={toggle}
+    <button role="switch" aria-checked={on} aria-label={label} onClick={toggle} disabled={disabled}
       title={`${on?'Hide':'Show'} ${label}`}>
       <span aria-hidden="true"/>{on?'On':'Off'}
     </button>
@@ -81,7 +82,7 @@ const sx=(x:number)=>136+x*scale;
 const sy=(y:number)=>70-y*scale;
 
 export function EastKitchenOptions({design,select,visit}:{
-  design:EastKitchenDesign&FrontDoorDesign&Pick<GardenDesign,'glazing'>&Arrangement;
+  design:EastKitchenDesign&FrontDoorDesign&Pick<GardenDesign,'glazing'>&Arrangement&HeightDesign;
   select:(d:Partial<EastKitchenDesign&Pick<GardenDesign,'glazing'>>,gesture?:object)=>void;visit:(name:string)=>void;
 }){
   const edit=openingEdits(design)[openingKey('G',worktopSpan.id)];
@@ -115,12 +116,12 @@ export function EastKitchenOptions({design,select,visit}:{
   </>;
 }
 function EastStorage({design,select,visit}:{
-  design:EastKitchenDesign&FrontDoorDesign&Arrangement;select:(d:Partial<EastKitchenDesign>)=>void;visit:(name:string)=>void;
+  design:EastKitchenDesign&FrontDoorDesign&Arrangement&HeightDesign;select:(d:Partial<EastKitchenDesign>)=>void;visit:(name:string)=>void;
 }){
   const id=useId(),on=design.eastCabinets,cm=design.eastOffset,max=eastTravel(design);
   const glass=openingEdits(design)[openingKey('G',eastKitchenGlass)];
   const width=glass?.width===undefined?eastGlassWidth(design):glass.width/100;
-  const height=glass?.height===undefined?byId.G.clear:glass.height/100;
+  const height=glass?.height===undefined?glazingTop(byId.G,design.glazingDrop):glass.height/100;
   const label='Tall cabinets & fridge';
   return <div className="fitOption">
     <SwitchHeading label={label} on={on} toggle={()=>select({eastCabinets:!on})}>
@@ -139,7 +140,7 @@ function EastStorage({design,select,visit}:{
   </div>;
 }
 export function KitchenPanel({design,select,visit,close,south=false}:{
-  design:GardenDesign&EastKitchenDesign&FrontDoorDesign&CentralDesign&Arrangement;select:(d:Partial<GardenDesign&EastKitchenDesign>,gesture?:object)=>void;visit:(name:string)=>void;close:()=>void;south?:boolean;
+  design:GardenDesign&EastKitchenDesign&FrontDoorDesign&CentralDesign&Arrangement&HeightDesign;select:(d:Partial<GardenDesign&EastKitchenDesign>,gesture?:object)=>void;visit:(name:string)=>void;close:()=>void;south?:boolean;
 }){
   const [one,setOne]=useState<number|null>(null),[moving,setMoving]=useState(false);
   const {stools}=design,positions=islandSeats(island,stools);
@@ -176,7 +177,7 @@ export function KitchenPanel({design,select,visit,close,south=false}:{
       {south?<SouthDiningSwitch design={design} select={select} visit={visit}/>:<div className="facadeChoice">
         <FinishSwitch label="Garden facade" view={go('Facing the garden')} value={glazing} select={glazing=>select({glazing})}
           options={facadeChoices}/>
-        <span aria-live="polite">{gap===undefined?fixed:gap===0?panorama:`Gap: ${gap} cm`} · {byId.G.clear.toFixed(2)} m high</span>
+        <span aria-live="polite">{gap===undefined?fixed:gap===0?panorama:`Gap: ${gap} cm`} · {glazingTop(byId.G,design.glazingDrop).toFixed(2)} m high</span>
       </div>}
     </div>
     {south?<>

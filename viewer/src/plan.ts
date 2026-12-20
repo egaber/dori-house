@@ -19,6 +19,7 @@ export const V = (line: number, lo: number, hi: number, t: number, gaps: Gap[] =
 export const glassRail=(axis:Wall['axis'],line:number,lo:number,hi:number,height=1.02):Wall=>
   ({axis,line,lo,hi,t:.08,height,gaps:[],guard:'glass'});
 export const interiorHeight = 2.40;
+export const groundClearCm = 295;
 // Positive swing is toward increasing plan Y on a horizontal wall, X on a vertical wall.
 export const door = (at:number,w=.84,swingSide:1|-1=1,leaf:Exclude<DoorKind,'entrance'>='interior'):Gap =>
   ({at,w,h:interiorHeight,pass:true,leaf,swingSide});

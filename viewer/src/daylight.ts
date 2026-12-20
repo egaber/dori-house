@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { visibleWalls } from './gardenDesign';
+import { ceilingPlan } from './ceiling';
 import { glazedGap } from './openings';
 import { inside,sillOf,wallParts,wallRect,type Id,type Level,type Rect } from './plan';
 import { vault } from './roof';
@@ -36,6 +37,7 @@ export function daylight(levels:Level[],design:Finishes){
       if(soffit)block(r,soffit,x=>soffit(x)+1/density);
       else block(r,l.clear,l.clear+1/density,l.openAbove);
     }
+    if(l.id==='G')for(const {r,drop} of ceilingPlan(l,design).zones)block(r,l.clear-drop,l.clear,l.openAbove);
     for(const w of visibleWalls(l,design.glazing,design)){
       for(const part of wallParts(w,l.main&&roof?roof.soffit(roof.ridge):l.clear))if(part.type==='wall')
         block(part.bounds,part.bottom,l.main&&soffit&&part.top>=l.clear?soffit:part.top);

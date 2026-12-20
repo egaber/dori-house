@@ -433,8 +433,10 @@ export function setWallEdit(doc:ModelEdits,key:string,edit:WallEdit|undefined):M
 }
 export function setGapEdit(doc:ModelEdits,key:string,edit:GapEdit|undefined):ModelEdits{
   const home=pristineGap(key);
+  // An explicit height can match the printed dimension but differ from the glazing preset.
+  const preset=home?.id&&!home.leaf&&(!home.sill||home.muntins);
   const e=edit&&home?{
-    at:same(edit.at,home.at)?undefined:edit.at,w:same(edit.w,home.w)?undefined:edit.w,h:same(edit.h,home.h)?undefined:edit.h,
+    at:same(edit.at,home.at)?undefined:edit.at,w:same(edit.w,home.w)?undefined:edit.w,h:!preset&&same(edit.h,home.h)?undefined:edit.h,
     sill:edit.sill===undefined||same(edit.sill,home.sill??0)?undefined:edit.sill,
     swing:edit.swing===undefined||edit.swing===(home.swingSide??1)?undefined:edit.swing,
     glass:edit.glass===undefined||edit.glass===(home.glass??'clear')?undefined:edit.glass,deleted:edit.deleted,

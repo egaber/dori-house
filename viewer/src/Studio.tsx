@@ -71,6 +71,7 @@ const elevations={
   entry:'M3 22h22M6 22V3h16v19M9 22V11a5 5 0 0 1 10 0v11m-3-7v2',
   parking:'M3 18V12l2-2 2-6h14l2 6 2 2v6H3zM5 10h18M5 18v3h4v-3m10 0v3h4v-3M6 13l3 1m13-1-3 1m-7 1h4M2 9l3 1m18 0 3-1',
   stairs:'M2 22h6v-5h6v-5h6V7h6M3 15 19 2h6M5 13.5V22m12-18v8',
+  heights:'M2 2h24M2 22h24M3 22V7h13v15M9.5 7v15M22 5v14M19 8l3-3 3 3M19 16l3 3 3-3',
   pergola:'M2 7h24M5 7v15M23 7v15M2 4h24M6 2v4m8-4v4m8-4v4M5 13l6-6m12 6-6-6M2 22h24',
 };
 export function RoomIcon({room}:{room:keyof typeof elevations}){

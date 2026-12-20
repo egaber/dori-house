@@ -24,13 +24,13 @@ import { roofFlooring,type RoofFloor } from './roofFloor';
 import { outdoorKitchen,parkingAbove,patioTable,poolLounge,southEntry,southLiving } from './south';
 import type { Parking } from './parking';
 import type { GardenDesign } from './gardenDesign';
-import { entryKeys,type EntryDesign } from './homeDesign';
+import { defaultHeights,entryKeys,eyeHeight,groundDrop,perimeterOptions,type EntryDesign,type HeightDesign } from './homeDesign';
 import { doorOpeningKeys,frontDoorKeys,type FrontDoorDesign } from './frontDoor';
 import { livingAbove,livingChairs,livingKeys,livingStop,type LivingDesign } from './living';
 import { changePose,emptyVariations,moves,northDiningAt,northSet,partsOf,pieceKey,piecesFor,replaceMoves,shifted,southSet,withFurniture,type Piece,type Variations } from './furniture';
 import { readFurniture,variationProblem } from './furnitureSpace';
 import { bindFurniture,type FurnitureDrag,type OpeningTarget } from './furnitureDrag';
-import { isDeleted,scaleOf } from './edits';
+import { isDeleted,openingEdits,scaleOf } from './edits';
 import { selectedPlan } from './options';
 import { defaultPergola,pergolaKeys,pergolaLayout,pergolaPositionKeys,type PergolaDesign } from './pergolaDesign';
 import { withEntry } from './entry';
@@ -46,8 +46,9 @@ import { photographedSite,initialSite,setSiteNight } from './site';
 import { southStreet } from './street';
 import type { SiteMode } from './site';
 import { levels,byId,layouts,bridgeView,officeView,bridgeDeck,roofView,roofFloorView,pergolaAbove,gardenAbove } from './levels';
-import { EYE,move,standing,tryStep,reachableBench,atOffice,closedOffice,onOfficeThreshold,walkLimits,clearAt,ensureNavigation } from './navigation';
+import { move,standing,tryStep,reachableBench,atOffice,closedOffice,onOfficeThreshold,walkLimits,clearAt,ensureNavigation } from './navigation';
 import type { Pose,BenchSpot } from './navigation';
+import { buildWalker,walkCamera } from './walker';
 import { inside,placedPoint,sillOf } from './plan';
 import { defaultNorthDining,northDiningKeys,northTableDiameter,northTableHeight } from './northDining';
 import type { NorthDiningDesign } from './northDining';
@@ -59,7 +60,7 @@ import { modelUnreadable,parkingUnreadable } from './options';
 
 export type Mode='walk'|'cutaway'|'house';
 export type Quality='standard'|'fast'|'insane';
-export interface Finishes extends GardenDesign,EntryDesign,PergolaDesign,LivingDesign,NorthDiningDesign,FrontDoorDesign,CentralDesign,EastKitchenDesign,SwitchbackDesign {
+export interface Finishes extends GardenDesign,EntryDesign,HeightDesign,PergolaDesign,LivingDesign,NorthDiningDesign,FrontDoorDesign,CentralDesign,EastKitchenDesign,SwitchbackDesign {
   furniture:Variations;
   parking:Parking;
   office:OfficeLayout;
@@ -146,7 +147,8 @@ export class Tour {
   private alive=true;
   private pitch=0;
   private eye=0;
-  private seatHeight=EYE;
+  private walker:ReturnType<typeof buildWalker>;
+  private get seatHeight(){return this.seatedAt?.eye??eyeHeight(this.state.personHeight);}
   private seatedAt:BenchSpot|null=null;
   private pose:Pose={x:11.08,y:11.56,h:.01,id:'G'};
   private marks:Annotator|null;
@@ -179,6 +181,7 @@ export class Tour {
     this.siteSky=assets.siteSky;
     const p=palette(assets,this.state.rail);
     this.paints=p;
+    this.walker=buildWalker(p);this.scene.add(this.walker.group);
     this.privacyMaterials=[p.frosted,p.reeded];
     this.terrace=roofFlooring(assets,p);this.terrace.select(this.state.roofFloor);
     this.night=nightLighting(p,levels,this.sky.image.width,this.state);
@@ -194,7 +197,7 @@ export class Tour {
     this.arrangeModels();
     if(byId.G.cinema){
       this.cinema=buildCinema(byId.G.clear,p,sunsetFrame(),initialProjection);
-      this.models.get('G')!.ceiling.add(this.cinema.group);
+      this.attachCinema();
     }
     this.steps=buildStairs(p);for(const q of this.steps)this.scene.add(q.full.group,q.cut.group);
     this.street=southStreet(p,assets);
@@ -360,6 +363,11 @@ export class Tour {
     this.renderer.shadowMap.needsUpdate=true;
     this.drawSoon();
   }
+  private attachCinema(){
+    if(!this.cinema)return;
+    this.cinema.fitCeiling(byId.G,this.state);
+    this.models.get('G')!.ceiling.add(this.cinema.group);
+  }
   // Rebuild the house after plan editor changes, keeping the view, finishes and lighting.
   rebuildModel(){
     ensureNavigation();
@@ -371,7 +379,7 @@ export class Tour {
     for(const q of this.steps){this.scene.remove(q.full.group,q.cut.group);old.push(q.full.group,q.cut.group);}
     this.models.clear();
     for(const l of levels){const model=buildLevel(l,p,this.state.chairs,this.state);this.scene.add(model.group);this.models.set(l.id,model);}
-    if(this.cinema)this.models.get('G')!.ceiling.add(this.cinema.group);
+    this.attachCinema();
     this.steps=buildStairs(p);for(const q of this.steps)this.scene.add(q.full.group,q.cut.group);
     separateGlass(this.scene);
     for(const l of this.lighting.keys())this.lighting.set(l,fixtures(l,false,this.state));
@@ -387,7 +395,7 @@ export class Tour {
       const l=this.rooms[this.pose.id],pos:Pt=[x-l.offset[0],y-l.offset[1]];
       const clear=this.clearStop(l,{name:'Free walk',pos,look:[pos[0]-Math.sin(this.state.yaw),pos[1]+Math.cos(this.state.yaw)],pitch:this.pitch});
       this.pose={x:clear.pos[0]+l.offset[0],y:clear.pos[1]+l.offset[1],id:l.id,h:l.ffl};
-      this.eye=l.ffl+EYE;this.state.spot='Free walk';
+      this.eye=l.ffl+this.seatHeight;this.state.spot='Free walk';
       if(this.state.mode==='walk')this.walkCamera();
     }
     this.roomLight.invalidate();
@@ -557,7 +565,7 @@ export class Tour {
       }
     }
     const view=tableView(g,table,this.obstacles(),p=>standing(g,p[0]+g.offset[0],p[1]+g.offset[1],this.limits),
-      this.pose.id==='G'?[this.pose.x-g.offset[0],this.pose.y-g.offset[1]]:undefined);
+      this.pose.id==='G'?[this.pose.x-g.offset[0],this.pose.y-g.offset[1]]:undefined,eyeHeight(s.personHeight));
     if(!view){this.message('No clear viewpoint around the table. Try Cutaway for an overview.');return;}
     this.setStop(g,{name:'Dining table',pos:view.pos,look:view.look,pitch:view.pitch,minHorizontalFov:80,minVerticalFov:62});
     this.state.mode='walk';this.applyView();
@@ -589,7 +597,7 @@ export class Tour {
     const {hand,deep,back,drawers,pitch}=islandLayout(i),scale=i.editScale??1;
     const u=hand*(deep+(Math.floor((drawers-1)/2)+.5)*pitch),look=placedPoint(i,u,back+.022);
     const pos=placedPoint(i,u,back+.022+.80/scale);
-    this.setStop(g,{name:'Island drawers',pos,look,pitch:-Math.atan2(EYE-.49*scale,.80)});
+    this.setStop(g,{name:'Island drawers',pos,look,pitch:-Math.atan2(eyeHeight(this.state.personHeight)-.49*scale,.80)});
     this.state.mode='walk';this.applyView();
   }
   private resetCabinets(on=!!this.state.cabinet){
@@ -679,6 +687,7 @@ export class Tour {
     this.state.measuring=on;this.anchor=null;this.aim=null;
     if(on){this.picker.warm();if(document.pointerLockElement!==this.canvas)this.cursor=null;}
     else this.tapes=[];
+    if(this.state.thirdPerson)this.drawSoon();
     this.markSoon();this.emit();
   }
   clearTape(){this.tapes=[];this.anchor=null;this.markSoon();}
@@ -725,7 +734,7 @@ export class Tour {
     this.aim={point,corner,aligned};
   }
   private levelWalls(id:Id){
-    const s=this.state,key=`${id}|${s.glazing}|${s.centralTv}|${s.worktopWindow}|${s.office}|${s.doorLeaf}|${s.doorWidth}|${s.doorHalf}|${s.doorHeight}|${s.openWest}`;
+    const s=this.state,key=`${id}|${s.glazing}|${s.glazingDrop}|${s.centralTv}|${s.tvHeight}|${s.worktopWindow}|${s.office}|${s.doorLeaf}|${s.doorWidth}|${s.doorHalf}|${s.doorHeight}|${s.openWest}`;
     if(this.wallCache.key!==key)this.wallCache={key,walls:visibleWalls(this.rooms[id],s.glazing,s)};
     return this.wallCache.walls;
   }
@@ -902,13 +911,13 @@ export class Tour {
   private stand(){
     if(!this.seatedAt)return;
     const [x,y]=this.seatedAt.stand;
-    this.pose={...this.pose,x,y};this.seatedAt=null;this.seatHeight=EYE;this.eye=this.pose.h+EYE;
+    this.pose={...this.pose,x,y};this.seatedAt=null;this.eye=this.pose.h+this.seatHeight;
     this.state.seated=false;this.state.spot='Free walk';
   }
   private sit(b:BenchSpot){
     this.seatedAt=b;this.pose={...this.pose,x:b.seat[0],y:b.seat[1]};
     this.state.seated=true;this.state.spot=b===cinemaSeat?cinemaView.name:b.outside?'Seated by the pool':'Seated at the entry';
-    this.seatHeight=b.eye;this.eye=this.pose.h+b.eye;this.state.yaw=b.yaw;
+    this.eye=this.pose.h+b.eye;this.state.yaw=b.yaw;
     this.pitch=b===cinemaSeat?cinemaView.pitch:b.outside?-.18:-.04;
   }
   useBench(){
@@ -932,7 +941,7 @@ export class Tour {
     this.pose={id:l.id,x:stop.pos[0]+l.offset[0],y:stop.pos[1]+l.offset[1],h:l.ffl};
     this.state.id=l.id;this.state.spot=stop.name;
     this.state.yaw=Math.atan2(stop.pos[0]-stop.look[0],stop.look[1]-stop.pos[1]);this.pitch=stop.pitch;
-    this.eye=l.ffl+EYE;this.clearInput();
+    this.eye=l.ffl+this.seatHeight;this.clearInput();
     if(stop===cinemaView)this.sit(cinemaSeat);
   }
   visit(id:Id,index:number){
@@ -947,7 +956,7 @@ export class Tour {
     const support=tryStep(pos,X,Y,undefined,this.limits);
     if(!standing(l,X,Y,this.limits)||!support||Math.abs(support.h-l.ffl)>.02)return false;
     this.stand();this.officeHeld=undefined;
-    this.pose=pos;this.state.id=id;this.state.mode='walk';this.state.spot='On the plan';this.eye=l.ffl+EYE;this.pitch=-.045;this.clearInput();this.applyView();return true;
+    this.pose=pos;this.state.id=id;this.state.mode='walk';this.state.spot='On the plan';this.eye=l.ffl+this.seatHeight;this.pitch=-.045;this.clearInput();this.applyView();return true;
   }
   level(id:Id){
     if(this.state.mode==='house')this.state.mode='cutaway';
@@ -994,9 +1003,14 @@ export class Tour {
     if(!changed.length)return false;
     const entryChanged=entryKeys.some(key=>changed.includes(key));
     const wallChanged=changed.includes('centralTv'),heightChanged=changed.includes('tvHeight');
-    const westChanged=changed.includes('openWest');
+    const glazingChanged=changed.includes('glazingDrop'),westChanged=changed.includes('openWest');
     const bankChanged=changed.includes('eastCabinets')||changed.includes('eastOffset');
     const doorChanged=frontDoorKeys.some(key=>changed.includes(key)),doorMoved=doorOpeningKeys.some(key=>changed.includes(key));
+    const was=perimeterOptions(this.state),now=perimeterOptions(next);
+    const openingsChanged=glazingChanged||wallChanged||doorMoved||changed.includes('glazing')||changed.includes('worktopWindow')||
+      openingEdits(next)!==openingEdits(this.state);
+    const ceilingChanged=groundDrop(next)!==groundDrop(this.state)||was.gap!==now.gap||was.led!==now.led||
+      was.curtains!==now.curtains||now.curtains&&openingsChanged||westChanged&&next.ceiling==='ground';
     const livingChanged=livingKeys.some(key=>changed.includes(key));
     if(!isDeleted(moves(next)[northSet])&&(livingChanged||wallChanged&&next.centralTv||bankChanged||westChanged)&&!fits(byId.G,northDiningAt(next),diningObstacles(byId.G,next))){
       this.message('The dining table is in the way. Move it or use Reset table position in Dining first.');
@@ -1007,11 +1021,19 @@ export class Tour {
     const gardenChanged=wallChanged||westChanged||bankChanged||doorMoved||northChanged||entryChanged||livingChanged||pergolaMoved||changed.some(key=>key==='glazing'||key==='worktopWindow'||key==='stools'||key==='southDining'||key==='southSetback');
     const arranging=changed.includes('furniture'),parkingChanged=changed.includes('parking');
     const checkLayout=arranging||gardenChanged||changed.includes('office');
-    if(checkLayout||parkingChanged){
+    const statureChanged=changed.includes('personHeight');
+    if(checkLayout||parkingChanged||glazingChanged||statureChanged){
       const problem=checkLayout&&variationProblem(next,next.furniture);
       if(problem&&!force){this.message(problem);return false;}
       if(arranging)this.stand();
-      const limits=walkLimits(next),{x,y,h}=this.pose;
+      const limits=checkLayout||parkingChanged||glazingChanged?walkLimits(next):{...this.limits,stature:next.personHeight/100};
+      const {x,y,h}=this.pose;
+      if(!arranging&&!this.seatedAt&&next.personHeight>this.state.personHeight&&!tryStep(this.pose,x,y,undefined,limits)){
+        this.message('Step clear of the low opening before increasing person height.');return false;
+      }
+      if(glazingChanged&&!arranging&&!this.seatedAt&&!clearAt(x,y,h,limits)){
+        this.message('Step clear of the sliding door before lowering the glazing.');return false;
+      }
       if(gardenChanged&&!this.seatedAt&&!clearAt(x,y,h,limits)){
         this.message(wallChanged?'Step back from the middle window or choose TV & fireplace first.':
           westChanged?'Step away from the west edge or choose West stair wall first.':
@@ -1031,9 +1053,14 @@ export class Tour {
         const l=this.rooms[this.pose.id],pos:Pt=[x-l.offset[0],y-l.offset[1]];
         const clear=this.clearStop(l,{name:'Free walk',pos,look:[pos[0]-Math.sin(this.state.yaw),pos[1]+Math.cos(this.state.yaw)],pitch:this.pitch});
         this.pose={x:clear.pos[0]+l.offset[0],y:clear.pos[1]+l.offset[1],id:l.id,h:l.ffl};
-        this.eye=l.ffl+EYE;this.state.spot='Free walk';
+        this.eye=l.ffl+this.seatHeight;this.state.spot='Free walk';
         if(this.state.mode==='walk')this.walkCamera();
       }
+    }
+    if(statureChanged&&!this.seatedAt)this.eye=this.pose.h+eyeHeight(next.personHeight);
+    if(changed.every(k=>k==='personHeight'||k==='thirdPerson')){
+      Object.assign(this.state,change);
+      this.emit();this.drawSoon();return true;
     }
     this.resetCabinets();
     if(this.state.chairs!==next.chairs)for(const model of this.models.values())model.armchairs?.select(next.chairs);
@@ -1042,10 +1069,15 @@ export class Tour {
     const previous=this.rooms[this.state.id];
     Object.assign(this.state,change);
     if(parkingChanged)this.street.parking?.update(next.parking);
-    if(parkingChanged||doorMoved||wallChanged||heightChanged||westChanged||changed.some(k=>k==='glazing'||k==='worktopWindow'||k==='office'))this.reality?.invalidate();
+    if(parkingChanged||doorMoved||wallChanged||heightChanged||westChanged||glazingChanged||ceilingChanged||changed.some(k=>k==='glazing'||k==='worktopWindow'||k==='office'))this.reality?.invalidate();
+    if(ceilingChanged){
+      this.models.get('G')!.selectCeiling(next);
+      this.cinema?.fitCeiling(byId.G,next);
+    }
+    if(glazingChanged&&!arranging)this.models.get('G')!.selectOpenings(next);
     if(arranging)this.arrangeModels();
     else if(livingChanged||northChanged||changed.includes('southSetback')||changed.includes('southDining'))this.models.get('G')!.arrange(next);
-    if(arranging||wallChanged||heightChanged||entryChanged){
+    if(arranging||wallChanged||heightChanged||entryChanged||ceilingChanged){
       for(const l of arranging?this.lighting.keys():[byId.G,layouts.bridge.G])this.lighting.set(l,fixtures(l,false,next));
     }
     if(this.cinema&&changed.includes('projection')){
@@ -1088,12 +1120,15 @@ export class Tour {
     }
     const pergolaOnly=changed.every(k=>Object.hasOwn(defaultPergola,k))||changed.every(k=>(northDiningKeys as readonly string[]).includes(k))||
       changed.every(k=>(frontDoorKeys as readonly string[]).includes(k));
-    if(pergolaOnly||changed.length===1&&(parkingChanged||heightChanged||changed[0]==='stools'||changed[0]==='eastOffset'||changed[0]==='worktopWindow'||changed[0]==='southSetback'||changed[0]==='coffeeGap'||changed[0]==='rail')){
+    if(pergolaOnly||changed.every(k=>Object.hasOwn(defaultHeights,k))||changed.length===1&&(parkingChanged||heightChanged||changed[0]==='stools'||changed[0]==='eastOffset'||changed[0]==='worktopWindow'||changed[0]==='southSetback'||changed[0]==='coffeeGap'||changed[0]==='rail')){
       if(changed[0]!=='rail'){
         const ground=this.models.get('G')!;
         if(heightChanged)ground.selectWalls(next.tvWall,next.stairWall,next.southTv,next.centralTv,next.openWest,next.railing,next.tvHeight);
         else if(changed[0]==='southSetback')ground.seating?.select(next.southSetback,next.chairs);
-        else if(changed[0]==='worktopWindow')ground.gardenWall?.select(next.glazing,next.worktopWindow,next);
+        else if(glazingChanged||changed[0]==='worktopWindow'){
+          ground.gardenWall?.select(next.glazing,next.worktopWindow,next);
+          this.updateDoors();
+        }
         else if(changed[0]==='stools'||changed[0]==='eastOffset')ground.kitchen?.select(this.state);
         this.picker.invalidate();
         this.renderer.shadowMap.needsUpdate=true;
@@ -1144,8 +1179,16 @@ export class Tour {
     // Keep the shader light count bounded as rooms change.
     const distance=({at:[x,y]}:{at:Pt})=>(this.pose.x-ox-x)**2+(this.pose.y-oy-y)**2;
     const spots=[...plan.spots].sort((a,b)=>distance(a)-distance(b));
-    const washes=[...plan.washes].sort((a,b)=>distance(a)-distance(b));
-    const trees=this.night.update(night,this.state.mode,this.pose);
+    const washDistance=(s:typeof plan.washes[number])=>{
+      if(s.source!=='perimeter')return distance(s);
+      const dx=Math.abs(this.pose.x-ox-s.at[0]),dy=Math.abs(this.pose.y-oy-s.at[1]);
+      return s.angle?dx**2+Math.max(0,dy-s.length/2)**2:dy**2+Math.max(0,dx-s.length/2)**2;
+    };
+    const ranked=[...plan.washes].sort((a,b)=>washDistance(a)-washDistance(b));
+    // Keep at least two of the existing room lights when standing in a corner.
+    const cove=ranked.find(s=>s.source==='perimeter');
+    const washes=ranked.filter(s=>s.source!=='perimeter'||s===cove);
+    const trees=this.night.update(night,this.state.mode,this.pose,this.seatHeight);
     this.lamps.forEach((v,i)=>{
       const tree=trees[i];
       if(tree){
@@ -1163,12 +1206,12 @@ export class Tour {
     this.washes.forEach((v,i)=>{
       const s=washes[i];
       if(!lit||!s){v.intensity=0;return;}
-      const fire=s.source==='hearth';
-      v.width=s.length;v.height=fire?.16:s.source==='globe'?s.length:.045;
+      const fire=s.source==='hearth',strip=s.source==='perimeter';
+      v.width=s.length;v.height=fire?.16:strip?.014:s.source==='globe'?s.length:.045;
       v.position.set(s.at[0]+ox,l.ffl+s.height,-s.at[1]-oy);
-      v.rotation.set(fire?0:-Math.PI/2,T.MathUtils.degToRad(s.angle)+(fire?Math.PI:0),0,'YXZ');
-      v.color.set(fire?0xff802f:night?0xffbd80:late?0xffcd95:0xffe0b8);
-      v.intensity=(fire?1.9:s.source==='niche'?6.8:13)*(night?1.75:late?1.35:1);
+      v.rotation.set(fire?0:strip?Math.PI/2:-Math.PI/2,T.MathUtils.degToRad(s.angle)+(fire?Math.PI:0),0,'YXZ');
+      v.color.set(fire?0xff802f:strip?0xffc78e:night?0xffbd80:late?0xffcd95:0xffe0b8);
+      v.intensity=(fire?1.9:strip?24:s.source==='niche'?6.8:13)*(night?1.75:late?1.35:1);
     });
   }
   private refreshLighting(){
@@ -1186,7 +1229,11 @@ export class Tour {
   }
   private captureRoom(){
     const l=this.rooms[this.state.id];this.lastLightAt=[this.pose.x,this.pose.y];
-    this.roomLight.update(l,this.pose.x-l.offset[0],this.pose.y-l.offset[1],this.state.light,this.state.mode==='walk',this.fast,this.state.glazing,this.state,this.state.projection!=='up');
+    const visitor=this.walker.group,visible=visitor.visible;
+    visitor.visible=false;
+    try{
+      this.roomLight.update(l,this.pose.x-l.offset[0],this.pose.y-l.offset[1],this.state.light,this.state.mode==='walk',this.fast,this.state.glazing,this.state,this.state.projection!=='up');
+    }finally{visitor.visible=visible;}
   }
   private advanceCinema(now:number){
     if(!this.cinema||!this.state.cinemaBusy)return;
@@ -1200,6 +1247,7 @@ export class Tour {
   }
   private visibility(){
     const id=this.state.id,m=this.state.mode;
+    if(m!=='walk')this.walker.group.visible=false;
     if(this.state.cabinet&&(m==='house'||this.state.cabinet.level!==id))this.resetCabinets(m!=='house');
     const ground=this.models.get('G')!;
     ground.gardenWall?.select(this.state.glazing,this.state.worktopWindow,this.state);
@@ -1285,8 +1333,12 @@ export class Tour {
     this.emit();this.drawSoon();
   }
   private walkCamera(){
-    this.camera.position.set(this.pose.x,this.eye,-this.pose.y);
-    this.camera.rotation.order='YXZ';this.camera.rotation.set(this.pitch,this.state.yaw,0,'YXZ');
+    const s=this.state,follow=s.thirdPerson&&!this.seatedAt&&!s.measuring&&!s.cabinet;
+    if(follow){
+      this.walker.place(this.pose,s.yaw,s.personHeight);
+      this.scene.updateMatrixWorld();
+    }
+    this.walker.group.visible=walkCamera(this.camera,this.pose,this.eye,s.yaw,this.pitch,s.personHeight,follow?this.picker:undefined);
   }
   private drawSoon(){if(!this.alive)return;this.dirty=true;if(!this.raf)this.raf=requestAnimationFrame(this.tick);}
   private drawMotion(){this.looking=!!this.reality;this.drawSoon();}
@@ -1298,6 +1350,7 @@ export class Tour {
     let active=this.advanceCabinet(dt)||this.state.cinemaBusy||this.looking;this.looking=false;
     if(this.state.mode==='walk'){
       const k=(s:string)=>this.pressed.has(s)?1:0;
+      let travel=0;
       if(!this.disabled){
         const forward=k('KeyW')+k('ArrowUp')-k('KeyS')-k('ArrowDown')+this.joy[1],side=k('KeyD')-k('KeyA')+this.joy[0];
         const turn=k('ArrowLeft')-k('ArrowRight');active=active||!!(forward||side||turn);
@@ -1305,8 +1358,10 @@ export class Tour {
         if(forward||side){
           this.stand();
           const a=this.state.yaw,speed=(k('ShiftLeft')||k('ShiftRight')?2.75:1.62)*dt/Math.max(1,Math.hypot(forward,side));
+          const {x,y}=this.pose;
           this.pose=move(this.pose,(-Math.sin(a)*forward+Math.cos(a)*side)*speed,(Math.cos(a)*forward+Math.sin(a)*side)*speed,
             this.officeHeld===false?closedOffice:undefined,this.limits);
+          travel=Math.hypot(this.pose.x-x,this.pose.y-y);
           this.updateDoors();
           if(this.pose.id!==this.state.id){this.state.id=this.pose.id;this.state.spot='Stair landing';this.visibility();this.emit();}
           else {
@@ -1322,7 +1377,9 @@ export class Tour {
       const want=this.pose.h+this.seatHeight;this.eye+= (want-this.eye)*(1-Math.exp(-dt*17));
       if(Math.abs(want-this.eye)>.003)active=true;
       else if(this.reality)this.eye=want;
-      this.walkCamera();if((this.dirty||active||!this.refinement)&&(now-this.announceTime>74||!active)){this.emit();this.announceTime=now;}
+      this.walkCamera();
+      if(this.walker.advance(this.walker.group.visible?travel:0,dt))active=true;
+      if((this.dirty||active||!this.refinement)&&(now-this.announceTime>74||!active)){this.emit();this.announceTime=now;}
     }
     if(this.dirty||active){
       // Ignore time spent idle. If walking is slow, keep a consistent preview

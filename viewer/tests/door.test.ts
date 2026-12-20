@@ -75,7 +75,7 @@ describe('Front door design',()=>{
   it('grows from the hinge jamb, keeps a 20 cm pier to the next window and omits slivers',()=>{
     const l=byId.G,source=l.walls.flatMap(w=>w.gaps).find(isFrontGap)!;
     const wide=frontEntrance(l,{...defaultFrontDoor,doorWidth:110,doorHeight:300})!;
-    near(wide.gap!.at,source.at);near(wide.gap!.w,1.10);near(wide.gap!.h,3);
+    near(wide.gap!.at,source.at);near(wide.gap!.w,1.10);near(wide.gap!.h,2.95);
     const g12=wide.wall.gaps.find(g=>g.id==='G12')!;
     near(g12.at,source.at+1.30);near(g12.at+g12.w,13.15);
     assert.deepEqual(wide.windows.map(c=>[c.id,+c.to.toFixed(2)]),[['G12',.56]]);
@@ -101,7 +101,7 @@ describe('Front door design',()=>{
       const group=built.full.children.find(o=>o.name==='Front door leaves')!;
       assert.equal(group.children.length,doorLeaf==='half'?2:1,`${doorStyle} ${doorLeaf}`);
       const box=new Box3().setFromObject(group);
-      near(box.max.y,doorHeight/100-.052,1e-6);near(box.min.y,.015,1e-6);
+      near(box.max.y,gap.h-.052,1e-6);near(box.min.y,.015,1e-6);
       // Leaves, hinges and hardware stay inside the jambs.
       assert.ok(-box.max.z>=gap.at+.03&&-box.min.z<=gap.at+gap.w-.03,`${doorStyle} ${doorLeaf} spills past the jambs`);
       for(const m of meshes(group))assert.ok([...m.geometry.attributes.position.array].every(Number.isFinite));

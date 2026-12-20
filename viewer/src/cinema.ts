@@ -1,7 +1,10 @@
 import * as T from 'three';
 import { Batch } from './batch';
 import { cinemaScreen,gardenSofa,type Projection } from './cinemaDesign';
+import type { Ceiling } from './homeDesign';
+import { ceilingPlan } from './ceiling';
 import { random,surface,texture,type Palette } from './materials';
+import type { Level } from './plan';
 
 // Original sunset on a lake. The projection also works in the offline file and traced photos.
 export function sunsetFrame(){
@@ -41,8 +44,9 @@ export function sunsetFrame(){
 }
 
 export function buildCinema(clear:number,p:Palette,frame:T.Texture,initial:Projection){
-  const {x,y,width,height,bottom}=cinemaScreen;
-  const group=new T.Group(),b=new Batch(),slot=clear-.105,hem=.04;
+  const {x,y,width,height,bottom,cassetteDepth,cassetteWidth}=cinemaScreen;
+  const group=new T.Group(),b=new Batch(),hem=.04;
+  let slot=clear-.105;
   group.name='North cinema';
   const lens=new T.MeshStandardMaterial({name:'Projector lens',color:p.screen.color,roughness:.12,emissive:p.white.color});
   b.at(gardenSofa.x,y,clear,90,()=>{
@@ -55,19 +59,20 @@ export function buildCinema(clear:number,p:Palette,frame:T.Texture,initial:Proje
     b.rod(0,-.154,-.272,0,-.179,-.272,.057,p.gunmetal,.051,36);
     b.rod(0,-.179,-.272,0,-.181,-.272,.043,lens,.043,36);
   });
-  b.box(x,y,slot,.126,width+.18,clear-slot,p.white,.015);
+  const projector=b.finish('Ceiling projector');
+  b.box(x,y,slot,cassetteDepth,cassetteWidth,clear-slot,p.white,.015);
   b.box(x,y,slot-.002,.039,width+.10,.005,p.screen);
-  group.add(b.finish('Ceiling projector and roller cassette'));
+  const roller=b.finish('Roller cassette');
+  group.add(projector,roller);
   b.box(x,y,-1,.006,width+.08,1,p.coal);
   const backing=b.finish('Blackout backing');
-  backing.position.y=slot;
   b.box(x,y,-.021,.036,width+.10,.025,p.gunmetal,.006);
   const bar=b.finish('Weighted screen hem');
   const fabric=new T.MeshStandardMaterial({name:'Matte projection screen',roughness:1,emissiveMap:frame,emissive:0xffffff});
   const picture=new T.Mesh(new T.PlaneGeometry(width,1),fabric);
   picture.rotation.y=-Math.PI/2;
   const spill=new T.RectAreaLight(0xffc7a0,0,width,height);
-  spill.position.set(x-.025,bottom+height/2,-y);spill.rotation.y=Math.PI/2;
+  spill.rotation.y=Math.PI/2;
   spill.userData.daylightProxy=true; // The traced version already emits light from the fabric.
   group.add(backing,bar,picture,spill);
 
@@ -77,16 +82,33 @@ export function buildCinema(clear:number,p:Palette,frame:T.Texture,initial:Proje
     const travel=1.9,remaining=(1-roll)*travel;
     roll=T.MathUtils.clamp(roll+(mode==='up'?-seconds:seconds)/travel,0,1);
     power=mode==='on'?Math.min(1,power+Math.max(0,seconds-remaining)/.48):0;
+    position();
+  }
+  function fitCeiling(l:Level,mode:Ceiling){
+    const {dropAt,zones}=ceilingPlan(l,mode);
+    projector.position.y=-dropAt([gardenSofa.x,y]);
+    // The centre can be in the recess while the cassette still crosses the gypsum lip.
+    const panel=zones.find(({r})=>r.x<x+cassetteDepth/2&&r.X>x-cassetteDepth/2&&r.y<y+cassetteWidth/2&&r.Y>y-cassetteWidth/2);
+    roller.position.y=-(panel?.drop??0);
+    slot=clear-.105+roller.position.y;
+    position();
+  }
+  function position(){
     const length=(slot-bottom+hem)*T.MathUtils.smoothstep(roll,0,1);
+    backing.position.y=slot;
     backing.visible=length>0;backing.scale.y=length;
     bar.position.y=slot-length;
     // Feed the white field out bottom-first. The black leader follows at the top.
     const field=Math.min(height,Math.max(0,length-hem));
     picture.visible=field>0;picture.scale.y=field;
     picture.position.set(x-.005,slot-length+hem+field/2,-y);
+    if(picture.visible){
+      spill.position.set(x-.025,picture.position.y,-y);
+      spill.height=field;
+    }
     fabric.color.setScalar(.86-.845*power);
-    fabric.emissiveIntensity=1.68*power;lens.emissiveIntensity=5*power;spill.intensity=1.05*power;
+    fabric.emissiveIntensity=1.68*power;lens.emissiveIntensity=5*power;spill.intensity=picture.visible?1.05*power:0;
   }
   advance(initial,Infinity);
-  return {group,advance,settled,bar,picture,spill};
+  return {group,advance,settled,bar,picture,spill,fitCeiling};
 }

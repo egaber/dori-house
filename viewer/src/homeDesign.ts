@@ -1,9 +1,62 @@
-import { footprint,inside,rect } from './plan';
-import type { Item,Level,Pt,Rect } from './plan';
+import { groundClearCm,rect } from './plan';
+import type { Item,Level,Rect } from './plan';
+import type { Arrangement } from './edits';
+import type { Glazing,GroundOptions } from './gardenDesign';
+import { catalog,mounts } from './catalog';
 import { mainPlan } from './plans';
 import { defaultPergola,readPergola,writePergola,type PergolaDesign } from './pergolaDesign';
 
 export const ceilingOptions={none:'ללא הנמכה',kitchen:'מטבח צפוני',living:'סלון צפוני',north:'מטבח וסלון צפוניים',ground:'כל קומת הקרקע'} as const;
+export interface HeightDesign {
+  personHeight:number;
+  thirdPerson:boolean;
+  glazingDrop:number;
+  ceiling:'none'|'ground';
+  gypsumDrop:number;
+  gypsumGap:number;
+  perimeterLed:boolean;
+  curtains:boolean;
+}
+const dimensions=['personHeight','glazingDrop','gypsumDrop','gypsumGap'] as const;
+const switches=['thirdPerson','perimeterLed','curtains'] as const;
+export const heightKeys=[...dimensions,...switches,'ceiling'] as const;
+export const defaultHeights:HeightDesign={
+  personHeight:160,thirdPerson:false,glazingDrop:0,ceiling:'none',gypsumDrop:catalog.gypsum.piece.mountCm,
+  gypsumGap:15,perimeterLed:true,curtains:false,
+};
+export const minLedGap=2,minCurtainGap=12;
+// Scale the eye line with the figure: 10 cm below the crown at 1.60 m.
+export const eyeHeight=(cm:number)=>cm/100*(1.50/1.60);
+// A sliding passage needs at least 2 m of glass. Shorter individual edits become fixed panes.
+export const heightRanges={personHeight:{min:100,max:210},glazingDrop:{min:0,max:groundClearCm-200},gypsumDrop:mounts.gypsum,gypsumGap:{min:0,max:50}};
+export function validHeight(key:keyof typeof heightRanges,cm:number){
+  const {min,max}=heightRanges[key];
+  return Number.isInteger(cm)&&cm>=min&&cm<=max;
+}
+export function readHeights(params:URLSearchParams):HeightDesign{
+  const d={...defaultHeights};
+  if(params.get('ceiling')==='ground')d.ceiling='ground';
+  for(const key of dimensions){
+    const value=params.get(key);
+    if(value&&/^\d+$/.test(value)&&validHeight(key,+value))d[key]=+value;
+  }
+  for(const key of switches){
+    const value=params.get(key);
+    if(value==='on'||value==='off')d[key]=value==='on';
+  }
+  return d;
+}
+export function writeHeights(params:URLSearchParams,d:HeightDesign){
+  for(const key of heightKeys){
+    if(d[key]===defaultHeights[key])params.delete(key);
+    else params.set(key,typeof d[key]==='boolean'?(d[key]?'on':'off'):String(d[key]));
+  }
+}
+export const groundDrop=(d:Partial<HeightDesign>)=>d.ceiling==='ground'?d.gypsumDrop??defaultHeights.gypsumDrop:0;
+export function perimeterOptions(d:Partial<HeightDesign>){
+  const gap=groundDrop(d)?d.gypsumGap??defaultHeights.gypsumGap:0;
+  return {gap,led:gap>=minLedGap&&(d.perimeterLed??defaultHeights.perimeterLed),curtains:gap>=minCurtainGap&&!!d.curtains};
+}
 export const entryDepths=[30,35,40,45,50,55,60] as const;
 export const entryBay=.60;
 export interface EntryDesign {
@@ -68,11 +121,4 @@ export function ceilingZones(l:Level,mode:HomeDesign['ceiling']):Rect[]{
   const leftKitchen=!!kitchen&&kitchen.x<6;
   return [(mode==='kitchen')===leftKitchen?rect(0,10.58,6.12,16.16):rect(6.12,10.58,11.97,16.16)];
 }
-export function gypsumZones(l:Level,mode:HomeDesign['ceiling']='none'){
-  const zones=ceilingZones(l,mode).map(r=>({r,drop:.15}));
-  for(const i of l.items)if(i.k==='gypsum'&&!i.deleted)zones.push({r:footprint(i),drop:i.mountCm/100});
-  return zones;
-}
-export function ceilingDrop(l:Level,at:Pt,mode:HomeDesign['ceiling']='none'){
-  return gypsumZones(l,mode).reduce((depth,{r,drop})=>inside(r,...at)?Math.max(depth,drop):depth,0);
-}
+export type Ceiling=HomeDesign['ceiling']|GroundOptions&Arrangement&{glazing?:Glazing};

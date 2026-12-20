@@ -1,4 +1,4 @@
-import type { Id,Pt,Rect } from './plan';
+import type { Id,Level,Pt,Rect } from './plan';
 import type { Point3 } from './batch';
 import type { Stair,Step } from './navigation';
 import type { Anchor,StairEdit } from './structure';
@@ -72,6 +72,16 @@ export function registerStairs(stairs:Stair[],guards:Record<Id,Rect[]>,build:Bui
 export const stairKey=(s:Stair)=>keys.get(s);
 export const stairHome=(key:string)=>homes.find(h=>h.key===key);
 export const allStairs=()=>homes.map(h=>h.stair);
+
+// Recess the ground-floor lining, not the floor above. Use the live, edited flights.
+export function stairRecesses(l:Level,drop=0):Rect[]{
+  if(l.id!=='G')return [];
+  const [x,y]=l.offset,limit=l.ffl+l.clear-drop-2.10+.00001;
+  return list.filter(s=>s.lower===l.id).flatMap(s=>s.steps.flatMap(({h,r})=>{
+    if(h<=limit||s.holes.some(a=>a.x<=r.x&&a.X>=r.X&&a.y<=r.y&&a.Y>=r.Y))return [];
+    return [{x:r.x-x,y:r.y-y,X:r.X-x,Y:r.Y-y}];
+  }));
+}
 
 function bounds(steps:Step[]):Rect{
   return {x:Math.min(...steps.map(t=>t.r.x)),y:Math.min(...steps.map(t=>t.r.y)),

@@ -1,26 +1,27 @@
-import { DoubleSide,Mesh } from 'three';
+import { Mesh } from 'three';
 import { Batch } from './batch';
-import { ceilingOptions,gypsumZones,northEntry,entryProjection } from './homeDesign';
-import type { HomeDesign,EntryDesign } from './homeDesign';
+import { ceilingOptions,northEntry,entryProjection } from './homeDesign';
+import type { Ceiling,HomeDesign,EntryDesign } from './homeDesign';
+import { ceilingPlan,type CeilingPlan } from './ceiling';
+import { cinemaScreen,eastGlass } from './cinemaDesign';
+import { visibleWalls } from './gardenDesign';
+import { glazedGap } from './openings';
 import { floorTiles } from './navigation';
 import { downlights } from './fixtures';
 import { welcomeBench,withEntry } from './entry';
 import { interiorFrame,roomDoor } from './doors';
 import { welcomeWall } from './stairAccess';
 import { entryCubbies,furnish } from './interiors';
-import { inside,sillOf } from './plan';
+import { sillOf,wallParts } from './plan';
 import type { Level } from './plan';
 import type { Palette } from './materials';
 
-export function buildCeilingSlab(l:Level,b:Batch,p:Palette,top:number,mode:HomeDesign['ceiling']='none'){
-  const zones=gypsumZones(l,mode).sort((a,b)=>b.drop-a.drop);
-  const tiles=floorTiles(l,true);
-  const regions=tiles.flatMap(t=>zones.flatMap(({r,drop})=>{
-    const bounds={x:Math.max(t.r.x,r.x),y:Math.max(t.r.y,r.y),X:Math.min(t.r.X,r.X),Y:Math.min(t.r.Y,r.Y)};
-    return bounds.X>bounds.x&&bounds.Y>bounds.y?[{r:bounds,mat:p.roof,bottom:l.clear-drop}]:[];
-  }));
-  if(top>l.clear)for(const {r} of tiles)regions.push({r,mat:p.roof,bottom:l.clear});
+export function buildCeilingSlab(l:Level,b:Batch,p:Palette,top:number,mode:Ceiling='none'){
+  const plan=ceilingPlan(l,mode);
+  const regions=plan.zones.map(({r,drop})=>({r,mat:p.roof,bottom:l.clear-drop}));
+  if(top>l.clear)for(const {r} of floorTiles(l,true))regions.push({r,mat:p.roof,bottom:l.clear});
   b.plates(regions,l.clear,top,p.roof);
+  return plan;
 }
 export function buildCeilingChoices(l:Level,p:Palette){
   const modes=l.id==='G'?Object.keys(ceilingOptions) as HomeDesign['ceiling'][]:['none'] as const;
@@ -31,28 +32,42 @@ export function buildCeilingChoices(l:Level,p:Palette){
     return {mode,group:b.finish(`Ceiling lighting and gypsum: ${mode}`)};
   });
 }
-export function buildCurtains(l:Level,p:Palette){
-  const b=new Batch(),linen=p.whiteLinen.clone();linen.side=DoubleSide;linen.name='White pleated curtains';
-  for(const w of l.walls)for(const g of w.gaps){
-    if(!g.id||g.leaf||g.h<1.3)continue;
-    const along=w.axis==='x',at=g.at+g.w/2;
-    const probe=(sign:number)=>along?[at,w.line+sign*(w.t/2+.12)]:[w.line+sign*(w.t/2+.12),at];
-    const sign=[1,-1].find(s=>{const [x,y]=probe(s);return l.floor.some(r=>inside(r,x,y));});
-    if(sign===undefined)continue;
-    const [x,y]=along?[at,w.line+sign*(w.t/2+.11)]:[w.line+sign*(w.t/2+.11),at];
-    const h=Math.min(l.clear-.05,sillOf(g)+g.h+.12),width=Math.min(.38,g.w*.19);
-    b.at(x,y,0,along?0:90,()=>{
-      b.box(0,0,h,g.w+.18,.026,.025,p.lacquer,.004);
-      for(const side of [-1,1])b.surface(24,16,(u,v)=>[
-        side*(g.w/2-width*.32)+(u-.5)*width,
-        .026*Math.cos(u*10*Math.PI)+.007*Math.sin(v*Math.PI),
-        .035+(h-.045)*v,
-      ],linen,width*1.7,h);
-    });
+export function buildCurtains(l:Level,b:Batch,p:Palette,plan:CeilingPlan){
+  if(!plan.curtains)return;
+  const {design,gap}=plan,edges=plan.edges(),top=l.clear-.024,hem=.035;
+  for(const w of visibleWalls(l,design.glazing??'plan',design)){
+    const along=w.axis==='x',end=along?'X':'Y';
+    const glass=wallParts(w,l.clear).filter(part=>part.type==='glass').map(part=>part.bounds);
+    for(const g of w.gaps){
+      if(!glazedGap(g)||sillOf(g)!==0||g.muntins||g.h<1.3)continue;
+      // The east curtain in the cinema shares its pocket with the motorised screen.
+      const pocket=l.cinema&&g.id===eastGlass?Math.min(gap,w.line-w.t/2-cinemaScreen.x-cinemaScreen.cassetteDepth/2):gap;
+      if(pocket<.05)continue;
+      const depth=Math.min(.027,pocket/2-.012);
+      for(const edge of edges){
+        if(edge.axis!==w.axis||Math.abs(edge.line+edge.out*(gap+w.t/2)-w.line)>.00001)continue;
+        const lo=Math.max(g.at,edge.lo)+.015,hi=Math.min(g.at+g.w,edge.hi)-.015;
+        if(hi-lo<.20)continue;
+        const at=(lo+hi)/2,line=edge.line+edge.out*(gap-pocket/2);
+        b.at(along?at:line,along?line:at,0,along?0:90,()=>{
+          b.box(0,0,top,hi-lo,.027,l.clear-top,p.trim,.003);
+          // Gather only against fixed panes, never in the moving leaf's clear opening.
+          for(const side of [-1,1]){
+            const jamb=side<0?lo:hi,pane=glass.find(r=>r[w.axis]<=jamb&&r[end]>=jamb);
+            if(!pane)continue;
+            const width=Math.min(.38,(hi-lo)*.21,side<0?pane[end]-lo-.02:hi-pane[w.axis]-.02);
+            if(width<.08)continue;
+            const folds=Math.max(2,Math.round(width/.067));
+            b.surface(folds*8,12,(u,v)=>[
+              jamb-at-side*width*u*(1-.09*v),
+              depth*Math.cos(u*folds*2*Math.PI+.18*(1-v))+.006*Math.sin(v*Math.PI),
+              hem+(top-hem)*v,
+            ],p.curtain,width*1.7,top-hem);
+          }
+        });
+      }
+    }
   }
-  const group=b.finish('Optional white curtains');
-  group.userData.curtainMaterial=linen;
-  return group;
 }
 export function buildEntry(l:Level,p:Palette,design:EntryDesign){
   const b=new Batch(),trim=new Batch(),projection=entryProjection(design);

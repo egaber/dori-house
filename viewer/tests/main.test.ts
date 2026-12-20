@@ -1,18 +1,25 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Box3,Mesh,Raycaster,Vector3,type Object3D } from 'three';
+import { AdditiveBlending,Box3,BoxGeometry,DoubleSide,Group,Mesh,PerspectiveCamera,Raycaster,Vector3,type Object3D } from 'three';
 import { byId,layouts,levels } from '../src/levels';
 import { designSettings,initialDesign,selectedPlan } from '../src/options';
 import { inside,pools,type Rect } from '../src/plan';
-import { gardenFront } from '../src/gardenDesign';
+import { gardenFront,openingsFor,visibleWalls } from '../src/gardenDesign';
+import { changeOpening,emptyVariations } from '../src/edits';
+import { eyeHeight } from '../src/homeDesign';
+import { ceilingPlan } from '../src/ceiling';
+import { buildCeilingSlab,buildCurtains } from '../src/homeGeometry';
+import { Batch } from '../src/batch';
+import { buildWalker,walkCamera } from '../src/walker';
+import { Picker } from '../src/measure';
 import { EYE,ceilingSupport,floorTiles,landingGuards,move,soffit,stairs,standing,walkLimits,type Pose } from '../src/navigation';
-import { fixtures } from '../src/fixtures';
+import { downlights,fixtures } from '../src/fixtures';
 import { piecesFor,type Offset } from '../src/furniture';
 import { placementTest } from '../src/furnitureSpace';
 import { buildFlight,buildLevel,landingRails } from '../src/architecture';
 import { flightLines,landingLine } from '../src/stairRails';
 import { editStair } from '../src/cadEdit';
-import { applyModelEdits,noEdits,validModelEdits,writeModelEdits } from '../src/structure';
+import { applyModelEdits,levelElements,noEdits,setGapEdit,validModelEdits,writeModelEdits } from '../src/structure';
 import { capturePlan,exportJSON,importJSON } from '../src/planStore';
 import { vault } from '../src/roof';
 import { meshes,near,route,testPalette } from './geometry';
@@ -32,6 +39,171 @@ test('bare startup uses the four Main floors, empty basement, four grates and fi
     near(gaps[0].at+gaps[0].w,4.92);near(gaps[1].at,6.97);
     if(style==='plan')for(const g of gaps)near(g.w,4);
   }
+});
+
+test('Walk scales floor to crown on a tread, steps on actual travel and rests with both soles down',()=>{
+  const visitor=buildWalker(testPalette()),{group}=visitor;
+  const pose:Pose={id:'G',x:3.57,y:9.87,h:.68};
+  const bounds=(o:Object3D)=>{o.updateWorldMatrix(true,false);return new Box3().setFromObject(o,true);};
+  for(const cm of [initialDesign.personHeight,185,120]){
+    visitor.place(pose,Math.PI/2,cm);
+    near(bounds(group).min.y,pose.h);near(bounds(group).max.y,pose.h+cm/100);
+    const feet:Object3D[]=[];
+    group.traverse(o=>{if(o.name==='Walker · sneaker')feet.push(o);});
+    assert.equal(feet.length,2);
+    const start=bounds(feet[0]).min.x;
+    assert.ok(visitor.advance(.13,.16));
+    assert.ok(Math.abs(bounds(feet[0]).min.x-start)>.06);
+    near(Math.min(...feet.map(o=>bounds(o).min.y)),pose.h);
+    assert.ok(!visitor.advance(0,.2));
+    for(const foot of feet)near(bounds(foot).min.y,pose.h);
+    near(bounds(group).max.y,pose.h+cm/100);
+  }
+});
+
+test('Walk keeps the same heading and eye line, ignores the visitor and retracts before a wall',()=>{
+  const scene=new Group(),camera=new PerspectiveCamera(65,1.6,.038,176),picker=new Picker(scene);
+  const pose:Pose={id:'F',x:4,y:10,h:3.4},yaw=Math.PI;
+  const walker=buildWalker(testPalette());
+  walker.place(pose,yaw,160);walker.group.visible=true;scene.add(walker.group);scene.updateMatrixWorld(true);
+  const follow=()=>walkCamera(camera,pose,pose.h+EYE,yaw,-.05,160,picker);
+  assert.ok(follow());assert.ok(camera.position.z<-pose.y-1.5);
+  assert.equal(picker.cast(new Vector3(4,6,-10),new Vector3(0,-1,0),camera),null);
+  const wall=new Mesh(new BoxGeometry(4,4,.1));scene.add(wall);
+  wall.position.set(4,5,-11.1);scene.updateMatrixWorld(true);picker.invalidate();
+  assert.ok(follow());assert.ok(camera.position.z>-11.05&&camera.position.z<-10.5);
+  wall.position.z=-10.35;scene.updateMatrixWorld(true);
+  assert.ok(!follow());near(camera.position.z,-10);near(camera.position.y,4.90);near(camera.rotation.y,yaw);
+  walkCamera(camera,pose,pose.h+eyeHeight(192),yaw,-.05,192);
+  near(camera.position.y,5.20);near(camera.position.x,4);near(camera.rotation.x,-.05);
+});
+
+test('Walk uses the full person height, not just eye level, under lowered sliding glass',()=>{
+  const from:Pose={x:5.1,y:.49,h:0,id:'G'};
+  const pass=(personHeight:number)=>move(from,0,-.85,undefined,walkLimits({...initialDesign,glazingDrop:95,personHeight}));
+  near(pass(160).y,-.36);assert.ok(pass(205).y>.22);
+});
+
+test('Main glazing follows the bare ceiling unless a window has its own height',()=>{
+  const g=byId.G,base=visibleWalls(g,'plan').flatMap(w=>w.gaps);
+  const a=changeOpening(emptyVariations(),'G:G01',{width:360});
+  const furniture=changeOpening(a,'G:G03',{height:245,glass:'frosted'});
+  const key=levelElements(g).gaps.find(r=>r.gap.id==='G04')!.key;
+  try{
+    applyModelEdits(setGapEdit(noEdits,key,{h:2.80}));
+    for(const glazingDrop of [0,25,95]){
+      const d={...initialDesign,glazingDrop,ceiling:'ground' as const,furniture};
+      const panes=openingsFor(g,d),gap=(id:string)=>panes.find(o=>o.home.id===id)!.gap;
+      for(const id of ['G01','G05','G06','G07','G12'])near(gap(id).h,(295-glazingDrop)/100);
+      near(gap('G01').w,3.60);near(gap('G03').h,2.45);near(gap('G04').h,2.80);
+      assert.ok(gap('G03').slider&&gap('G05').slider);
+      const unchanged=(a:typeof base)=>a.filter(g=>g.leaf||g.id==='G09'||g.id==='G10');
+      assert.deepEqual(unchanged(visibleWalls(g,'plan',d).flatMap(w=>w.gaps)),unchanged(base));
+    }
+  }finally{applyModelEdits(noEdits);}
+});
+
+test('live Heights moves the glazing, infill, sliders, ceiling and pendants independently',()=>{
+  const p=testPalette(),m=buildLevel(byId.G,p,'upholstered',initialDesign);
+  const pendants:Object3D[]=[];
+  m.furniture.traverse(o=>{if(o.userData.suspended)pendants.push(o);});
+  assert.ok(pendants.length);
+  const above=(x:number,y:number)=>new Raycaster(new Vector3(x,0,-y),new Vector3(0,1,0)).intersectObjects(meshes(m.ceiling),false)[0]?.distance;
+  for(const [glazingDrop,gypsumDrop,finished] of [[0,0,2.95],[25,15,2.80],[25,20,2.75],[5,50,2.45],[0,5,2.90],[0,0,2.95]]){
+    const d={...initialDesign,glazingDrop,...(gypsumDrop?{ceiling:'ground' as const,gypsumDrop}:{})};
+    m.selectOpenings(d);m.gardenWall!.select('plan',undefined,d);m.selectCeiling(d);m.group.updateMatrixWorld(true);
+    near(above(9.07,11.82),finished);
+    for(const o of pendants)near(new Box3().setFromObject(o).max.y,finished);
+    const walls=meshes(m.full),top=2.95-glazingDrop/100;
+    for(const [x,y,u,v] of [[1.72,15.4,0,1],[1.41,1,0,-1],[11,13.4,1,0]]){
+      const material=(h:number)=>{
+        const ray=new Raycaster(new Vector3(x,h,-y),new Vector3(u,0,-v),0,1);
+        ray.layers.enableAll();return ray.intersectObjects(walls,false)[0].object.material;
+      };
+      assert.equal(material(top-.10),p.windowGlass);
+      assert.equal(material(top-.02),p.coal);
+      if(glazingDrop)assert.equal(material(top+.02),p.plaster);
+    }
+    for(const name of ['Sliding garden panel','South slider G05'])
+      near(new Box3().setFromObject(m.full.getObjectByName(name)!).max.y,top-.04);
+    if(gypsumDrop===15){
+      near(above(3.79,9.87),2.95);
+      near(above(5.9,15.2),finished);
+      m.selectOffice('bridge','mesh');
+      assert.equal(above(5.9,15.2),undefined);
+      near(above(9.07,11.82),finished);
+      m.selectOffice('office','mesh');
+    }
+  }
+  m.group.traverse(o=>{if(o instanceof Mesh)o.geometry.dispose();});
+});
+
+test('Gypsum perimeter follows wall faces, not floor seams, and only physical LEDs intercept measurements',()=>{
+  const g=byId.G,p=testPalette(),camera=new PerspectiveCamera();
+  p.coveGlow.blending=AdditiveBlending;p.coveGlow.side=DoubleSide;
+  for(const [gypsumGap,gypsumDrop,perimeterLed] of [[0,15,true],[1,15,true],[2,5,true],[15,15,true],[15,15,false],[50,50,true]] as const){
+    const d={...initialDesign,ceiling:'ground' as const,gypsumGap,gypsumDrop,perimeterLed},b=new Batch();
+    const plan=buildCeilingSlab(g,b,p,3.205,d);
+    downlights(g,b,p,d);
+    const roof=b.finish('Roof'),picker=new Picker(roof);
+    roof.updateMatrixWorld(true);
+    const hit=(x:number,y:number)=>picker.cast(new Vector3(x,0,-y),new Vector3(0,1,0),camera,1,4)!;
+    const gap=gypsumGap/100,north=15.94-gap,west=.22+gap,bottom=2.95-gypsumDrop/100;
+    for(const x of [2,6.19,9.29])near(hit(x,north-.01).point.y,bottom);
+    near(hit(west+.01,13).point.y,bottom);
+    if(gap>=.12){
+      near(hit(west-.03,13).point.y,2.95);
+      near(hit(2,north+.03).point.y,2.95);
+    }
+    const strip=hit(2,north+.007),enabled=gypsumGap>=2&&perimeterLed;
+    assert.equal((strip.object as Mesh).material,enabled?p.led:p.roof);
+    near(strip.point.y,enabled?bottom-.001:2.95);
+    const runs=plan.edges().filter(e=>e.axis==='x'&&e.line>15);
+    assert.equal(runs.length,1);
+    near(runs[0].line,north);near(runs[0].lo,west);near(runs[0].hi,11.67-gap);
+  }
+  const d={...initialDesign,ceiling:'ground' as const};
+  const strips=fixtures(layouts.bridge.G,false,d).washes.filter(w=>w.source==='perimeter'&&w.angle===0&&w.at[1]>15);
+  assert.equal(strips.length,2);
+  near(strips[0].at[0]+strips[0].length/2,4.32);near(strips[1].at[0]-strips[1].length/2,8.07);
+});
+
+test('Concealed curtain tracks fit the recess and gathered linen clears sliders, TV pier and edited openings',()=>{
+  const p=testPalette(),d={...initialDesign,ceiling:'ground' as const,curtains:true};
+  p.curtain.side=DoubleSide;
+  function curtains(design:Parameters<typeof ceilingPlan>[1],g=byId.G){
+    const b=new Batch();
+    buildCurtains(g,b,p,ceilingPlan(g,design));
+    return meshes(b.finish('Curtains'));
+  }
+  for(const off of [{ceiling:'none' as const},{gypsumGap:11},{curtains:false}])assert.equal(curtains({...d,...off}).length,0);
+  const north=(parts:Mesh[],x:number,h=1)=>new Raycaster(new Vector3(x,h,-15),new Vector3(0,0,-1),0,1).intersectObjects(parts,false)[0];
+  for(const gypsumGap of [12,15,50]){
+    const parts=curtains({...d,gypsumGap}),cloth=parts.find(m=>m.material===p.curtain)!;
+    const bounds=new Box3().setFromObject(cloth);
+    near(bounds.min.y,.035);near(bounds.max.y,2.926);
+    const track=north(parts,2,2.94);
+    assert.equal(track.object.material,p.trim);
+    near(-track.point.z,15.94-gypsumGap/200-.0135);
+    for(const x of [1.12,4.72,7.18,10.78]){
+      const point=north(parts,x).point;
+      assert.ok(-point.z<15.94&&-point.z>15.94-gypsumGap/100);
+    }
+    assert.equal(north(parts,5.9,2.94),undefined);
+    const pos=cloth.geometry.attributes.position;
+    for(let i=0;i<pos.count;i++){
+      const x=pos.getX(i),y=-pos.getZ(i);
+      if(y>15.4)assert.ok(x<4.92||x>6.97&&x<7.9||x>9.32);
+      if(y<.72)assert.ok(x<4.57||x>5.63);
+    }
+  }
+  const resized=changeOpening(emptyVariations(),'G:G01',{width:220,offset:-20});
+  const furniture=changeOpening(resized,'G:G03',{deleted:true}),edited=curtains({...d,furniture});
+  assert.ok(north(edited,1.8));assert.equal(north(edited,1.12,2.94),undefined);
+  assert.equal(north(edited,7.18,2.94),undefined);
+  assert.ok(north(curtains({...d,furniture:{...furniture,active:'B'}}),7.18));
+  const bridge=curtains({...d,glazing:'panorama'},layouts.bridge.G);
+  assert.ok(north(bridge,.55));assert.equal(north(bridge,4.6,2.94),undefined);
 });
 
 test('both Main staircases match the PDF nosings, rectangular landings and slab cuts in plan millimetres',()=>{
@@ -81,6 +253,25 @@ test('the slab and the next folded flight leave at least 2.10 m above each Main 
       assert.ok(clearance>=2.10,`${s.lower} ${s.path[0]} tread ${t.n}: ${clearance} m`);
     }
   }
+});
+
+test('gypsum preserves 2.10 m stair headroom and the relief follows moved and deleted flights',()=>{
+  const g=byId.G,flight=stairs.find(s=>s.lower==='G')!;
+  for(const drop of [.15,.50]){
+    const slab=floorTiles(g,true,drop);
+    for(const s of stairs.filter(s=>s.lower==='G'))for(const {h,r} of s.steps){
+      if(g.clear-drop-h>=2.10)continue;
+      assert.ok(!slab.some(({r:t})=>Math.min(t.X,r.X)-Math.max(t.x,r.x)>1e-5&&Math.min(t.Y,r.Y)-Math.max(t.y,r.y)>1e-5));
+    }
+  }
+  const drop=(x:number)=>ceilingPlan(g,{ceiling:'ground',gypsumDrop:50}).dropAt([x,9.87]);
+  try{
+    near(drop(3.25),0);
+    applyModelEdits(editStair(noEdits,flight,{dx:.5}));
+    near(drop(3.25),.5);near(drop(3.75),0);
+    applyModelEdits(editStair(noEdits,flight,{deleted:true}));
+    near(drop(3.75),.5);
+  }finally{applyModelEdits(noEdits);}
 });
 
 for(const office of ['office','bridge'] as const)test(`Main ${office}: walk every flight both ways and check viewpoints, furniture and light supports`,()=>{

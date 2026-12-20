@@ -112,7 +112,7 @@
 .glassPicker [data-glass=frosted]{background:var(--cp-border)}
 .glassPicker [data-glass=reeded]{background:repeating-linear-gradient(90deg,var(--cp-surface) 0 2px,var(--cp-border-strong) 2px 4px)}
 @media(min-width:981px) and (max-width:1060px){
-  .app .mast .modes button{padding-inline:5px;font-size:12px}
+  .app .mast .modes button,.app .mast .topActions .kitchenButton{padding-inline:5px;font-size:12px}
 }
 @media(min-width:621px) and (max-width:710px){
   .app .mast .topActions .kitchenButton{padding-inline:4px;font-size:12px}

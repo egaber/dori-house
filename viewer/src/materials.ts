@@ -198,10 +198,13 @@ function fireRibbon(){
   const map=texture(c,1);map.wrapS=map.wrapT=T.ClampToEdgeWrapping;
   return new T.MeshStandardMaterial({name:'Ribbon flame',map,emissiveMap:map,emissive:0xffffff,emissiveIntensity:2.35,roughness:1});
 }
-function halo(){
-  const {c,g}=surface(128),grad=g.createRadialGradient(64,64,0,64,64,64);
+function halo(linear=false){
+  const {c,g}=surface(128),grad=linear?g.createLinearGradient(0,64,0,128):g.createRadialGradient(64,64,0,64,64,64);
   grad.addColorStop(0,'rgba(255,191,127,.38)');grad.addColorStop(.34,'rgba(255,186,119,.10)');grad.addColorStop(1,'rgba(255,172,101,0)');
-  g.fillStyle=grad;g.fillRect(0,0,128,128);
+  g.fillStyle=grad;
+  if(linear){
+    g.fillRect(0,64,128,64);g.translate(0,128);g.scale(1,-1);g.fillRect(0,64,128,64);
+  }else g.fillRect(0,0,128,128);
   return new T.MeshBasicMaterial({map:texture(c,1),transparent:true,blending:T.AdditiveBlending,depthWrite:false,side:T.DoubleSide});
 }
 export const railFinishes={black:'#202225',white:'#faf9f6'} as const;
@@ -225,6 +228,7 @@ export function palette(assets:Assets,rail:RailFinish='black'){
   const glow=new T.MeshStandardMaterial({name:'Warm diffuser',color:0xfff2dd,roughness:.58,emissive:0xffc188,emissiveIntensity:2.4});
   const opal=glow.clone();opal.name='Frosted opal glass';opal.emissiveIntensity=.95;opal.roughness=.28;
   const whiteLinen=new T.MeshPhysicalMaterial({name:'Chalk white washed linen',color:0xf9f8f5,map:assets.flax,normalMap:assets.flaxN,normalScale:new T.Vector2(.52,.52),roughness:.86,sheen:.56,sheenColor:0xfff8ec,sheenRoughness:.88});
+  const curtain=whiteLinen.clone();curtain.side=T.DoubleSide;curtain.name='White pleated curtains';
   const quilt=whiteLinen.clone(),plaid=whiteLinen.clone();
   quilt.name='White diamond quilt';quilt.map=beddingMap(false);
   plaid.name='Grey checked throw';plaid.map=beddingMap(true);
@@ -266,7 +270,7 @@ export function palette(assets:Assets,rail:RailFinish='black'){
     charredOak:mat(0xffffff,.42,.05,calibratedScan(oak,[49,46,42],.21,1.55),.0014),
     flame:fireRibbon(),ember:new T.MeshStandardMaterial({color:0x782a13,emissive:0xff5016,emissiveIntensity:1.7}),
     television:new T.MeshPhysicalMaterial({name:'Graphite display glass',color:0x101518,roughness:.19,metalness:.27,clearcoat:.42,clearcoatRoughness:.12}),
-    halo:halo(),led:new T.MeshStandardMaterial({name:'Opal LED',color:0xfff5e9,emissive:0xffd8ab,emissiveIntensity:5.5}),
+    curtain,halo:halo(),coveGlow:halo(true),led:new T.MeshStandardMaterial({name:'Opal LED',color:0xfff5e9,emissive:0xffd8ab,emissiveIntensity:5.5}),
     brass:mat(0xe2bc78,.32,.74),
     smokedQuartz,paleQuartz,brushedOak,sage,pine,gunmetal,inset,smokedGlass,braid:mat(0xfff7e9,.95,0,braidedRush(),.008),
     whiteLinen,lacquer,travertine,throwFlax:new T.MeshStandardMaterial({color:0xc2b39e,map:assets.flax,normalMap:assets.flaxN,normalScale:new T.Vector2(.48,.48),roughness:.90,side:T.DoubleSide}),cane:caneWeb(),rush:mat(0xc3a77f,.76),edge:mat(0xc3c0b9,.65),ash:mat(0xdac29b,.55),jute:mat(0xffffff,.93,0,rugMap,.005),

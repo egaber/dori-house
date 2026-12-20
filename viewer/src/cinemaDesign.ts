@@ -4,7 +4,7 @@ import type { Level,Wall } from './plan';
 export type Projection='up'|'down'|'on';
 export const gardenSofa=item('sofa',7.78,13.83,2.64,.94,90);
 const width=2.40;
-export const cinemaScreen={x:11.62,y:gardenSofa.y,width,height:screenHeight(width),bottom:1.02};
+export const cinemaScreen={x:11.62,y:gardenSofa.y,width,height:screenHeight(width),bottom:1.02,cassetteDepth:.126,cassetteWidth:width+.18};
 export const eastGlass='East glass';
 
 // The east lightwell is directly outside. Combine G12 and G13 without adding a walk-through.

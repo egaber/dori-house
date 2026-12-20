@@ -6,7 +6,7 @@ import { driveway,type Parking } from './parking';
 import type { NorthDiningDesign } from './northDining';
 import { levels,byId,bridgeDeck,bridgeGuard } from './levels';
 import { cinemaScreen,eastGlass,type Projection } from './cinemaDesign';
-import { centralCrossing,centralHearth,tvHeightRange,type CentralDesign } from './centralDesign';
+import { centralCrossing,centralHearth,tvTop,type CentralDesign } from './centralDesign';
 import { eastKitchenGlass,pantry,refrigerator,withEastKitchen,worktopSpan } from './eastKitchen';
 import { westOpen,westWallFor,westRimFor } from './switchback';
 import { approach,landing } from './sketchStudy';
@@ -298,7 +298,7 @@ export const Drawing=memo(function Drawing({l,mini,structure=false,stools,glazin
         <rect key={j} {...box(r)} rx={i.k==='sofa'||i.k==='bed'?.09:.015} className="fixture"/>;
     })}
     {l.central&&entry.centralTv&&<rect data-central-tv="" {...box(footprint(centralHearth))} className="lowWall">
-      <title>TV wall · {centralHearth.w.toFixed(2)} m wide · {entry.tvHeight??tvHeightRange.max} cm high</title>
+      <title>TV wall · {centralHearth.w.toFixed(2)} m wide · {Math.round(tvTop(l,entry.tvHeight)*100)} cm high</title>
     </rect>}
     <StairMarks l={l} mini={mini}/>
     {westOpen(l,entry)&&<rect data-west-rail="" {...box(westRimFor(l))} className="window"><title>West stair railing</title></rect>}
@@ -354,7 +354,7 @@ export function PlanView({l,design,mini=false,parkingView=false,compare=false,po
   return <svg className={`planDrawing ${mini?'miniDrawing':''}`} aria-label={`${l.name} model plan, sheet-up orientation`} role="img" viewBox={bounds.join(' ')} onClick={click}>
     <g ref={ref} transform="scale(1 -1)">
       <Drawing l={l} mini={mini||!!overlay} rev={structureRevision()} parking={design.parking} furniture={design.furniture} roofFloor={design.roofFloor} stools={design.stools} glazing={design.glazing} southDining={design.southDining} southSetback={design.southSetback}
-        northSofa={design.northSofa} chairLayout={design.chairLayout} coffeeGap={design.coffeeGap} centralTv={design.centralTv} tvHeight={design.tvHeight}
+        northSofa={design.northSofa} chairLayout={design.chairLayout} coffeeGap={design.coffeeGap} centralTv={design.centralTv} tvHeight={design.tvHeight} glazingDrop={design.glazingDrop}
         eastCabinets={design.eastCabinets} eastOffset={design.eastOffset} worktopWindow={design.worktopWindow} openWest={design.openWest}
         entryDepth={design.entryDepth} entryStorage={design.entryStorage} entryBench={design.entryBench} entryEnd={design.entryEnd}
         doorStyle={design.doorStyle} doorLeaf={design.doorLeaf} doorWidth={design.doorWidth} doorHalf={design.doorHalf} doorHeight={design.doorHeight}/>

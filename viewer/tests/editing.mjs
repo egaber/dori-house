@@ -8,16 +8,17 @@ export async function checkEditing(page,{url,loadTimeout,renders,different,open}
   const enter=async(input,value)=>{await input.fill(String(value));await input.press('Enter');};
   const query=key=>new URL(page.url()).searchParams.get(key);
   const ready=()=>page.locator('main[data-ready="yes"]').waitFor({timeout:loadTimeout});
-  const settings=new URLSearchParams('plan=east&tvWall=concrete&worktop=marble&entryDepth=40&entryBench=after&light=late&doorLeaf=half&doorHeight=300&doorStyle=rustic&doorHalf=56&doorWidth=102&glazing=gap10&worktopWindow=498&railing=iron&mesh=white');
+  const settings=new URLSearchParams('plan=east&tvWall=concrete&worktop=marble&entryDepth=40&entryBench=after&light=late&doorLeaf=half&doorHeight=300&doorStyle=rustic&doorHalf=56&doorWidth=102&glazing=gap10&worktopWindow=498&railing=iron&mesh=white&glazingDrop=25&ceiling=ground&gypsumDrop=20&personHeight=176&thirdPerson=on&gypsumGap=24&perimeterLed=off&curtains=on');
   await page.goto(`${url}?${settings}`,{timeout:loadTimeout});
   await ready();await click('Windows');
   assert.equal(await field('Window or glazed door').inputValue(),'G:G03');
   assert.equal(await cm('Width').inputValue(),'498');
   assert.equal(await cm('From floor').inputValue(),'100');
+  assert.equal(await cm('Height').inputValue(),'170');
   await enter(cm('From ceiling'),20);
-  assert.equal(await cm('Height').inputValue(),'196');
+  assert.equal(await cm('Height').inputValue(),'175');
   await enter(cm('Height'),180);
-  assert.equal(await cm('From ceiling').inputValue(),'36');
+  assert.equal(await cm('From ceiling').inputValue(),'15');
   await cm('Height').fill('99');await cm('Height').press('Escape');
   assert.equal(await cm('Height').inputValue(),'180');
   await enter(cm('Width'),371);
@@ -37,7 +38,7 @@ export async function checkEditing(page,{url,loadTimeout,renders,different,open}
   const reeded=await renders(page,'window-reeded');
   assert.ok(different(clear,frosted)>15&&different(clear,reeded)>15&&different(frosted,reeded)>10,
     'Three distinct glass renderings in the same frame');
-  await click('Layout B');assert.equal(await cm('Height').inputValue(),'216');
+  await click('Layout B');assert.equal(await cm('Height').inputValue(),'170');
   await click('Layout A');await click('2D plan');await click('Fit area');
   assert.equal(await page.locator('.editPlan [data-worktop-window]').getAttribute('data-glass-type'),'reeded');
   assert.equal(await page.locator('.editPlan [data-glass-type="reeded"]').count(),1);
@@ -146,6 +147,8 @@ export async function checkEditing(page,{url,loadTimeout,renders,different,open}
     await phone.getByLabel('Plan file').setInputFiles({name:'house.json',mimeType:'application/json',buffer:json});
     await phone.waitForURL(u=>u.searchParams.get('plan')==='east',{timeout:loadTimeout});
     await phone.locator('main[data-ready="error"]').waitFor({timeout:loadTimeout});
+    const imported=new URL(phone.url()).searchParams;
+    for(const [key,value] of settings)assert.equal(imported.get(key),value,`Imported ${key}`);
     await phone.getByRole('button',{name:'Windows',exact:true}).tap();
     assert.equal(await phone.getByLabel('Height (cm)',{exact:true}).inputValue(),'180');
     assert.equal(await phone.locator('.editPanel').evaluate(e=>e.scrollWidth>e.clientWidth+1),false);

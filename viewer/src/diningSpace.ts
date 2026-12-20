@@ -9,7 +9,7 @@ import { defaultEntry } from './homeDesign';
 import type { EntryDesign } from './homeDesign';
 import { islandSeats,isGardenIsland,visibleWalls,withFitOut,type GroundOptions } from './gardenDesign';
 import type { GardenDesign } from './gardenDesign';
-import { stairs } from './navigation';
+import { EYE,stairs } from './navigation';
 import { diningBounds } from './south';
 import { diningRects,northHouse,northTableDiameter,northTableHeight,tableRects } from './northDining';
 import type { NorthDiningDesign } from './northDining';
@@ -135,7 +135,7 @@ function crosses(r:Rect,[x,y]:Pt,[X,Y]:Pt){
 }
 const opaque=new Set(['wall','glass','kitchen','fridge','wardrobe','entry closet','shower','stair']);
 // An indoor eye-level view that sees the whole table and its chairs, nearest the current camera.
-export function tableView(l:Level,d:NorthDiningDesign,obstacles:Obstacle[],ok:(p:Pt)=>boolean,near?:Pt){
+export function tableView(l:Level,d:NorthDiningDesign,obstacles:Obstacle[],ok:(p:Pt)=>boolean,near?:Pt,eye=EYE){
   const [x,y]=d.northTable,blockers=obstacles.filter(o=>opaque.has(o.name));
   let best:{pos:Pt;look:Pt;pitch:number}|null=null,score=-Infinity;
   for(const r of [2.9,2.6,3.2,2.3,3.5])for(let a=0;a<360;a+=10){
@@ -143,7 +143,7 @@ export function tableView(l:Level,d:NorthDiningDesign,obstacles:Obstacle[],ok:(p
     const edge:Pt=[x+.65*Math.cos(rad),y+.65*Math.sin(rad)];
     if(!l.floor.some(f=>inside(f,...p))||!ok(p)||blockers.some(o=>crosses(o.r,p,edge)))continue;
     const s=-Math.abs(r-2.9)*2-(near?Math.hypot(p[0]-near[0],p[1]-near[1])*.15:0);
-    if(s>score){score=s;best={pos:p,look:[x,y],pitch:-Math.atan2(1.62-.52,r)};}
+    if(s>score){score=s;best={pos:p,look:[x,y],pitch:-Math.atan2(eye-.52,r)};}
   }
   return best;
 }

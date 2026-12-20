@@ -77,7 +77,7 @@ export function FrontDoorOptions({design:d,select,visit}:{design:FrontDoorDesign
     <div className="doorSize">
       <DoorSize field="doorWidth" value={f.doorWidth} max={Math.min(doorRanges.doorWidth[1],limit-(half?f.doorHalf:0))} select={size}/>
       {half&&<DoorSize field="doorHalf" value={f.doorHalf} max={Math.min(doorRanges.doorHalf[1],limit-f.doorWidth)} select={size}/>}
-      <DoorSize field="doorHeight" value={f.doorHeight} max={doorRanges.doorHeight[1]} select={select}/>
+      <DoorSize field="doorHeight" value={f.doorHeight} max={cm(byId.G.clear)} select={select}/>
     </div>
     {(limit<maxOpening||narrowed)&&<p className="doorLimit" aria-live="polite">
       {limit<maxOpening&&<>Up to <b>{limit} cm</b> wide here{stop&&`, clear of the ${stop}`}.{!room&&' No room for a half leaf.'}</>}

@@ -5,7 +5,7 @@ import { withEntry } from './entry';
 import { openingEdits } from './edits';
 import type { LivingDesign } from './living';
 import { movable,moves,northDiningAt,pieceBox,pieceKey,shifted,southTable,withFurniture,type Arrangement } from './furniture';
-import { defaultEntry,mainEntry,northEntry } from './homeDesign';
+import { defaultEntry,defaultHeights,eyeHeight,mainEntry,northEntry } from './homeDesign';
 import { defaultPergola,pergolaLayout,type PergolaDesign } from './pergolaDesign';
 import type { EntryDesign } from './homeDesign';
 import { frontEntrance,gardenFront,isGardenIsland,permanentWalls,islandSeats,withFitOut,type GroundOptions } from './gardenDesign';
@@ -26,9 +26,9 @@ import { approach,landing } from './sketchStudy';
 import { flightLines,railBottom,railTop } from './stairRails';
 import { across,acrossRect,acrossRail,basementTop,basementWell,core,coreWell,corePath,crossCore,flightWidth,groundGuard,innerGuard,spine,switchbackSteps,westGuard,westWallFor,westRimFor } from './switchback';
 import { currentEdits,onStructure,pristineWalls } from './structure';
-import { applyStairEdits,offsetPath,recordStairArgs,registerStairs,stairRun,type StairArgs,type StairSchedule } from './stairEdits';
+import { applyStairEdits,offsetPath,recordStairArgs,registerStairs,stairRecesses,stairRun,type StairArgs,type StairSchedule } from './stairEdits';
 
-export const EYE = 1.62, RADIUS = .17;
+export const EYE = eyeHeight(defaultHeights.personHeight), RADIUS = .17;
 export interface Step { r: Rect; h: number; n: number; v: Pt; incoming?:Pt; triangle?:[Pt,Pt,Pt] }
 export interface Stair { lower: Id; upper: Id; path: Pt[]; w: number; steps: Step[]; holes: Rect[]; exterior: boolean; railSide:1|-1; guards?:{line:Point3[];side:1|-1}[]; cheek?:{x:number;lo:number;hi:number;across?:boolean} }
 const span = (a: Pt,b: Pt,w: number): Rect =>
@@ -256,7 +256,7 @@ export function enclosureParts(l:Level,w:Wall):Part[]{
 export const shift = (r:Rect,x:number,y:number) => rect(r.x+x,r.y+y,r.X+x,r.Y+y);
 function local(l:Level,r:Rect){return shift(r,-l.offset[0],-l.offset[1]);}
 export const floorHoles=(l:Level)=>stairs.filter(s=>s.upper===l.id).flatMap(s=>s.holes.map(r=>local(l,r))).concat(l.openBelow??[]);
-export const ceilingHoles=(l:Level)=>stairs.filter(s=>s.lower===l.id).flatMap(s=>s.holes.map(r=>local(l,r))).concat(l.openAbove??[]);
+export const ceilingHoles=(l:Level,drop=0)=>stairs.filter(s=>s.lower===l.id).flatMap(s=>s.holes.map(r=>local(l,r))).concat(l.openAbove??[],stairRecesses(l,drop));
 export type Finish = 'oakFloor'|'stairOak'|'limestone'|'concrete'|'pavers'|'roofPaving'|'grass'|'grate'|'roof';
 export interface Tile { r: Rect; finish: Finish }
 type Region = {r: Rect; finish: Finish|null};
@@ -278,7 +278,7 @@ export function tiles(regions: Region[]): Tile[] {
   }
   return out;
 }
-export function floorTiles(l:Level,ceiling=false):Tile[] {
+export function floorTiles(l:Level,ceiling=false,drop=0):Tile[] {
   if(ceiling&&l.id==='A')return []; // Two pitched planes, no horizontal lid.
   const rs:Region[]=[];
   const put=(rects:Rect[],finish:Finish|null)=>rs.push(...rects.map(r=>({r,finish})));
@@ -302,7 +302,7 @@ export function floorTiles(l:Level,ceiling=false):Tile[] {
   if(!ceiling){put(l.raw,'concrete');put(l.wet,'limestone');}
   if(!ceiling&&l.openBelow)put([bridgeDeck],'stairOak');
   if(ceiling && l.id==='F')put(l.raw,null);
-  put(ceiling?ceilingHoles(l):floorHoles(l),null);
+  put(ceiling?ceilingHoles(l,drop):floorHoles(l),null);
   return tiles(rs);
 }
 export const ceilingSupport=(l:Level)=>l.id==='A'?l.floor:floorTiles(l,true).map(t=>t.r);
@@ -390,14 +390,14 @@ const circulationFor=()=>({
   bridge:{floors:new Map(floors).set('F',floorTiles(layouts.bridge.F)),first:levelColliders(layouts.bridge.F)},
 });
 let circulation=circulationFor();
-let wallLimits=new WeakMap<Level,{edits:ReturnType<typeof openingEdits>;bounds:Collider[]}>();
-function enclosureLimits(l:Level,d:Arrangement){
-  const edits=openingEdits(d),last=wallLimits.get(l);
-  if(last?.edits===edits)return last.bounds;
+let wallLimits=new WeakMap<Level,{edits:ReturnType<typeof openingEdits>;drop:number;bounds:Collider[]}>();
+function enclosureLimits(l:Level,d:Arrangement&GroundOptions){
+  const edits=openingEdits(d),last=wallLimits.get(l),drop=l.id==='G'?d.glazingDrop??0:0;
+  if(last?.edits===edits&&last.drop===drop)return last.bounds;
   const bounds=permanentWalls(l,d).flatMap(w=>enclosureParts(l,w).map(p=>({
     r:shift(p.bounds,...l.offset),low:l.ffl+p.bottom,high:l.ffl+p.top,
   })));
-  wallLimits.set(l,{edits,bounds});
+  wallLimits.set(l,{edits,drop,bounds});
   return bounds;
 }
 const touch=(r:Rect,x:number,y:number,rad:number)=>Math.hypot(x-Math.max(r.x,Math.min(x,r.X)),y-Math.max(r.y,Math.min(y,r.Y)))<rad;
@@ -457,13 +457,13 @@ export function walkLimits({stools,glazing,southDining=sketch||mainPlan?'entry':
   if(l.main)for(const [index,car] of (choices.parking??defaultParking).entries()){
     if(!car.removed)limits.push({r:carRect(index,car),low:l.ffl,high:l.ffl+car.model.height});
   }
-  return {...circulation[office],garden:limits,benches:seatsFor(entry)};
+  return {...circulation[office],garden:limits,benches:seatsFor(entry),stature:(choices.personHeight??defaultHeights.personHeight)/100};
 }
 let defaultLimits=walkLimits(initialDesign);
 const limitsNow=()=>{ensureNavigation();return defaultLimits;};
 export function clearAt(x:number,y:number,h:number,limits=limitsNow()) {
   const blocked=(c:Collider)=>{
-    if(h+.21>=c.high||h+EYE+.10<=c.low||!touch(c.r,x,y,RADIUS))return false;
+    if(h+.21>=c.high||h+limits.stature<=c.low||!touch(c.r,x,y,RADIUS))return false;
     if(!c.turned)return true;
     // Walk past the empty corners of an angled piece's bounding rectangle.
     const b=c.turned,dx=x-b.x,dy=y-b.y;
@@ -495,7 +495,7 @@ export function tryStep(p:Pose,x:number,y:number,barrier?:Rect,limits=limitsNow(
       if(t.h>p.h+.235)head=Math.min(head,soffit(s,t));
     }
   }
-  if(!Number.isFinite(best)||head-best<EYE+.08||!clearAt(x,y,best,limits))return;
+  if(!Number.isFinite(best)||head-best<limits.stature||!clearAt(x,y,best,limits))return;
   return {x,y,h:best,id};
 }
 export function move(p:Pose,dx:number,dy:number,barrier?:Rect,limits=limitsNow()):Pose {

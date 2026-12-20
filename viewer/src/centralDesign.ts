@@ -15,7 +15,7 @@ export function writeTvHeight(params:URLSearchParams,cm:number){
   if(cm===tvHeightRange.max)params.delete('tvHeight');
   else params.set('tvHeight',String(cm));
 }
-export const tvTop=(l:Level,cm=tvHeightRange.max)=>cm===tvHeightRange.max?l.clear:cm/100;
+export const tvTop=(l:Level,cm=tvHeightRange.max)=>cm===tvHeightRange.max?l.clear:Math.min(l.clear,cm/100);
 export const entryDining:Pt=[10.08,14.03];
 export const northTvDining:Pt=[9.82,14.26];
 const center=5.98;

@@ -4,7 +4,7 @@
 
 **Studio** is the default interface. Choose **Classic** in the header for the original controls, or **Studio** to switch back. Both layouts follow your device’s light or dark theme, with bronze or champagne highlights for selections. The live camera, zoom and design stay in place. The preference is local to this browser when storage is available, not part of a shared link or saved plan.
 
-The tour opens [26-20 Main](./26-20_Main.pdf) at eye height (1.62 m) in the ground-floor garden living room. Opening the file without a plan parameter is the same as choosing `?plan=main`. Use `?plan=placement` for the previous default.
+The tour opens [26-20 Main](./26-20_Main.pdf) in the ground-floor garden living room, looking through the eyes of a 1.60 m visitor (1.50 m eye level). Opening the file without a plan parameter is the same as choosing `?plan=main`. Use `?plan=placement` for the previous default.
 
 - **Plan** (the name beside the house mark) reloads the walkthrough with **26-20 Main · 18 Dec** (the default), one of six earlier drawings, or the **North · Glass & cinema**, **North · Entry dining** and **North · Recessed entry** studies. **Floor plan** opens the interactive model and original drawings. The recessed entry uses the 19 November drawing as a reference, not a drawing of the proposal. The ground-floor marker is approximate. The 19 November sheet has no attic drawing.
 - Click the **viewpoint title** to visit any named view. The arrows cycle through stops on this floor; the stack on the right changes levels. **Focus mode** (expanding corners) gives the model the full window. Click the corners again or press **Esc** to return.
@@ -14,7 +14,7 @@ The tour opens [26-20 Main](./26-20_Main.pdf) at eye height (1.62 m) in the grou
 
 The earlier layouts compare kitchens, seating, entrances and stairs within the December placement model. The four switchback plans also share a different basement; the recessed entry study rotates the stair through all four floors. The original drawings show differences beyond the model.
 
-The new-build interiors keep the white linen sofas, oak floors and black window frames. **The windows are bare throughout**: the model has no curtains or curtain rods.
+The new-build interiors keep the white linen sofas, oak floors and black window frames. Windows start bare; **Heights** can add linen curtains on concealed ground-floor tracks.
 
 ### Main · south entrance and parking
 
@@ -36,6 +36,24 @@ Representative manufacturer dimensions in metres (links open the specifications)
 
 These are scaled study models, not manufacturer CAD. Movement limits keep the body within its lane, clear of the path and the other car. They do not allow for extended mirrors, open doors or turning manoeuvres.
 
+### Heights · walking view, glazing and ceiling
+
+Open **Heights** on the Studio shelf or in the Classic toolbar. In **Walk**, you stay on the same floor and in the same spot. Choose **Garden view** to face the ground-floor glazing from inside. Opening Heights from Cutaway or Exterior takes you to that view.
+
+- **Person height**: slide or type **100–210 cm**. The default is **160 cm** from the soles to the top of the head. Eye level scales proportionally (**1.50 m** by default). The visitor needs enough clearance for their full height, not just their eyes.
+- **Third-person walk**: follow the same visitor from behind. Walk with **W A S D** or the touch pad and drag to turn. The camera moves closer near obstacles. It switches to first person if there is too little space behind you, while seated, when using **Measure** or when inspecting **Cabinets**. It resumes following automatically.
+
+The following controls apply to the ground floor. Both vertical drops are measured independently from the **2.95 m** bare ceiling above the finished floor.
+
+- **Glazing drop**: slide or type **0–95 cm** to lower the tops of full-height windows, sliding doors and French-paned worktop windows without moving the sills. Heights set individually in **Windows** or **Plan editor** take priority.
+- **Gypsum ceiling** starts off. Turn it on for a **15 cm** drop (**2.80 m** finished height), or set **Gypsum drop** to **5–50 cm**. Switching it off keeps the chosen depth. Ceiling fittings follow the finished surface; the stairs and double-height opening stay clear.
+- **Match glazing to ceiling** copies the current ceiling drop once. For example, with a 15 cm ceiling drop and a 25 cm glazing drop, the glazing ends at **2.70 m**, 10 cm below the ceiling. Matching raises it to **2.80 m**.
+- **Wall gap** sets the *horizontal* distance between the gypsum edge and the walls, from **0–50 cm** (default **15 cm**). Zero takes the ceiling to the walls.
+- **Perimeter LEDs** light the recessed edge by default with at least **2 cm** of space. Try **Night** in **Garden view** to compare the lighting with the strips on and off.
+- **Concealed curtains** need at least **12 cm** of space. The tracks sit inside the recess over floor-level glazing, with linen gathered clear of sliding passages. Switching off the gypsum or making the gap too small temporarily disables the affected options without losing your choices.
+
+Use **Dimensions** to check the ceiling where you stand. **Reset heights** restores the 160 cm first-person view, full-height glazing and default ceiling settings (gypsum off) without removing individual edits. The address, **My plans** and exported JSON retain these settings. Try `?plan=main&personHeight=175&thirdPerson=on&glazingDrop=25&ceiling=ground&gypsumGap=20&curtains=on`.
+
 ### Edit furniture and windows · 2D and 3D
 
 Open **Furniture** on the shelf, or **Floor plan → Arrange furniture**. Select a floor, then **North**, **South** or **Garden** on the ground floor. Drag the outlined pieces on the plan. Drag empty floor to pan and use the wheel or **+ / −** to zoom. The list selects hard-to-grab items, including rugs under seats. The focus button beside the list frames that piece.
@@ -46,7 +64,7 @@ Open **Furniture** on the shelf, or **Floor plan → Arrange furniture**. Select
 - **Scale** changes the whole piece, preserving proportions (25–250%). Enter a percentage or use **− / +**. **Delete piece** or the Delete key removes it from the current layout. Deleted items remain in the list; **Restore piece** brings one back, while **Reset piece** returns it to the preset.
 - Dining sets, desks with chairs and islands with stools move as units. Walls, stairs, fixed kitchen runs, bathroom fixtures and the cinema sofas are not free-standing objects. The living-room presets, including the south 45 cm default, remain shared; custom offsets follow them. Fit checks use plan footprints, not a swept path or a guarantee of door swings or walking clearances. Test circulation in the walkthrough.
 - **Windows** opens a full-height wall view. Pick a window or sliding assembly on the model, on the interactive plan or in the list. **Overhead** returns to the cutaway. Drag along the wall or set **Along wall** in centimetres from the preset centre. **Delete opening** fills the gap with wall. Select a deleted opening in the list to restore it.
-- Set **Width**, **Height**, **From floor** (sill) and **From ceiling** (top clearance) in centimetres; press Enter or move focus to apply, Esc to cancel typing. Moving either edge keeps the other edge fixed. Entering the height keeps the sill fixed. A 100 cm sill and 20 cm top clearance on a 316 cm wall give 196 cm of glazing. Raising a passage sill makes it fixed glass. **Clear**, **Frosted** and **Reeded** (vertical privacy flutes, זכוכית סבתא) affect only the selected opening. Switch layouts for a same-camera comparison.
+- Set **Width**, **Height**, **From floor** (sill) and **From ceiling** (clearance from the bare wall top) in centimetres; press Enter or move focus to apply, Esc to cancel typing. Moving either edge keeps the other edge fixed. Entering the height keeps the sill fixed. A 100 cm sill and 20 cm top clearance on a 295 cm wall give 175 cm of glazing. Raising a passage sill makes it fixed glass. **Clear**, **Frosted** and **Reeded** (vertical privacy flutes, זכוכית סבתא) affect only the selected opening. Switch layouts for a same-camera comparison.
 
 ### Saving complete designs
 
@@ -63,7 +81,7 @@ Run `npm run test:browser -- --furniture` and `npm run test:browser -- --editor`
 Open **Plan editor** on the shelf, or **Floor plan → Edit walls, stairs & rooms**. It is a 2D drafting view of the model itself. Pick **B1**, **G**, **01** or **02**, click anything to select it, then edit it on the plan or type sizes in centimetres in the panel. Drag empty space to pan; use the wheel or **+ / −** to zoom and the focus button to fit the floor. **Back to 3D** rebuilds the walkthrough with your changes in a few seconds.
 
 - **Walls**: drag to move one; the walls ending on it and the floor edge along it follow. Drag the square ends, or set **Length**, **Start**, **End**, **Thickness**, **Height** and **Position**. **Wall** (W) draws new 10 cm walls whose ends snap to other walls and the grid. Add a **Door**, **Window** or **Opening** to the selected wall.
-- **Doors, windows and openings**: drag along the wall or drag their ends. Set **Width**, **Height**, **From floor**, **From ceiling**, **From wall start** and **To wall end**. Floor-level glazing reaches the wall top until you set its height. Flip a door's swing, or choose **Clear**, **Frosted** or **Reeded** glass.
+- **Doors, windows and openings**: drag along the wall or drag their ends. Set **Width**, **Height**, **From floor**, **From ceiling**, **From wall start** and **To wall end**. Ground-floor glazing follows **Heights** unless you set an individual height. Flip a door's swing, or choose **Clear**, **Frosted** or **Reeded** glass.
 - **Furniture and fittings**: drag, turn with the round handle or **R** / **Shift+R** (15°), resize with the square handles, copy with **Ctrl+D** and remove with **Delete**. **Find object** selects pieces that are hard to grab, and **Restore…** brings back deleted ones. Drag a dining-set circle to move the table and chairs together.
 - **Stairs**: drag to move a flight, or set **Flight width** to make it narrower while keeping its centre line or either side. The slab opening and railings follow.
 - **Rooms and floors**: move their walls, or use **Floor** (F) to resize, delete or add floor, terrace, wet-room stone or raw concrete areas.
@@ -77,7 +95,7 @@ The address carries plan editor changes as `model=`. Saved plans, versions and e
 
 Open **Plan editor → Catalog**, choose a floor and tap a product, then tap the plan to place it. The 21 choices include plants, rugs, lamps, seating, tables, bedroom furniture and storage. Use **Properties** to adjust the selected object or **Find object** to reach one under another. **Back to 3D** shows the result. Catalog additions use the same automatic versions and JSON backups as other plan edits.
 
-- **Gypsum ceiling**: drag a rectangle or tap for a 3 × 3 m panel. Set **Ceiling drop** to 5–50 cm or select **Cover entire floor**. Tap the panel to select it, drag the outline to move it, or pull a handle to resize. Dragging inside pans the plan. The deepest drop wins where panels overlap. Stair and double-height openings stay clear. The vaulted attic does not support flat panels.
+- **Gypsum ceiling**: drag a rectangle or tap for a 3 × 3 m panel. Set **Ceiling drop** to 5–50 cm or select **Cover entire floor**. Tap the panel to select it, drag the outline to move it, or pull a handle to resize. Dragging inside pans the plan. Where local panels overlap each other or the ceiling set in **Heights**, the deepest drop wins; drops do not add up. Stair and double-height openings stay clear. The vaulted attic does not support flat panels.
 - **Recessed light**, **Brass pendant** and **Ceiling speaker** follow the finished ceiling. Place them above furniture without blocking the walking path. Set **Pendant drop** to 25–150 cm below that ceiling.
 - **Wall outlet**: tap beside a solid wall on the room side. The plate snaps to a nearby face. Set **Height above floor** to 10–240 cm at the centre of the plate. Check outlet positions again after moving a wall or changing an opening.
 
@@ -143,7 +161,7 @@ Open **Entry → Front door** to change the north house front door (G11). **Outs
 
 - **Style**: **Paneled** (the original charred oak door with framed panels and a long brass pull), **Rustic** (a country plank door with a divided-light window, wrought-iron strap hinges and a thumb latch), **Modern** (a flush slab with inlaid steel lines and a full-height pull) or **Glazed** (a slim frame with satin glass and a brass lever).
 - **Leaves**: **Single** or **Leaf + half**. The half leaf stays bolted: only the main leaf opens as you approach, and you cannot walk through the half leaf.
-- **Width** 80–130 cm (main door), **Half leaf** 30–70 cm and **Height** 200–300 cm. The opening grows from the hinge jamb: beside the closets, or from the corner on the two east-corner sheets, as drawn there. A neighbouring window keeps a 20 cm pier. It narrows, or is omitted below 30 cm, and the panel says so. The wall, walking limits, porch lamp and plan follow the door.
+- **Width** 80–130 cm (main door), **Half leaf** 30–70 cm and **Height** 200–295 cm. The opening grows from the hinge jamb: beside the closets, or from the corner on the two east-corner sheets, as drawn there. A neighbouring window keeps a 20 cm pier. It narrows, or is omitted below 30 cm, and the panel says so. The wall, walking limits, porch lamp and plan follow the door.
 - **Room on each plan**: the opening stops 5 cm short of a kitchen counter, TV wall or closet against the inside face, and 10 cm short of a cross wall. That allows up to **2 m on Main**, 187 cm on Alternate placement, 2 m on the cinema, entry dining and east sheets, 169 cm on Recessed entry, 113 cm on North entry, and 105 or 108 cm beside the corner on the east-corner kitchen and living sheets, where **Leaf + half** is unavailable. The sliders stop at the limit and the panel names what sets it. A larger door chosen on another plan is narrowed to fit and comes back when you switch plans, unless you resize it here.
 - **Color**: charred oak, natural oak or walnut; black, white, sage, petrol blue or oxblood paint; or any custom color.
 
@@ -199,11 +217,11 @@ Open **Kitchen** on the shelf. The labels with arrows are shortcuts to the relev
 - **Island & wine** shows **Waterfall** (stone down to the floor at the cooking end), **Plain oak** or **Fluted oak**. **Worktop** switches the island and sink counter between milk quartz and white marble with grey veins. The two-zone induction hob is at the opposite end from the stools. The four-zone hob is on the counter beside the sink and gold tap.
 - **Island front → Glass display** replaces the oak front with a single lit, glazed display. The wine fridge stays beside it in every design.
 - Click **Garden facade ↗** to face the garden from inside, or choose **Garden glazing** in Viewpoint to look in from outside. On Main, **Plan openings** places two **4.00 m** windows either side of the solid **2.05 m** TV wall. **Panorama** widens both windows but keeps that wall at full height and the 1.42 m slider at G03 beside the dining area.
-- On Alternate placement, floor-level glazing reaches the 3.16 m ceiling. **30 cm** and **10 cm** narrow the original 54 cm piers. **Panorama** spans 11.53 m, with a 2.73 m central panel that slides aside on approach. In **North · Entry dining** and **North · TV wall**, the 1.42 m slider is beside the dining area instead. The glass splits around the TV wall, which is optional only in **Entry dining**. The interactive plan, walking boundaries and daylight reflect the selected facade. These are model options, not structural proposals. The original PDF images and opening register do not change.
+- On Alternate placement, floor-level glazing reaches the 2.95 m bare ceiling by default. **30 cm** and **10 cm** narrow the original 54 cm piers. **Panorama** spans 11.53 m, with a 2.73 m central panel that slides aside on approach. In **North · Entry dining** and **North · TV wall**, the 1.42 m slider is beside the dining area instead. The glass splits around the TV wall, which is optional only in **Entry dining**. The interactive plan, walking boundaries and daylight reflect the selected facade. These are model options, not structural proposals. The original PDF images and opening register do not change.
 
 ### North · Recessed entry · Sketch
 
-Choose **Plan → North · Recessed entry** or open `?plan=sketch&view=approach`. The south-facing front door in the 1.88 m recess opens north, beside a 3.00 × 3.15 m bedroom. The entrance is 1.89 m wide inside. For the illustrated 1.58 m opening add `&doorLeaf=half&doorWidth=102&doorHalf=56&doorHeight=300&entryDepth=40&entryBench=after`. The half leaf stays fixed during the walk.
+Choose **Plan → North · Recessed entry** or open `?plan=sketch&view=approach`. The south-facing front door in the 1.88 m recess opens north, beside a 3.00 × 3.15 m bedroom. The entrance is 1.89 m wide inside. For the illustrated 1.58 m opening add `&doorLeaf=half&doorWidth=102&doorHalf=56&doorHeight=295&entryDepth=40&entryBench=after`. The half leaf stays fixed during the walk.
 
 - Use **Viewpoint** or `view=threshold`, `lounge`, `table`, `kitchen`, `south` or `stair`. The L-shaped kitchen has a 2.04 × 1.04 m island with three east-side stools. The rectangular 2.06 × 0.90 m table seats eight; move it with **Dining**. Use **Furniture** for the three-chair lounge. **South dining → Entry** puts the southern table in the enlarged bay, with the fridge moved to the kitchen and the former shoe bench removed.
 - The common wall beside the southern stair stays put. The short return moves 74 cm south, transferring 2.1460 m². The bay grows 42 cm east and 21 cm south, returning 2.1462 m² to the south. Another 0.2583 m² goes to the north beside the room, while 2.4054 m² becomes outdoor entry space.
@@ -223,11 +241,11 @@ From `viewer`, run `node --import tsx tools/entrance-sheet.mjs <output-directory
 
 ### East entry · 19 Nov
 
-Choose **Kitchen → Worktop window ↗** to face the north counter. Drag the slider in 1 cm steps from the original 2.44 m to 4.98 m, or choose **Full width** to line up both jambs with the counter ends. The reset arrow restores the original width. G03 starts with French panes, a 1.00 m sill and 2.16 m height. Change its top clearance or glass independently in **Windows**. Try `?plan=east&view=worktop-window&worktopWindow=498`.
+Choose **Kitchen → Worktop window ↗** to face the north counter. Drag the slider in 1 cm steps from the original 2.44 m to 4.98 m, or choose **Full width** to line up both jambs with the counter ends. The reset arrow restores the original width. G03 starts with French panes, a 1.00 m sill and 1.95 m of glass. Change its top clearance or glass independently in **Windows**. Try `?plan=east&view=worktop-window&worktopWindow=498`.
 
 The width is independent of **Plan openings**, **30 cm** and **10 cm**. **Panorama** replaces the entire facade with continuous glass. Choose **Use worktop window** to return to plan openings with the last width, or select either gap directly.
 
-Choose **East kitchen glass** to face the separate fixed east window (2.90 × 3.16 m with the original door). It overlooks the side stairwell, so it is not an exit.
+Choose **East kitchen glass** to face the separate fixed east window (2.90 × 2.95 m with the original door and no glazing drop). It overlooks the side stairwell, so it is not an exit.
 
 In **Kitchen → Tall cabinets & fridge**, switch **On** for an 86 cm fridge flanked by two 42 cm cupboards. Slide the row up to 120 cm from the counter toward the door, or reset it to the counter. A wider entrance narrows the glazing and limits travel to keep a 20 cm pier clear. The island, stools and pendants move 70 cm west while storage is on, leaving about 98 cm between the worktop and cabinet fronts. **Off** restores the island without forgetting the cabinet position.
 
@@ -259,7 +277,7 @@ Choose **Plan → North · TV wall · 16 Dec** (`?plan=north-tv`). This layout i
 
 **Seating from above** (`?plan=north-tv&view=layout`) shows the full arrangement. **TV & fireplace** (`?plan=north-tv&view=wall`) shows the interior finishes. The 2.00 m wall between the two 0.50 m sidelights stays in place in every glazing preset. The garden slider is at G03.
 
-In both this plan and **North · Entry dining** (with **TV & fireplace** on), use **Finishes → TV wall height** or the Classic bottom bar. Drag the slider or type 100–300 cm. The window above a lowered wall reaches the 3.16 m ceiling, in line with the side windows. For example, `?plan=north-tv&view=wall&tvHeight=180` leaves 136 cm of glass above the wall. **300 cm** closes the wall all the way to the ceiling. The screen resizes to fit; **TV only** means there is no room for the fireplace. **My plans** saves the chosen height.
+In both this plan and **North · Entry dining** (with **TV & fireplace** on), use **Finishes → TV wall height** or the Classic bottom bar. Drag the slider or type 100–295 cm. The window above a lowered wall reaches the glazing top set in **Heights**. For example, `?plan=north-tv&view=wall&tvHeight=180` leaves 115 cm of glass above the wall. There is no window if the wall reaches or exceeds the glazing top. **295 cm** closes the wall up to the bare ceiling. The screen resizes to fit; **TV only** means there is no room for the fireplace. **My plans** saves the chosen height.
 
 **Floor plan → Original PDF** shows the [16 December 2026 drawing](./גבר-%20קיר%20טלוויזיה%20צפוני-%2016.12.2026.pdf) for each level. The model uses its north and east opening dimensions and approximate furniture placement, keeping the December placement stair, basement and upper floors.
 
@@ -327,6 +345,7 @@ In the original placement option, **Garden kitchen** combines satin cabinetry, a
 | To… | Use… |
 |---|---|
 | Walk or strafe | **W A S D**; Shift for faster travel. Up/Down also walk. |
+| Change the walking perspective | **Heights → Person height** changes both eye level and the visitor’s size. **Third-person walk** switches between seeing through their eyes and following from behind. |
 | Look around | Drag the scene, turn with Left/Right, or use **Free look** and release with Esc. |
 | See more from the same spot | In **Walk**, use **−** to widen the view and **+** to zoom in. Scroll over the scene, pinch with two fingers, or use the keyboard. Click the percentage or press **0** to restore the viewpoint's original framing. The same controls move the camera toward or away from the orbit centre in Cutaway and Exterior. |
 | Walk on a touch screen | Hold the movement pad with one thumb; drag the scene with the other. The file must open in a browser that runs local JavaScript and WebGL 2, not a document preview. |
@@ -389,7 +408,7 @@ The [Main drawing](./26-20_Main.pdf) supplies the four floor layouts and the roo
 
 The treads are **27 cm** deep except on the South stair from 01 to 02, where they are **27.5 cm**. On that upper storey the east landings measure **0.98 m** across in the garden house and **1.09 m** in the south house. The extra 8 cm and 19 cm belong to the landings, not the adjacent treads. The garden stairwell on 01 measures **2.42 × 2.52 m**.
 
-**Modeled in section:** the sheet has no complete stair section. The walkthrough divides the three floor-to-floor heights into 17, 20 and 19 equal rises respectively, including a rise onto each landing and the upper floor. For headroom it allows a 10 cm slab recess above the seventh Garden tread from G and a thinner lining under the upper South flight. Riser heights, soffits, headroom, supports and guard details are interpretations, not construction dimensions.
+**Modeled in section:** the sheet has no complete stair section. The walkthrough divides the three floor-to-floor heights into 17, 20 and 19 equal rises respectively, including a rise onto each landing and the upper floor. For headroom it allows a 10 cm slab recess above the seventh Garden tread from G and a thinner lining under the upper South flight. The ground-floor lining and optional gypsum are recessed separately wherever a layer would leave less than 2.10 m above a tread. These recesses follow stair edits without moving the floor above. Riser heights, soffits, headroom, supports and guard details are interpretations, not construction dimensions.
 
 Main's south entrance, porch, lightwell grates, driveway and pool follow the [latest ground-floor sheet](./latestPlans/קרקע.pdf). The courtyard wall heights are illustrative. Geometry is in metres; X is sheet-right and plan Y is sheet-up, **not verified north**.
 
@@ -397,9 +416,9 @@ Main's south entrance, porch, lightwell grates, driveway and pool follow the [la
 
 The following measurements describe the earlier [13 December 2026 placement sheet](./גבר-%20העמדה-%20אופציה%20נוספת-%2013.12.2026.pdf) and its [measurement extraction](./house-plan-extraction.md). The basement includes the distinct raw shell, lightwell, external stair and furnished rooms; ground has the stepped facade, two living/kitchen arrangements and yard; first has the projecting wing, bedrooms, baths, study and service balcony; the attic has three bedrooms, lounge and terraces.
 
-- The model uses all **35** dimension-paired facade openings. Widths, heights and known sills follow the register. A missing sill is displayed at floor level for the tall openings, **not** treated as a measured zero. Selected panels are parked open for walking.
+- The model uses all **35** dimension-paired facade openings. The register preserves the printed dimensions; **Heights** controls the modeled tops of tall ground-floor glazing. A missing sill is displayed at floor level for the tall openings, **not** treated as a measured zero. Selected panels are parked open for walking.
 - The attic enclosure is **10.94 × 11.37 m**. The first-floor depth is **16.16 m**, with a **6.94 m** projecting wing and **2.64 m** setback. Its width closes at **12.39 m**; the top chain instead reads **12.40 m**. The ground garden facade is **11.97 m**. The enclosed bedroom uses the **3.00 m** and **3.15 m** local controls.
-- Basement, ground and first use apparent finished levels **−2.95, +0.01 and +3.41 m** and modeled clear heights of **2.72 / 3.16 / 2.96 m**. The attic’s two **+0.00** tags are unresolved. **+6.61 m** is a design assumption, not a recovered elevation. Above the 2.80 m wall datum the proposed roof rises at **40% (about 22°)**. Its ridge beam is clear by about **4.79 m** above the attic floor. No roof section or structural sizing is implied.
+- Basement, ground and first use apparent finished levels **−2.95, +0.01 and +3.41 m** and modeled clear heights of **2.72 / 2.95 / 2.96 m** before gypsum. The attic’s two **+0.00** tags are unresolved. **+6.61 m** is a design assumption, not a recovered elevation. Above the 2.80 m wall datum the proposed roof rises at **40% (about 22°)**. Its ridge beam is clear by about **4.79 m** above the attic floor. No roof section or structural sizing is implied.
 - Storeys are provisionally registered by the depicted circulation cores (attic sheet origin shifted 2.64 m in plan Y). Unspecified run terminations, stair turns/steps, door leaves and unlabelled partitions are inferred from the layout. Finishes, furnishings, preset lighting, landscaping and water in the 7.00 × 3.50 m yard feature are illustrative. **Sun & shadow** calculates the direct light direction using the selected garden bearing.
 - Stair tread edges are anchored to the modeled finished faces, not offset by a free-floating centreline. The dark/dashed runs on the placement sheet guide the plan footprints; the continuation above the basement WC and its soffit are a vertical interpretation. No stair section establishes the exact risers or headroom.
 - The garden-side basement return **always projects 0.60 m from the finished living-room wall**. The default full-depth welcome closet sits flush with the stair and screens it from the front doorway. Changing the storage can reveal more of the stair but never moves it. Five treads serve the return. Two are modeled as turning treads in the existing corner, so the five are not squeezed into 60 cm. The upper flight to the first floor is unchanged.
@@ -433,8 +452,12 @@ Run `npm run test:browser -- --solar` to compare seasonal and hourly shadows off
 
 Run `npm run test:browser -- --parking` to check the offline driveway views, car controls, floor plan, saved designs, switching drawings and touch layout.
 
+Run `npm run test:browser -- --heights` to compare eye levels, third-person walking, glazing clearance, measured ceilings, perimeter lighting and curtains. It also checks reload, reset and touch controls in both interfaces.
+
 - [`plans.ts`](./viewer/src/plans.ts): plan IDs, drawing indices and the default selection.
 - [`mainFloors.ts`](./viewer/src/mainFloors.ts) and [`levels.ts`](./viewer/src/levels.ts): Main's four layouts and the shared assembly of footprints, partitions, openings, views, dimensions and furniture.
+- [`HeightsPanel.tsx`](./viewer/src/HeightsPanel.tsx), [`homeDesign.ts`](./viewer/src/homeDesign.ts) and [`walker.ts`](./viewer/src/walker.ts): height controls, visitor scale, walking animation and follow camera.
+- [`gardenDesign.ts`](./viewer/src/gardenDesign.ts), [`ceiling.ts`](./viewer/src/ceiling.ts), [`homeGeometry.ts`](./viewer/src/homeGeometry.ts) and [`fixtures.ts`](./viewer/src/fixtures.ts): glazing presets, stepped ceilings, wall recesses, concealed curtains and lighting.
 - [`parking.ts`](./viewer/src/parking.ts), [`ParkingPanel.tsx`](./viewer/src/ParkingPanel.tsx) and [`street.ts`](./viewer/src/street.ts): Main driveway geometry, vehicle sizes, placement constraints, controls and 3D cars.
 - [`solar.ts`](./viewer/src/solar.ts) and [`SolarPanel.tsx`](./viewer/src/SolarPanel.tsx): sun position, Israeli civil time, garden orientation and interactive shadow controls.
 - [`daylight.ts`](./viewer/src/daylight.ts), [`reality.ts`](./viewer/src/reality.ts), [`reflections.ts`](./viewer/src/reflections.ts) and [`realityFilm.ts`](./viewer/src/realityFilm.ts): sky visibility, enhanced materials and shadows, mirrored views and HDR image processing.

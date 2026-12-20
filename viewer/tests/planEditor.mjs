@@ -82,13 +82,13 @@ try{
   await enter('Thickness (cm)',16);assert.equal(await value('Thickness (cm)'),16);
 
   // Window sizes in centimetres, including the height from the floor and from the ceiling.
-  // Floor-level garden glass reaches the 3.16 m ceiling in 3D, and the panel says so.
+  // Floor-level garden glass reaches the bare ceiling in 3D, and the panel says so.
   await click('[data-cad="gap|w:G:x:16050:0:11970/940"]');
-  assert.deepEqual([await value('Width (cm)'),await value('Height (cm)'),await value('From floor (cm)'),await value('From ceiling (cm)')],[300,316,0,0]);
+  assert.deepEqual([await value('Width (cm)'),await value('Height (cm)'),await value('From floor (cm)'),await value('From ceiling (cm)')],[300,295,0,0]);
   await enter('From floor (cm)',90);
-  assert.equal(await value('Height (cm)'),226,'Raising the sill keeps the head');
+  assert.equal(await value('Height (cm)'),205,'Raising the sill keeps the head');
   await enter('From ceiling (cm)',30);
-  assert.deepEqual([await value('Height (cm)'),await value('From floor (cm)')],[196,90]);
+  assert.deepEqual([await value('Height (cm)'),await value('From floor (cm)')],[175,90]);
   await enter('Width (cm)',150);
   await page.getByRole('button',{name:'Reeded'}).click();
 
@@ -192,7 +192,7 @@ try{
   assert.deepEqual(['gypsum','pendant','outlet'].map(k=>products.find(i=>i.from===k).mountCm),[23,72,115]);
   await page.locator('#viewpoint').selectOption('Garden kitchen');await button('Dimensions').click();
   const size=page.getByTestId('room-size').filter({hasText:'ceiling'});
-  await size.waitFor();assert.match(await size.innerText(),/ceiling 2\.93 m/);
+  await size.waitFor();assert.match(await size.innerText(),/ceiling 2\.72 m/);
   await button('Dimensions').click();
   await page.keyboard.press('c');await button('View drawers').click();
   const front=page.locator('.scene'),clearance=page.locator('.cabinetBar output');

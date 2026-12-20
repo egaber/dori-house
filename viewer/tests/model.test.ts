@@ -58,7 +58,8 @@ import { gardenIrradiance,pathLights } from '../src/night';
 import { EYE,floorTiles } from '../src/navigation';
 import { placedPoint,placedRect } from '../src/plan';
 import { Batch } from '../src/batch';
-import { buildCeilingSlab } from '../src/homeGeometry';
+import { buildCeilingSlab,buildCurtains } from '../src/homeGeometry';
+import { ceilingPlan } from '../src/ceiling';
 import { catalog } from '../src/catalog';
 import { DoubleSide,Group,MeshBasicMaterial,MeshStandardMaterial,MeshPhysicalMaterial,Raycaster,Box3,Vector3,Mesh,Texture } from 'three';
 import { meshes,near,route,testPalette } from './geometry';
@@ -90,6 +91,29 @@ describe('Planned ceilings',()=>{
     const model=fittings.finish('Fittings');
     const lamp=new Raycaster(new Vector3(x+.2,0,-y),new Vector3(0,1,0)).intersectObject(model,true)[0];
     assert.equal(lamp.object.material,p.glow);near(lamp.distance,g.clear-.32-.9+.003);
+  });
+  it('uses the deeper of the ground-floor and local drops for the slab, fittings and a crossing light strip',()=>{
+    const g=layouts.bridge.G,x=8.28,y=12.15;
+    const l={...g,items:[...g.items,
+      {...catalog.gypsum.piece,x,y,w:2,d:2,mountCm:32},
+      {...catalog.speaker.piece,x:x+.5,y},
+      {...catalog.pendant.piece,x:x-.5,y,mountCm:90},
+      {...catalog.downlight.piece,x,y:y+.5},
+    ]};
+    for(const [gypsumDrop,under,outside] of [[15,2.63,2.80],[40,2.55,2.55]]){
+      const mode={ceiling:'ground' as const,gypsumDrop},b=new Batch();
+      buildCeilingSlab(l,b,testPalette(),l.clear+.045,mode);
+      const slab=b.finish('Overlapping ceilings');
+      const up=(u:number,v:number)=>new Raycaster(new Vector3(u,0,-v),new Vector3(0,1,0)).intersectObject(slab,true)[0]?.distance;
+      near(up(x,y),under);near(up(x+2,y),outside);assert.equal(up(5.9,15.54),undefined);
+      const {spots,speakers,slots}=fixtures(l,false,undefined,mode);
+      near(speakers[0].mount,under);
+      near(spots.find(s=>s.fixture==='downlight')!.mount!,under);
+      near(spots.find(s=>s.fixture==='pendant')!.mount!,under-.9);
+      const strip=slots.filter(s=>s.at[1]===11.61);
+      near(strip[0].mount!,under);near(strip.at(-1)!.mount!,outside);
+      near(strip.reduce((sum,s)=>sum+s.length,0),3.65);
+    }
   });
 });
 describe('Furniture editor',()=>{
@@ -777,7 +801,7 @@ describe('North garden pergola',()=>{
       const all=new Box3().setFromObject(model.group),shade=new Box3().setFromObject(roof),height=d.pergolaHeight/100;
       near(all.max.x-all.min.x,5.4,.00001);near(-all.max.z,16.16,.00001);near(-all.min.z,18.76,.00001);
       near(all.min.y,0);assert.ok(shade.min.y>=height-.26&&shade.max.y<=height+.00001);
-      near(all.max.y,byId.G.clear+.14);
+      near(all.max.y,Math.max(byId.G.clear+.14,height));
       const before=roof.material.color.clone();
       model.colors({...d,pergolaFrameColor:'#aa4422'});
       assert.equal(frame.material.color.getHexString(),'aa4422');assert.ok(before.equals(roof.material.color));
@@ -1955,19 +1979,21 @@ describe('North entry dining study',()=>{
   });
   it('glazes a lowered TV wall up to the ceiling without exposing the screen or leaving a fire beneath a low TV',()=>{
     const g={...byId.G,central:true},p=testPalette(),front=buildGardenFront(g,p)!;
-    for(const mode of ['plan','gap10','gap30','panorama'] as const)for(const cm of [100,175,299,300]){
-      front.select(mode,undefined,{centralTv:true,tvHeight:cm});
+    for(const mode of ['plan','gap10','gap30','panorama'] as const)for(const [cm,glazingDrop] of [[100,0],[175,20],[275,20],[280,20],[278,0],[295,0],[299,0],[300,0]]){
+      front.select(mode,undefined,{centralTv:true,tvHeight:cm,glazingDrop});
       const surfaces=meshes(front.full[mode]);
       const material=(h:number)=>{
         const ray=new Raycaster(new Vector3(centralHearth.x,h,-16.55),new Vector3(0,0,1),0,1);
         ray.layers.enableAll();
         return ray.intersectObjects<Mesh>(surfaces,false)[0]?.object.material;
       };
-      assert.equal(material(cm/100-.01),p.plaster);
-      assert.equal(material((g.clear+cm/100)/2),cm===300?p.plaster:p.windowGlass);
-      assert.equal(material(g.clear-.05),cm===300?p.plaster:p.windowGlass);
-      const fit=screenFit(centralHearth.w,cm/100);
-      assert.ok(fit.bottom>0&&fit.bottom+mediaSize(centralHearth.w).height<cm/100);
+      const top=Math.min(cm,295)/100,head=(295-glazingDrop)/100;
+      assert.equal(material(top-.01),p.plaster);
+      if(top<head)assert.equal(material((head+top)/2),p.windowGlass);
+      assert.equal(material(head-.05),top<head?p.windowGlass:p.plaster);
+      if(glazingDrop)assert.equal(material(g.clear-.05),p.plaster);
+      const fit=screenFit(centralHearth.w,top);
+      assert.ok(fit.bottom>0&&fit.bottom+mediaSize(centralHearth.w).height<top);
       assert.equal(fit.fire,cm!==100);
     }
     front.select('plan',undefined,{centralTv:false,tvHeight:100});
@@ -2011,6 +2037,24 @@ describe('North entry dining study',()=>{
       const wall=room.furniture.getObjectByName('Central TV & fireplace')!;
       const lights=room.ceiling.getObjectByName('Central fireplace spots')!;
       assert.ok(!wall.visible&&!lights.visible);
+      room.selectWalls('original','plaster','stone',true);
+      for(const drop of [15,50,0]){
+        room.selectCeiling(drop?{ceiling:'ground',gypsumDrop:drop}:'none');
+        room.group.updateMatrixWorld(true);
+        assert.ok(lights.visible&&lights.parent===room.ceiling);
+        near(new Box3().setFromObject(lights).max.y-g.ffl,g.clear-drop/100);
+      }
+      p.curtain.side=DoubleSide;
+      for(const centralTv of [false,true,false]){
+        room.selectCeiling({...d,ceiling:'ground',curtains:true,centralTv,tvHeight:180,glazing:'plan'});
+        const parts=meshes(room.ceiling);
+        assert.equal(parts.filter(m=>m.material===p.curtain).length,1);
+        const north=(x:number,h:number)=>new Raycaster(new Vector3(x,h+g.ffl,-15),new Vector3(0,0,-1),0,1)
+          .intersectObjects(parts,false)[0]?.object.material;
+        assert.equal(north(5.99,2.94),centralTv?undefined:p.trim,'No rail over the TV transom');
+        assert.equal(north(4.9,1)===p.curtain,centralTv);
+        assert.equal(north(4.6,1)===p.curtain,!centralTv);
+      }
       for(const finish of ['original','stone','concrete'] as const){
         room.selectWalls(finish,'plaster','stone',true);
         assert.ok(wall.visible&&lights.visible);
@@ -2074,6 +2118,21 @@ describe('North glass and cinema study',()=>{
       assert.deepEqual(east.gaps.map(g=>g.id),['G10','G11',eastGlass]);
       const glass=east.gaps[2];
       near(glass.w,3.30);near(glass.h,g.clear);near(sillOf(glass),0);assert.ok(!glass.pass);
+      const p=testPalette(),c=buildCinema(g.clear,p,new Texture(),'on');
+      p.curtain.side=DoubleSide;
+      for(const gypsumGap of [12,15,20,50]){
+        const d={...selected.initialDesign,ceiling:'ground' as const,curtains:true,gypsumGap},b=new Batch();
+        c.fitCeiling(g,d);
+        const roller=new Box3().setFromObject(c.group.getObjectByName('Roller cassette')!);
+        near(roller.max.y,gypsumGap<20?2.8:2.95);
+        buildCurtains(g,b,p,ceilingPlan(g,d));
+        const parts=meshes(b.finish('Curtains'));
+        for(const h of [1,2.94]){
+          const hit=new Raycaster(new Vector3(11,h,-12.73),new Vector3(1,0,0),0,1).intersectObjects(parts,false)[0];
+          assert.equal(hit.object.material,h===1?p.curtain:p.trim);
+          assert.ok(hit.point.x>roller.max.x&&hit.point.x<east.line-east.t/2);
+        }
+      }
       assert.ok(!nav.clearAt(east.line,cinemaScreen.y,g.ffl));
       const sofas=g.items.filter(i=>i.k==='sofa'&&i.y>11);
       assert.deepEqual(sofas.map(i=>[i.w,i.d,i.style,i.a]),[[2.64,.94,3,90],[2.64,.94,3,-90]]);
@@ -2105,8 +2164,19 @@ describe('North glass and cinema study',()=>{
     const bounds=new Box3().setFromObject(c.picture);
     near(bounds.min.y,1.02);near(bounds.max.y-bounds.min.y,1.35);near(bounds.max.z-bounds.min.z,2.40);
     c.advance('on',1);assert.ok(c.settled('on')&&c.spill.intensity>0&&c.picture.material.emissiveIntensity>0);
+    for(const [drop,top] of [[15,2.37],[50,2.345],[0,2.37]]){
+      c.fitCeiling(byId.G,drop?{ceiling:'ground',gypsumDrop:drop}:'none');
+      assert.ok(c.settled('on')&&c.spill.intensity>0);
+      bounds.setFromObject(c.picture);
+      near(bounds.min.y,1.02);near(bounds.max.y,top);
+      near(c.spill.position.y-c.spill.height/2,bounds.min.y);
+      near(c.spill.position.y+c.spill.height/2,bounds.max.y);
+      for(const name of ['Ceiling projector','Roller cassette'])
+        near(new Box3().setFromObject(c.group.getObjectByName(name)!).max.y,byId.G.clear-drop/100);
+    }
     c.advance('down',.1);assert.ok(c.picture.visible&&c.settled('down'));near(c.picture.material.emissiveIntensity,0);
     c.advance('up',2);assert.ok(!c.picture.visible&&c.settled('up'));
+    near(c.spill.intensity,0);assert.ok(c.spill.height>0);
   });
 });
 describe('East entry kitchen',()=>{
@@ -2153,7 +2223,7 @@ describe('East entry kitchen',()=>{
         for(let cm=244;cm<=498;cm++){
           const [first,exit,gap]=gardenFront(g,mode,cm)[0].gaps;
           assert.deepEqual(first,a);assert.deepEqual(exit,b);
-          near(gap.w,cm/100);near(gap.sill!,1);near(gap.h,2.16);
+          near(gap.w,cm/100);near(gap.sill!,1);near(gap.h,1.95);
           assert.ok(gap.muntins&&!gap.pass&&!gap.slider);
           if(cm>244)assert.ok(gap.at<left&&gap.at+gap.w>right);
           left=gap.at;right=gap.at+gap.w;
@@ -2228,7 +2298,7 @@ describe('East entry kitchen',()=>{
         const {wall,gap}=garden.frontEntrance(g,design)!;
         const glass=wall.gaps.find(a=>a.id===east.eastKitchenGlass)!;
         assert.equal(wall.axis,'y');near(wall.line,11.86);near(glass.w,1.70+max/100);
-        near(glass.h,3.16);near(glass.sill!,0);assert.equal(glass.pass,false);
+        near(glass.h,2.95);near(glass.sill!,0);assert.equal(glass.pass,false);
         near(glass.at+glass.w,run.y-.05);assert.ok(glass.at>=gap!.at+gap!.w+.20-1e-9);
         near(east.eastGlassWidth(design),glass.w);assert.equal(east.eastTravel(design),max);
         for(let cm=0;cm<=max;cm++){
@@ -2418,6 +2488,11 @@ describe('Walking the five plan options',()=>{
       else{
         // One stacked switchback shaft from the basement: up the east flight, across a full-width landing, up the west flight.
         const sw:typeof import('../src/switchback')=await page.import('../src/switchback.ts',import.meta.url);
+        const ceiling:typeof import('../src/ceiling')=await page.import('../src/ceiling.ts',import.meta.url);
+        for(const openWest of [false,true]){
+          const plan=ceiling.ceilingPlan(g,{ceiling:'ground',openWest});
+          near(plan.dropAt([4.61,10]),openWest?.15:0);
+        }
         assert.ok(!nav.stairs.includes(nav.basementFlight)&&!g.stops.some(s=>s.name==='Basement stair landing'));
         const lower=nav.basementCore!;
         assert.ok(nav.stairs.includes(lower));assert.deepEqual(lower.holes,[sw.basementWell]);

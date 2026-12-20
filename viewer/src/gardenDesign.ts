@@ -1,7 +1,7 @@
 import { H,footprint,rect,sillOf,win } from './plan';
 import { openingEdits,openingKey,type Arrangement } from './edits';
 import { editedWall,glazedGap,wallOpenings,wallProblem } from './openings';
-import { eastFront } from './cinemaDesign';
+import { eastFront,eastGlass } from './cinemaDesign';
 import { centralHearth,centralSlider,tvTop,tvTransom,uncoveredGlass,withCentralWall,type CentralDesign } from './centralDesign';
 import { kitchenFront,withEastKitchen,withWorktopWindow,type EastKitchenDesign } from './eastKitchen';
 import { hasWestWall,westWallFor,type SwitchbackDesign } from './switchback';
@@ -10,6 +10,7 @@ import { defaultSetback,maxSetback,southFront } from './south';
 import type { SouthDining } from './south';
 import { defaultFrontDoor,doorRanges,doorRoom,fitFrontDoor,isFrontGap,isFrontWall,withFrontDoor,type FrontDoorDesign } from './frontDoor';
 import { editableWindowIds,fixedHeight,homeLine,isAddedWall } from './structure';
+import type { HeightDesign } from './homeDesign';
 
 export type Island=Extract<FittedKitchen,{k:'island'}>;
 export type KitchenRun=Extract<FittedKitchen,{k:'kitchen'}>;
@@ -108,12 +109,23 @@ export function islandSeats(i:Island,pulls:readonly number[]=tucked){
 
 // The garden facade keeps its glazing options when the plan editor moves it.
 export const isGardenWall=(l:Level,w:Wall)=>l.id==='G'&&w.axis==='x'&&!isAddedWall(w)&&homeLine(w)===16.05;
-const tallGlass=(g:Gap)=>!!g.id&&!g.leaf&&sillOf(g)===0&&!fixedHeight(g);
+const tallGlass=(g:Gap)=>glazedGap(g)&&sillOf(g)===0;
 
-// Extend floor-level glazing to the local ceiling without changing the PDF register.
-function modelWall(l:Level,w:Wall,pierCm?:number):Wall{
-  if(l.main&&l.id==='A'||!w.gaps.some(tallGlass))return w;
-  const gaps=w.gaps.map(g=>tallGlass(g)?{...g,h:w.height??l.clear}:g);
+// Both drops start at the bare ceiling. A shorter wall still limits the opening.
+export const glazingTop=(l:Level,drop=0)=>l.id==='G'?(Math.round(l.clear*100)-drop)/100:l.clear;
+export function presetHeight(l:Level,w:Wall,g:Gap,drop=0){
+  const top=w.height??l.clear;
+  if(l.main&&l.id==='A'||!glazedGap(g))return g.h;
+  if(fixedHeight(g))return l.id==='G'?Math.min(g.h,Math.max(0,top-sillOf(g))):g.h;
+  if(!tallGlass(g)&&!(l.id==='G'&&g.muntins))return g.h;
+  return (l.id==='G'?Math.min(top,glazingTop(l,drop)):top)-sillOf(g);
+}
+function modelWall(l:Level,w:Wall,drop=0,pierCm?:number):Wall{
+  if(l.main&&l.id==='A'||!w.gaps.some(glazedGap))return w;
+  const gaps=w.gaps.map(g=>{
+    const h=presetHeight(l,w,g,drop);
+    return tallGlass(g)||h!==g.h?{...g,h}:g;
+  });
   if(pierCm!==undefined)for(let j=1;j<gaps.length;j++){
     const a=gaps[j-1],b=gaps[j];
     if(!tallGlass(a)||!tallGlass(b))continue;
@@ -124,50 +136,64 @@ function modelWall(l:Level,w:Wall,pierCm?:number):Wall{
   }
   return {...w,gaps};
 }
-export type GroundOptions=Partial<CentralDesign&EastKitchenDesign&FrontDoorDesign&SwitchbackDesign>;
+export type GroundOptions=Partial<CentralDesign&EastKitchenDesign&FrontDoorDesign&SwitchbackDesign&HeightDesign>;
 // Apply optional fitted pieces only after resolving the editor's stable furniture indices.
 export function withFitOut(l:Level,d:GroundOptions,items:Item[]){
   return withEastKitchen(l,d,withCentralWall(l,d,items));
 }
-const shaped=(l:Level,w:Wall)=>kitchenFront(l,eastFront(l,southFront(l,modelWall(l,w))));
-export function permanentWalls(l:Level,d:Arrangement={}){
-  return l.walls.filter(w=>w!==westWallFor(l)&&!isGardenWall(l,w)&&!isFrontWall(l,w)).map(w=>editedWall(l,shaped(l,w),d));
+// Fit generated openings before sizing the glass, and layout-specific edits last.
+function shaped(l:Level,w:Wall,drop=0){
+  const south=southFront(l,w),east=eastFront(l,south);
+  const wall=modelWall(l,kitchenFront(l,east),drop);
+  if(east===w)return wall;
+  // Older fronts merge drawn panes. Use the first edited pane's height, not its jambs or track.
+  const source=w.gaps.find(g=>glazedGap(g)&&!east.gaps.includes(g)&&fixedHeight(g));
+  if(!source)return wall;
+  const id=south===w?eastGlass:south.gaps[0].id,sill=sillOf(source),h=presetHeight(l,w,source);
+  return {...wall,gaps:wall.gaps.map(g=>{
+    if(g.id!==id)return g;
+    const pass=g.pass&&sill===0&&h>=2;
+    return {...g,sill,h,pass,slider:pass?g.slider:undefined,...(source.glass?{glass:source.glass}:{})};
+  })};
+}
+export function permanentWalls(l:Level,d:Arrangement&GroundOptions={}){
+  return l.walls.filter(w=>w!==westWallFor(l)&&!isGardenWall(l,w)&&!isFrontWall(l,w)).map(w=>editedWall(l,shaped(l,w,d.glazingDrop),d));
 }
 // Like the garden glazing, the front door wall follows the chosen door, fitted to the plan.
-export function frontEntrance(l:Level,door:FrontDoorDesign&Arrangement=defaultFrontDoor){
+export function frontEntrance(l:Level,door:FrontDoorDesign&Arrangement&GroundOptions=defaultFrontDoor){
   const w=l.walls.find(w=>isFrontWall(l,w));
   if(!w)return;
-  const wall=shaped(l,w),room=doorRoom(l,wall,wall.gaps.find(isFrontGap)!),design=fitFrontDoor(door,room.limit);
+  const wall=shaped(l,w,door.glazingDrop),room=doorRoom(l,wall,wall.gaps.find(isFrontGap)!),design=fitFrontDoor(door,room.limit);
   const fitted=withFrontDoor(wall,design);
   return {...fitted,wall:editedWall(l,fitted.wall,door),...room,design};
 }
-export function frontWalls(l:Level,door?:FrontDoorDesign&Arrangement){
+export function frontWalls(l:Level,door?:FrontDoorDesign&Arrangement&GroundOptions){
   const entrance=frontEntrance(l,door);
   return entrance?[entrance.wall]:[];
 }
-function gardenGlazing(l:Level,glazing:Glazing,worktopWindow?:number){
+function gardenGlazing(l:Level,glazing:Glazing,worktopWindow?:number,drop=0){
   const walls=l.walls.filter(w=>isGardenWall(l,w));
   if(glazing!=='panorama')return walls.map(w=>{
-    const front=modelWall(l,w,glazing==='plan'?undefined:pierWidths[glazing]);
+    const front=modelWall(l,w,drop,glazing==='plan'?undefined:pierWidths[glazing]);
     if(l.eastKitchen)return withWorktopWindow(front,worktopWindow);
     if(!l.central)return front;
     return {...front,gaps:front.gaps.map(g=>g.id==='G02'?{...g,pass:false}:
-      g.id==='G03'?{...g,pass:true,slider:centralSlider(g.at)}:g)};
+      g.id==='G03'&&sillOf(g)===0&&g.h>=2?{...g,pass:true,slider:centralSlider(g.at)}:g)};
   });
   if(!walls.length)return [];
   const {lo,line,t}=walls[0],hi=walls[walls.length-1].hi;
-  const glass=win('Panorama',lo+t,hi-lo-2*t,l.clear,0,true);
+  const glass=win('Panorama',lo+t,hi-lo-2*t,glazingTop(l,drop),0,true);
   return [H(line,lo,hi,t,[{...glass,slider:l.main?centralSlider(7.90):l.central?centralSlider():{lo:4.62,hi:7.35}}])];
 }
 const gardenPier=(l:Level,centralTv?:boolean)=>l.tvPier??(l.central&&centralTv?footprint(centralHearth):undefined);
 export function gardenFront(l:Level,glazing:Glazing,worktopWindow?:number,design:GroundOptions&Arrangement={}){
-  const front=gardenGlazing(l,glazing,worktopWindow);
+  const front=gardenGlazing(l,glazing,worktopWindow,design.glazingDrop);
   // Set the outer jambs first. A narrow-pier preset must never widen a window back into the TV wall.
   const pier=gardenPier(l,design.centralTv);
   return front.map(w=>{
     if(!pier)return editedWall(l,w,design);
     const wall=editedWall(l,{...w,gaps:w.gaps.flatMap(g=>uncoveredGlass(g,pier))},design);
-    const sill=tvTop(l,design.tvHeight),head=Math.min(w.height??l.clear,l.clear);
+    const sill=tvTop(l,design.tvHeight),head=Math.min(w.height??l.clear,glazingTop(l,design.glazingDrop));
     if(l.main||sill>=head||pier.x<w.lo||pier.X>w.hi)return wall;
     const glass=win(tvTransom,pier.x,pier.X-pier.x,head-sill,sill);
     return {...wall,gaps:[...wall.gaps,glass].sort((a,b)=>a.at-b.at)};

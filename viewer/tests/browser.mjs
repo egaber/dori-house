@@ -921,14 +921,14 @@ async function checkEast(p,mobile=false){
   await choose('Floor plan');
   const dialog=p.getByRole('dialog'),bank=dialog.locator('[data-east-bank]');
   const island=()=>dialog.locator('[data-island=oak]').getAttribute('transform');
-  assert.match(await dialog.locator('[data-kitchen-glass] title').textContent(),/2.90 × 3.16/);
+  assert.match(await dialog.locator('[data-kitchen-glass] title').textContent(),/2\.90 × 2\.95/);
   const opening=dialog.locator('[data-worktop-window]');
   assert.equal(await width(dialog).inputValue(),'498');assert.equal(+await opening.getAttribute('x'),6.66);
-  assert.match(await opening.locator('title').textContent(),/4.98 × 2.16/);
+  assert.match(await opening.locator('title').textContent(),/4\.98 × 1\.95/);
   await width(dialog).fill('371');await saved('worktopWindow','371');
   assert.equal((+await opening.getAttribute('width')).toFixed(2),'3.71');
-  assert.match(await opening.locator('title').textContent(),/3.71 × 2.16/);
-  assert.match(await dialog.locator('[data-kitchen-glass] title').textContent(),/2.90 × 3.16/);
+  assert.match(await opening.locator('title').textContent(),/3\.71 × 1\.95/);
+  assert.match(await dialog.locator('[data-kitchen-glass] title').textContent(),/2\.90 × 2\.95/);
   assert.match(await island(),/translate\(8\.65 /);assert.equal(await bank.count(),1);
   await press(storage(dialog));assert.equal(await bank.count(),0);assert.match(await island(),/translate\(9\.35 /);
   await press(storage(dialog));assert.equal(await bank.count(),1);
@@ -974,12 +974,12 @@ async function checkCentral(p,mobile=false){
     assert.equal(await p.locator('.mini [data-central-tv]').count(),1);
     assert.equal(await p.locator('.mini [data-north-dining]').getAttribute('data-north-dining'),'6');
     await shot('north-tv');
-    await height.fill('299');await height.press('Enter');
+    await height.fill('278');await height.press('Enter');
     assert.equal(await glazing.innerText(),'17 cm glass above');
     await sliderHeight.fill('180');
     assert.equal(await height.inputValue(),'180');
-    assert.equal(await glazing.innerText(),'136 cm glass above');
-    assert.equal(await sliderHeight.getAttribute('aria-valuetext'),'180 cm, 136 cm glass above');
+    assert.equal(await glazing.innerText(),'115 cm glass above');
+    assert.equal(await sliderHeight.getAttribute('aria-valuetext'),'180 cm, 115 cm glass above');
     assert.equal(setting(p,'tvHeight'),'180');
   }
   if(!mobile){
@@ -1009,7 +1009,7 @@ async function checkCentral(p,mobile=false){
   assert.ok(different(stone,concrete)>10&&different(oak,stone)>10,'The surround must change');
   assert.equal(await pose(p),point);
   await sliderHeight.fill('100');
-  assert.equal(await glazing.innerText(),'216 cm glass above · TV only');
+  assert.equal(await glazing.innerText(),'195 cm glass above · TV only');
   assert.equal(setting(p,'tvHeight'),'100');
   assert.ok(different(oak,await shot('low-wall'))>25,'The upper window must change the rendered facade');
   await press(switcher);assert.equal(setting(p,'centralTv'),null);
@@ -1018,7 +1018,7 @@ async function checkCentral(p,mobile=false){
   await press(tv('Exposed concrete'));
   assert.equal(await switcher.getAttribute('aria-checked'),'true');
   assert.equal(await height.inputValue(),'100');
-  await sliderHeight.fill('300');
+  await sliderHeight.fill('295');
   assert.equal(await glazing.innerText(),'Full height');assert.equal(setting(p,'tvHeight'),null);
   await press(switcher);await press(switcher);
   assert.equal(await tv('Exposed concrete').getAttribute('aria-pressed'),'true');
@@ -1268,6 +1268,139 @@ async function checkFrontDoor(p,mobile=false){
     await choose('Reset front door');await choose('Close entry options');
   }
 }
+const heightsOnly=process.argv.includes('--heights');
+async function checkHeights(p){
+  const panel=p.locator('#heights-options'),view=p.locator('#viewpoint');
+  const click=name=>button(p,name).click(),sw=name=>panel.getByRole('switch',{name,exact:true});
+  const toggle=sw('Gypsum ceiling'),follow=sw('Third-person walk'),led=sw('Perimeter LEDs'),linen=sw('Concealed curtains');
+  const cm=name=>panel.getByLabel(`${name} (cm)`,{exact:true});
+  const enter=async(field,value)=>{await field.fill(String(value));await field.press('Enter');};
+  const person=cm('Person height'),gap=cm('Wall gap'),glass=cm('Glazing drop'),gypsum=cm('Gypsum drop');
+  const match=button(panel,'Match glazing to ceiling');
+  async function check(top,ceiling){
+    assert.deepEqual(await panel.locator('output').allTextContents(),[top,ceiling]);
+    await p.getByTestId('room-size').filter({hasText:`ceiling ${ceiling}`}).waitFor();
+  }
+  await view.selectOption('Garden living');await click('Dimensions');
+  const start=await pose(p);
+  await click('Heights');await check('2.95 m','2.95 m');
+  assert.equal(await person.inputValue(),'160');assert.ok(!await follow.isChecked());
+  await panel.getByText('Eye level 1.50 m').waitFor();
+  await enter(person,211);
+  await p.getByRole('status').filter({hasText:'whole number from 100 to 210 cm'}).waitFor();
+  assert.equal(await person.inputValue(),'160');
+  assert.ok(await gypsum.isDisabled()&&await match.isDisabled());
+  assert.ok(await gap.isDisabled()&&await led.isDisabled()&&await linen.isDisabled());
+  assert.equal(await gypsum.inputValue(),'15');
+  await toggle.click();await check('2.95 m','2.80 m');
+  assert.equal(await gap.inputValue(),'15');assert.ok(await led.isChecked()&&!await linen.isChecked());
+  await linen.click();
+  await enter(gap,1);assert.ok(await led.isDisabled()&&await linen.isDisabled());
+  await enter(gap,2);assert.ok(await led.isChecked()&&await linen.isDisabled());
+  await enter(gap,12);assert.ok(await linen.isChecked());
+  await enter(glass,25);await check('2.70 m','2.80 m');
+  assert.equal(await pose(p),start);
+  await click('Floor plan');
+  const panes=await p.locator('dialog .planDrawing rect.window title').allTextContents();
+  for(const id of ['G01','G03'])assert.ok(panes.includes(`${id} · 4.00 × 2.70 m`),`${id} should follow Heights`);
+  await click('Close dialog');
+  await glass.fill('45');await glass.press('Escape');
+  assert.equal(await glass.inputValue(),'25');
+  await enter(glass,96);
+  await p.getByRole('status').filter({hasText:'whole number from 0 to 95 cm'}).waitFor();
+  assert.equal(await glass.inputValue(),'25');
+  await match.click();await check('2.80 m','2.80 m');
+  await gypsum.fill('20');await gypsum.blur();await check('2.80 m','2.75 m');
+  await toggle.click();await check('2.80 m','2.95 m');
+  assert.equal(await gypsum.inputValue(),'20');assert.equal(setting(p,'ceiling'),null);
+  assert.ok(await linen.isDisabled()&&!await linen.isChecked());assert.equal(setting(p,'curtains'),'on');
+  await toggle.click();assert.ok(await linen.isChecked());
+  await panel.getByRole('slider',{name:'Glazing drop'}).fill('25');
+  await panel.getByRole('slider',{name:'Gypsum drop'}).fill('18');
+  await panel.getByRole('slider',{name:'Wall gap'}).fill('24');
+  await p.waitForURL(u=>u.searchParams.get('glazingDrop')==='25'&&u.searchParams.get('gypsumDrop')==='18'&&u.searchParams.get('gypsumGap')==='24');
+  await check('2.70 m','2.77 m');
+  await click('Dimensions');await click('Garden view');
+  const garden=await pose(p),eyes=await renders(p,'heights-eyes');
+  await panel.getByRole('slider',{name:'Person height'}).fill('192');
+  await panel.getByText('Eye level 1.80 m').waitFor();
+  const tall=await renders(p,'heights-tall');
+  assert.ok(different(eyes,tall)>30,'Person height should move the eye line');
+  await follow.click();
+  const walking=await renders(p,'heights-walker');
+  assert.ok(different(tall,walking)>60,'Following the visitor should move the camera behind them');
+  await click('Measure');
+  const measuring=await renders(p,'heights-measure');
+  assert.ok(different(tall,measuring)<different(tall,walking)/2,'Measuring should temporarily return to eye level');
+  await click('Close tape measure');assert.ok(await follow.isChecked());assert.equal(await pose(p),garden);
+  await p.locator('.scene').focus();
+  for(const key of ['w','ArrowLeft']){
+    const before=await pose(p);
+    await p.keyboard.down(key);
+    try{await changed(p,before);}finally{await p.keyboard.up(key);}
+  }
+  await led.click();
+  await p.reload({timeout:loadTimeout});await p.locator('main[data-ready=yes]').waitFor({timeout:loadTimeout});
+  await click('Dimensions');await click('Heights');await check('2.70 m','2.77 m');
+  assert.equal(await person.inputValue(),'192');assert.equal(await gap.inputValue(),'24');
+  assert.ok(await follow.isChecked()&&await linen.isChecked()&&!await led.isChecked());
+  await click('Dimensions');await click('Garden view');
+  assert.equal(await view.inputValue(),'Facing the garden');
+  await follow.click();await click('Night');
+  const unlit=await renders(p,'heights-garden');
+  await led.click();const lit=await renders(p,'heights-perimeter');
+  assert.ok(different(lit,unlit)>3,'The perimeter LEDs should light the gypsum edge');
+  await linen.click();
+  assert.ok(different(lit,await renders(p,'heights-bare-windows'))>10,'Curtains should change the rendered facade');
+  assert.equal(await pose(p),garden);
+  await reachableButton(p,'Close heights');await (await reachableButton(p,'Reset heights')).click();
+  assert.equal(await gypsum.inputValue(),'15');assert.equal(await person.inputValue(),'160');
+  for(const key of ['glazingDrop','ceiling','gypsumDrop','gypsumGap','perimeterLed','curtains','personHeight','thirdPerson'])assert.equal(setting(p,key),null);
+
+  await click('Floor plan');await mapClick(p,8.6,16.05);await p.getByRole('dialog').waitFor({state:'hidden'});
+  await enter(glass,95);await enter(person,210);
+  await p.getByText(/Step clear of the low opening/).waitFor();assert.equal(await person.inputValue(),'160');
+  await enter(glass,0);await enter(person,210);await enter(glass,95);
+  await p.getByText(/Step clear of the sliding door/).waitFor();assert.equal(await glass.inputValue(),'0');
+  await click('Reset heights');await click('Close heights');
+  await click('Go to First floor');
+  const upstairs=await pose(p),stop=await view.inputValue();
+  await click('Heights');await enter(person,180);
+  assert.match(upstairs,/^Walk · F/);assert.equal(await pose(p),upstairs);assert.equal(await view.inputValue(),stop);
+  await click('Close heights');
+  await click('Cutaway');await click('Heights');
+  assert.match(await pose(p),/^Walk · G/);assert.equal(await view.inputValue(),'Facing the garden');
+  await p.keyboard.press('Escape');await panel.waitFor({state:'hidden'});
+}
+async function checkHeightsTouch(p){
+  const panel=p.locator('#heights-options'),tap=async name=>(await reachableButton(p,name)).tap();
+  for(const [width,height] of [[390,790],[320,568],[449,810],[521,721],[568,320],[981,800]]){
+    await p.setViewportSize({width,height});
+    for(const target of ['Classic','Studio']){
+      await tap('Heights');await panel.waitFor();
+      assert.ok(await p.locator('.scene').evaluate(e=>{
+        const r=e.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
+        return [-1,0,1].every(i=>document.elementFromPoint(x,y+i*innerHeight/10)===e);
+      }),`Heights obscures the model at ${width}×${height}`);
+      assert.ok(await panel.evaluate(e=>e.scrollWidth<=e.clientWidth),'Heights overflows horizontally');
+      await reachableButton(p,'Dimensions');
+      if(width===320){
+        await panel.getByRole('switch',{name:'Third-person walk'}).tap();
+        await panel.getByRole('switch',{name:'Gypsum ceiling'}).tap();
+        if(target==='Classic'){
+          await panel.getByRole('switch',{name:'Concealed curtains'}).tap();
+          assert.equal(setting(p,'curtains'),'on');
+        }
+        await button(panel,'Match glazing to ceiling').scrollIntoViewIfNeeded();
+        await tap('Match glazing to ceiling');
+        assert.equal(setting(p,'glazingDrop'),target==='Classic'?'15':null);
+      }
+      await panel.evaluate(e=>e.scrollTop=e.scrollHeight);
+      await reachableButton(p,'Reset heights');
+      await tap('Close heights');await tap(`Switch to ${target}`);
+    }
+  }
+}
 const parkingOnly=process.argv.includes('--parking');
 async function checkParking(p,mobile=false){
   const panel=p.locator('#parking-options'),cars=panel.locator('[data-parked-car]'),model=panel.getByLabel('Vehicle model');
@@ -1478,6 +1611,12 @@ const editorOnly=process.argv.includes('--editor');
 const realityOnly=process.argv.includes('--reality');
 const studioOnly=process.argv.includes('--studio');
 async function run(){
+  if(heightsOnly){
+    const desktop=await open({},false,'?plan=main');
+    await checkHeights(desktop.page);await desktop.ctx.close();
+    const phone=await open({viewport:{width:390,height:790},isMobile:true,hasTouch:true});
+    await checkHeightsTouch(phone.page);await phone.ctx.close();return;
+  }
   if(mainOnly){
     const desktop=await open({},false,'');
     await checkMain(desktop.page);await desktop.ctx.close();
@@ -1954,7 +2093,8 @@ async function run(){
 try{
   await run();
   assert.deepEqual(problems,[]);assert.deepEqual([...requests],[]);
-  if(mainOnly)console.log('Passed: offline Main default, both staircases, four drawings, finishes, bridge, editing, saved plan, historical switch and touch.');
+  if(heightsOnly)console.log('Passed: offline Heights, eye level, third-person walking, clearance, glazing, ceiling, LEDs, curtains, persistence and Studio/Classic touch controls.');
+  else if(mainOnly)console.log('Passed: offline Main default, both staircases, four drawings, finishes, bridge, editing, saved plan, historical switch and touch.');
   else if(parkingOnly)console.log('Passed: offline Main parking, models, movement, tandem drag, removal, restore, drawing, reload, historic plan switch and touch.');
   else if(solarOnly)console.log('Passed: offline seasonal and hourly shadows, Israel time, north calibration, restoration, Insane Reality, photo export and touch controls.');
   else if(studioOnly)console.log('Passed: default Studio, Classic preference, live canvas, camera and design preservation, focus mode, viewpoints, restricted storage and compact touch controls.');

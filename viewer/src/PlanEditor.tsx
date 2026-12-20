@@ -9,9 +9,9 @@ import { footprint,installed,inside,placedPoint,sillOf,wallRect } from './plan';
 import type { State } from './engine';
 import { ceilingSupport,stairs,type Stair } from './navigation';
 import { catalog,catalogIds,isCatalogId,mountRange,outletPose,type CatalogId } from './catalog';
-import { visibleWalls } from './gardenDesign';
+import { presetHeight,visibleWalls } from './gardenDesign';
 import { anchorNames,stairKey } from './stairEdits';
-import { addWall,changeNewItem,currentEdits,fixedHeight,homeItem,resetEntry,structureRevision,validModelEdits } from './structure';
+import { addWall,changeNewItem,currentEdits,homeItem,resetEntry,structureRevision,validModelEdits } from './structure';
 import type { Anchor,GapRef,ItemRef,ModelEdits,SlabKind,SlabRef,WallRef } from './structure';
 import { NumberField } from './ElementControls';
 import { claimTouches } from './furnitureDrag';
@@ -574,7 +574,7 @@ export function PlanEditor({design,initialId,hasTour,commit,undo,redo,canUndo,ca
             })}
             {elements.gaps.map(r=><rect key={r.key} data-cad={`gap|${r.key}`} {...box(gapBox(r.wall,r.gap))}
               className={`cadGap ${gapKind(r.gap)}${sel?.key===r.key?' selected':''}`}>
-              <title>{gapName(r.gap)} · {cm(r.gap.w)} × {cm(r.gap.h)} cm</title></rect>)}
+              <title>{gapName(r.gap)} · {cm(r.gap.w)} × {cm(presetHeight(level,r.wall,r.gap,design.glazingDrop))} cm</title></rect>)}
             {itemOrder.filter(r=>order(r.item)>0).map(itemHit)}
           </g>
           <g className="cadOverlay">
@@ -652,7 +652,7 @@ export function PlanEditor({design,initialId,hasTour,commit,undo,redo,canUndo,ca
         </div>
         {lock&&<p className="cadLock" role="note">{lock}</p>}
         {wallSel&&<WallPanel key={wallSel.key} r={wallSel} level={level} locked={!!lock} doc={doc} apply={apply} remove={remove} addOpening={addOpening}/>}
-        {gapSel&&<GapPanel key={gapSel.key} r={gapSel} level={level} locked={!!lock} doc={doc} apply={apply} remove={remove}/>}
+        {gapSel&&<GapPanel key={gapSel.key} r={gapSel} level={level} glazingDrop={design.glazingDrop} locked={!!lock} doc={doc} apply={apply} remove={remove}/>}
         {itemSel&&<ItemPanel key={itemSel.key} level={level} r={itemSel} name={nameOf(itemSel)} shown={looks(itemSel)} locked={!!lock} doc={doc} apply={apply} remove={remove}
           rotate={rotate} duplicate={duplicate}/>}
         {slabSel&&<SlabPanel key={slabSel.key} r={slabSel} doc={doc} apply={apply} remove={remove}/>}
@@ -737,10 +737,9 @@ function WallPanel({r,level,locked,doc,apply,remove,addOpening}:{r:WallRef;level
   </section>;
 }
 
-function GapPanel({r,level,locked,doc,apply,remove}:{r:GapRef;level:Level;locked:boolean;doc:ModelEdits;apply:Apply;remove:()=>void}){
+function GapPanel({r,level,glazingDrop,locked,doc,apply,remove}:{r:GapRef;level:Level;glazingDrop:number;locked:boolean;doc:ModelEdits;apply:Apply;remove:()=>void}){
   const g=r.gap,w=r.wall,top=w.height??level.clear,sill=sillOf(g),door=!!g.leaf,name=gapName(g),lower=name.toLowerCase();
-  // Floor-level glazing is built up to the wall top until a height is set here.
-  const high=!door&&!!g.id&&sill===0&&!fixedHeight(g)?top:g.h;
+  const high=presetHeight(level,w,g,glazingDrop);
   const set=(change:Parameters<typeof editGap>[2],note:string)=>apply(editGap(doc,r,change),note);
   return <section className="cadProps">
     <h3>{name}{r.added?' · new':''}</h3>
@@ -788,7 +787,7 @@ function ItemPanel({r,level,name:title,shown,locked,doc,apply,remove,rotate,dupl
         update={v=>set({mountCm:v},`${name} · ${range.label} ${v} cm`)}/>}
     </div>
     {range&&<p>{range.label}: {range.min}–{range.max} cm.
-      {i.k==='gypsum'&&` Clear height ${(level.clear-i.mountCm/100).toFixed(2)} m. Voids stay open; the deepest overlapping drop wins.`}
+      {i.k==='gypsum'&&` Panel underside ${(level.clear-i.mountCm/100).toFixed(2)} m. Voids stay open; the deepest drop wins, including Heights.`}
       {i.k==='outlet'&&' Drag beside a wall to snap to its face.'}</p>}
     {i.k==='gypsum'&&<button disabled={!level.floor.length} onClick={()=>{
       const lo=Math.min(...level.floor.map(r=>r.x)),hi=Math.max(...level.floor.map(r=>r.X));

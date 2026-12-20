@@ -56,8 +56,11 @@ export function furnitureTags(items:Item[],room?:Rect):Tag[]{
 
 export interface Hit { point:T.Vector3; corners:T.Vector3[]; object:T.Object3D }
 function usable(m:T.Mesh){
+  if(m.userData.walker)return false;
   const list=Array.isArray(m.material)?m.material:[m.material];
-  return !!m.geometry.getAttribute('position')&&list.some(q=>q.visible&&q.colorWrite!==false&&(!q.transparent||q.opacity>.02));
+  // The additive glow below a light is not a surface to measure.
+  return !!m.geometry.getAttribute('position')&&list.some(q=>q.visible&&q.colorWrite!==false&&
+    q.blending!==T.AdditiveBlending&&(!q.transparent||q.opacity>.02));
 }
 function collectMeshes(root:T.Object3D,out:T.Mesh[]){
   root.traverseVisible(o=>{if(o instanceof T.Mesh&&!(o instanceof T.InstancedMesh)&&!(o instanceof T.SkinnedMesh)&&usable(o))out.push(o);});
@@ -67,6 +70,8 @@ export class Picker {
   private ray=new T.Raycaster();
   private meshes:T.Mesh[]|null=null;
   private sphere=new T.Sphere();
+  private box=new T.Box3();
+  private segment=new T.Box3();
   private warming=0;
   constructor(private root:T.Object3D){this.ray.firstHitOnly=true;}
   invalidate(){this.meshes=null;}
@@ -113,12 +118,21 @@ export class Picker {
   }
   cast(origin:T.Vector3,direction:T.Vector3,camera:T.Camera,near=0,far=Infinity):Hit|null{
     this.ray.set(origin,direction);this.ray.near=near;this.ray.far=far;this.ray.camera=camera;
+    if(Number.isFinite(far)){
+      this.segment.min.copy(origin).addScaledVector(direction,far);
+      this.segment.max.copy(this.segment.min);
+      this.segment.expandByPoint(origin);
+    }
     let best:T.Intersection|null=null;
     for(const m of this.list()){
       if(!m.layers.test(camera.layers))continue;
       const g=m.geometry;if(!g.boundingSphere)g.computeBoundingSphere();
       this.sphere.copy(g.boundingSphere!).applyMatrix4(m.matrixWorld);
       if(!this.ray.ray.intersectsSphere(this.sphere))continue;
+      if(Number.isFinite(far)){
+        if(!g.boundingBox)g.computeBoundingBox();
+        if(!this.box.copy(g.boundingBox!).applyMatrix4(m.matrixWorld).intersectsBox(this.segment))continue;
+      }
       this.prepare(m);
       const found:T.Intersection[]=[];m.raycast(this.ray,found);
       for(const h of found)if(h.distance>=near&&h.distance<=far&&(!best||h.distance<best.distance))best=h;

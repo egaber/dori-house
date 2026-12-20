@@ -449,6 +449,21 @@ details{margin-top:12px;font-size:12px}summary{cursor:pointer;font-weight:650;co
 .stairPanel .stairViews+.stairViews{border-top:0;margin-top:8px;padding-top:0}
 .stairViews.bridgeViews{border-top:0;margin-top:8px;padding-top:0}
 .stairNote{margin-top:12px;font-size:13px;line-height:1.6;color:var(--cp-text-muted)}
+.heightsPanel{display:grid;align-content:start;gap:12px;font-size:13px;scrollbar-width:thin;scroll-padding-top:72px}
+.heightsPanel .kitchenTitle{position:sticky;top:0;z-index:1;background:inherit;padding-block:4px}
+.heightsPanel .kitchenTitle>div:first-child{display:block;margin-right:auto}
+.heightsPanel .wallHeading{min-height:28px}
+.heightsPanel output{font-weight:650;font-variant-numeric:tabular-nums;color:var(--cp-accent)}
+.heightsPanel .stairNote{display:block;margin:0}
+@media(max-width:850px) and (orientation:portrait),(max-height:670px) and (orientation:landscape){
+  .heightsPanel{gap:6px;padding-block:0 calc(12px + env(safe-area-inset-bottom))}
+  .heightsPanel .tvHeight{margin-top:0}
+  .heightsPanel .stairNote{font-size:12px}
+}
+@media(max-width:850px) and (orientation:portrait){
+  /* Leave room for the header, the two-row tool strip and a live view of the glazing. */
+  .kitchenPanel.heightsPanel{max-height:clamp(180px,80dvh - 200px,52dvh)}
+}
 .entryPanel .kitchenTitle>div:first-child{display:block;margin-right:auto}
 .entryPanel .kitchenTitle .iconButton{flex:none}
 .kitchenPanel.entryPanel .wallChoice{display:block}
@@ -466,13 +481,13 @@ details{margin-top:12px;font-size:12px}summary{cursor:pointer;font-weight:650;co
 .entryStats .entryBaseline{margin-right:auto;margin-left:-6px;color:var(--cp-text-muted)}
 .entryPanel .stairViews button{white-space:nowrap}
 @container (max-width:720px){
-  .app:has(.entryPanel,.pergolaPanel,.livingPanel,.diningPanel,.parkingPanel,.solarPanel) .scene{height:calc(100% - 44px)}
-  .app:has(.entryPanel,.pergolaPanel,.livingPanel,.diningPanel,.parkingPanel,.solarPanel) .marks{bottom:44px}
-  .app:has(.entryPanel,.pergolaPanel,.livingPanel,.diningPanel,.parkingPanel,.solarPanel) .viewDock{bottom:3px}
-  .app:has(.entryPanel,.pergolaPanel,.livingPanel,.diningPanel,.parkingPanel,.solarPanel) .viewTools{flex-direction:row;align-self:stretch;margin:0 4px;gap:4px;align-items:center;justify-content:safe center;overflow-x:auto;scrollbar-width:none;pointer-events:auto}
-  .app:has(.entryPanel,.pergolaPanel,.livingPanel,.diningPanel,.parkingPanel,.solarPanel) .sceneTools button{min-width:clamp(25px,8cqw,38px);min-height:36px;padding:4px 2px}
-  .app:has(.entryPanel,.pergolaPanel,.livingPanel,.diningPanel,.parkingPanel,.solarPanel) .saveImage svg{display:block}
-  .app:has(.entryPanel,.pergolaPanel,.livingPanel,.diningPanel,.parkingPanel,.solarPanel) :is(.saveImage,.realityButton,.lightChoices button) span{display:none}
+  .app:has(.entryPanel,.pergolaPanel,.livingPanel,.diningPanel,.parkingPanel,.solarPanel,.heightsPanel) .scene{height:calc(100% - 44px)}
+  .app:has(.entryPanel,.pergolaPanel,.livingPanel,.diningPanel,.parkingPanel,.solarPanel,.heightsPanel) .marks{bottom:44px}
+  .app:has(.entryPanel,.pergolaPanel,.livingPanel,.diningPanel,.parkingPanel,.solarPanel,.heightsPanel) .viewDock{bottom:3px}
+  .app:has(.entryPanel,.pergolaPanel,.livingPanel,.diningPanel,.parkingPanel,.solarPanel,.heightsPanel) .viewTools{flex-direction:row;align-self:stretch;margin:0 4px;gap:4px;align-items:center;justify-content:safe center;overflow-x:auto;scrollbar-width:none;pointer-events:auto}
+  .app:has(.entryPanel,.pergolaPanel,.livingPanel,.diningPanel,.parkingPanel,.solarPanel,.heightsPanel) .sceneTools button{min-width:clamp(25px,8cqw,38px);min-height:36px;padding:4px 2px}
+  .app:has(.entryPanel,.pergolaPanel,.livingPanel,.diningPanel,.parkingPanel,.solarPanel,.heightsPanel) .saveImage svg{display:block}
+  .app:has(.entryPanel,.pergolaPanel,.livingPanel,.diningPanel,.parkingPanel,.solarPanel,.heightsPanel) :is(.saveImage,.realityButton,.lightChoices button) span{display:none}
 }
 @media(max-width:1180px){
   .mast{gap:8px}.mast .identity,.mast .topActions{min-width:0}

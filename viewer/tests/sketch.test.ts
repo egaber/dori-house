@@ -75,7 +75,7 @@ describe('Sketch · recessed entrance',()=>{
     assert.equal(groundWing({x:7.81,y:6.64}),'North');assert.equal(groundWing(southTable(d)),'South');
     for(const p of pieces)assert.ok(!placementTest(g,{...d,office:'office'},p)(p.item),p.label);
     const front=frontEntrance(g,d)!;assert.equal(front.wall.axis,'x');assert.equal(front.limit,169);
-    near(front.gap!.w,1.58);near(front.gap!.at,10.07);near(front.gap!.h,3);
+    near(front.gap!.w,1.58);near(front.gap!.at,10.07);near(front.gap!.h,2.95);
     assert.equal(porchSide(front.wall,front.gap!).sign,-1);
     const {main}=doorLeaves(front.gap!,front.anchor,d);
     assert.ok(main.hand===-1&&front.wall.line+main.width<9.65);

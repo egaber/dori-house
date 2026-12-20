@@ -1,4 +1,4 @@
-import { H,V,win,door,entrance,rect as R,item as i,fitted,stop,dim,site,externalWell,rearWell,placedPoint,wardrobeDepth,wardrobeFront,glassRail } from './plan';
+import { H,V,win,door,entrance,rect as R,item as i,fitted,stop,dim,site,externalWell,rearWell,placedPoint,wardrobeDepth,wardrobeFront,glassRail,groundClearCm } from './plan';
 import type { Id, Level } from './plan';
 import { basementAccess,gardenDivider,gardenReturnWall,welcomeWall,stairSide,mainGardenLip } from './stairAccess';
 import { core,crossCore } from './switchback';
@@ -50,7 +50,7 @@ const B: Level = mainPlan?mainBasement():{
 const cinema=selectedPlan.id==='cinema';
 const tvPier=northTv?{x:4.97,X:6.97}:undefined;
 const G: Level = mainPlan?mainGround():{
-  id:'G',name:'Ground floor',subtitle:cinema||central?selectedPlan.label:'Two living wings & garden',ffl:.01,clear:3.16,offset:[0,0],cinema,central,tvPier,
+  id:'G',name:'Ground floor',subtitle:cinema||central?selectedPlan.label:'Two living wings & garden',ffl:.01,clear:groundClearCm/100,offset:[0,0],cinema,central,tvPier,
   floor:[R(0,0,6.25,16.16),R(6.25,3,9.44,16.16),R(9.44,6.92,11.97,16.16)],
   deck:[R(0,site.front,site.plotWidth,0),R(6.25,0,15,3),R(9.44,3,15,6.92),R(11.97,6.92,15,16.16),R(0,16.16,15,site.yardEnd)],
   wet:[R(6.68,7.17,8.50,9.22),R(6.95,6.03,9.22,6.92)],raw:[],

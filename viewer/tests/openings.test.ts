@@ -9,6 +9,7 @@ import { byId } from '../src/levels';
 import { glazedGap,openingDimension } from '../src/openings';
 import { initialDesign,planChoices } from '../src/options';
 import { H,sillOf,wallParts,win,type Level } from '../src/plan';
+import { applyModelEdits,levelElements,noEdits,setGapEdit } from '../src/structure';
 
 const near=(a:number,b:number)=>assert.ok(Math.abs(a-b)<1e-7,`${a} != ${b}`);
 const changed=(key:string,edit:OpeningEdit)=>({...initialDesign,furniture:changeOpening(emptyVariations(),key,edit)});
@@ -36,12 +37,14 @@ test('every base, floor and facade exposes exactly the active glazed openings, n
             assert.ok(keys.has(key),`${id}: ${key}`);
             furniture=changeOpening(furniture,key,{glass:'reeded'});
           }
-          const edited={...d,furniture};
+          const edited={...d,furniture,glazingDrop:25,ceiling:'ground' as const};
           assert.equal(openingProblem(l,edited),'',`${id} / ${l.id} / ${glazing}: ${openingProblem(l,edited)}`);
           const panes=visibleWalls(l,glazing,edited).flatMap(w=>w.gaps.filter(glazedGap));
           assert.equal(panes.length,items.length);
           panes.forEach((g,j)=>{
-            assert.equal(g.glass,'reeded');near(g.at,items[j].at);near(g.h,items[j].h);near(g.w,items[j].w);
+            const original=items[j],sill=sillOf(original);
+            assert.equal(g.glass,'reeded');near(g.at,original.at);near(g.w,original.w);near(sillOf(g),sill);
+            near(g.h,l.id==='G'&&(sill===0||original.muntins)?2.70-sill:original.h);
             assert.equal(g.pass,items[j].pass,`${id} ${g.id} still has the same passage`);
             if(items[j].slider){near(g.slider!.lo,items[j].slider!.lo);near(g.slider!.hi,items[j].slider!.hi);}
           });
@@ -50,6 +53,35 @@ test('every base, floor and facade exposes exactly the active glazed openings, n
       }
     }finally{Reflect.deleteProperty(globalThis,'window');await page.unregister();}
   }
+});
+
+test('height-only plan edits keep merged glass, sliding tracks and layout overrides on older facades',()=>{
+  const g={...byId.G,cinema:true};
+  const design={...initialDesign,glazingDrop:25,furniture:changeOpening(emptyVariations(),'G:East glass',{glass:'reeded'})};
+  const get=()=>openingsFor(g,design).filter(o=>o.key==='G:G04'||o.key==='G:East glass').map(o=>o.gap);
+  const [south,east]=get();
+  near(south.h,2.70);near(south.w,5.81);assert.ok(south.slider);
+  near(east.h,2.70);near(east.w,3.30);assert.equal(east.glass,'reeded');
+  const key=(id:string)=>levelElements(g).gaps.find(r=>r.gap.id===id)!.key;
+  try{
+    applyModelEdits(setGapEdit(setGapEdit(noEdits,key('G04'),{h:2.80}),key('G13'),{h:2.45}));
+    assert.deepEqual(get(),[{...south,h:2.80},{...east,h:2.45}]);
+    applyModelEdits(setGapEdit(noEdits,key('G04'),{h:1.8,sill:.5}));
+    const [raised]=get();
+    near(sillOf(raised),.5);near(raised.h,1.8);assert.ok(!raised.pass&&!raised.slider);
+  }finally{applyModelEdits(noEdits);}
+});
+
+test('old ground-floor heads fit beneath the new slab without losing either saved layout',()=>{
+  const d={...initialDesign,office:'office' as const,glazingDrop:35};
+  const a=changeOpening(emptyVariations(),'G:G01',{height:316,sill:0,glass:'reeded'});
+  const b=changeOpening({...a,active:'B'},'G:G04',{sill:40,height:270,width:450});
+  const restored=readFurniture(encodeFurniture(b,'placement'),'placement',d);
+  assert.ok(restored);
+  assert.deepEqual(restored.openings?.A?.['G:G01'],{height:295,sill:0,glass:'reeded'});
+  assert.deepEqual(restored.openings?.B?.['G:G04'],{sill:40,height:255,width:450});
+  assert.equal(restored.active,'B');
+  assert.ok(openingProblem(byId.G,changed('G:G01',{height:296})));
 });
 
 test('east worktop: asymmetric widening, linked heights, presets and the adjacent door stay independent',async()=>{
@@ -66,8 +98,8 @@ test('east worktop: asymmetric widening, linked heights, presets and the adjacen
     const set=(k:Parameters<typeof openingDimension>[3],value:number)=>
       apply(openingDimension(g,current(),openingEdits(d)[key],k,value));
     near(current().gap.w,4.98);near(current().gap.at,6.66);
-    set('top',20);near(current().gap.h,1.96);
-    set('height',180);near(g.clear-sillOf(current().gap)-current().gap.h,.36);
+    set('top',20);near(current().gap.h,1.75);
+    set('height',180);near(g.clear-sillOf(current().gap)-current().gap.h,.15);
     set('sill',110);near(current().gap.h,1.70);
     set('width',371);near(current().gap.at,7.32);set('offset',16);near(current().gap.at,7.48);
     apply({...openingEdits(d)[key],glass:'reeded'});
@@ -80,7 +112,7 @@ test('east worktop: asymmetric widening, linked heights, presets and the adjacen
     assert.ok(!openingsFor(g,alternate).find(o=>o.home.id==='Panorama')!.gap.glass);
     assert.equal(current().gap.glass,'reeded');
     assert.equal(openingsFor(g,{...d,furniture:{...d.furniture,active:'B'}}).find(o=>o.key===key)!.gap.w,4.98);
-    for(const edit of [{width:499},{width:243},{width:498,offset:1},{sill:99,height:180},{sill:-5},{height:217},{height:0}]){
+    for(const edit of [{width:499},{width:243},{width:498,offset:1},{sill:99,height:180},{sill:-5},{height:196},{height:0}]){
       assert.ok(openingProblem(g,apply(edit)),JSON.stringify(edit));
     }
     const side=changeOpening(emptyVariations(),'G:Kitchen glass',{offset:-1});
@@ -111,10 +143,10 @@ test('sliding rails follow the new jambs; a raised or undersized passage becomes
   assert.ok(narrow.slider&&narrow.pass);
   assert.ok(narrow.slider.lo-(narrow.slider.hi-narrow.slider.lo)>=narrow.at);
   near(narrow.slider.hi,narrow.at+(home.slider!.hi-home.at)*4.50/home.w);
-  for(const edit of [{height:190},{sill:10,height:306},{width:250}]){
+  for(const edit of [{height:190},{sill:10,height:285},{width:250}]){
     const g=gap(edit);assert.equal(g.pass,false);assert.equal(g.slider,undefined);
   }
-  assert.ok(gap({sill:0,height:316}).slider);
+  assert.ok(gap({sill:0,height:295}).slider);
 });
 
 test('decode verifies both layouts, accepts dormant alternatives and rejects obsolete or forged IDs',()=>{

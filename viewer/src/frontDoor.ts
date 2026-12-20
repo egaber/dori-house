@@ -1,4 +1,4 @@
-import { footprint,inside,wallRect } from './plan';
+import { footprint,groundClearCm,inside,wallRect } from './plan';
 import type { Gap,Item,Level,Rect,Wall } from './plan';
 
 // The north house front door, G11 on the east wall. G08 and the basement door keep their paneled leaves.
@@ -93,11 +93,13 @@ export function doorRoom(l:Level,w:Wall,source:Gap){
 // Keep the chosen sizes where they fit; otherwise narrow the door, then drop the half leaf.
 export function fitFrontDoor(d:FrontDoorDesign,limit:number):FrontDoorDesign{
   const [wMin,wMax]=doorRanges.doorWidth,[hMin,hMax]=doorRanges.doorHalf;
+  // Keep 300 cm readable in older links, but fit the actual leaf under the slab.
+  const doorHeight=Math.min(d.doorHeight,groundClearCm);
   if(d.doorLeaf==='half'&&limit>=pairMin){
     const doorHalf=Math.max(hMin,Math.min(d.doorHalf,hMax,limit-wMin));
-    return {...d,doorHalf,doorWidth:Math.max(wMin,Math.min(d.doorWidth,wMax,limit-doorHalf))};
+    return {...d,doorHeight,doorHalf,doorWidth:Math.max(wMin,Math.min(d.doorWidth,wMax,limit-doorHalf))};
   }
-  return {...d,doorLeaf:'single',doorWidth:Math.max(wMin,Math.min(d.doorWidth,wMax,limit))};
+  return {...d,doorHeight,doorLeaf:'single',doorWidth:Math.max(wMin,Math.min(d.doorWidth,wMax,limit))};
 }
 
 // Resize G11 about its hinge jamb. A neighbouring window keeps a 20 cm pier:
