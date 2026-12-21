@@ -22,10 +22,11 @@ export class Batch {
     const g=geo.index?geo.toNonIndexed():geo;g.applyMatrix4(local).applyMatrix4(this.transform);
     const group=this.pieces.get(m);if(group)group.push(g);else this.pieces.set(m,[g]);if(geo!==g)geo.dispose();
   }
-  surface(nu:number,nv:number,fn:(u:number,v:number)=>Point3,m:M,uw=1,vh=1,reverse=false,origin:Pt=[0,0]){
+  surface(nu:number,nv:number,fn:(u:number,v:number)=>Point3,m:M,uw=1,vh=1,reverse=false,origin:Pt|((x:number,y:number,h:number)=>Pt)=[0,0]){
     const pos:number[]=[],uv:number[]=[],ix:number[]=[];
     for(let j=0;j<=nv;j++)for(let i=0;i<=nu;i++){
-      const u=i/nu,v=j/nv,[x,y,h]=fn(u,v);pos.push(x,h,-y);uv.push(origin[0]+u*uw,origin[1]+v*vh);
+      const u=i/nu,v=j/nv,[x,y,h]=fn(u,v);pos.push(x,h,-y);
+      if(typeof origin==='function')uv.push(...origin(x,y,h));else uv.push(origin[0]+u*uw,origin[1]+v*vh);
       if(i<nu&&j<nv){const a=j*(nu+1)+i,b=a+1,c=b+nu+1,d=a+nu+1;ix.push(...(reverse?[a,d,b,b,d,c]:[a,b,d,b,c,d]));}
     }
     const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(ix);g.computeVertexNormals();this.push(g,m,new T.Matrix4());

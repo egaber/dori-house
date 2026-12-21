@@ -7,21 +7,40 @@ import { refrigerator,pantry } from './eastKitchen';
 import type { Island,KitchenRun } from './gardenDesign';
 import type { Palette } from './materials';
 import { counterStool } from './seating';
+import type { Profile } from './designLibrary';
 
 export const top=.91,slab=.023;
 const plinth=.085,lintel=1.99,fascia=.145,tau=2*Math.PI;
+export interface CabinetDetail {profile?:Profile;tableware?:Palette['sage'];insert?:M}
+
+// All details are in the panel's local batch, including the ones attached to drawers.
+export function cabinetTrim(b:Batch,x:number,y:number,z:number,w:number,h:number,m:M,{profile,insert}:CabinetDetail){
+  if(!profile||profile==='slab'||w<.08||h<.1)return;
+  if(profile==='reeded'){
+    const ribs=Math.max(3,Math.round(w/.032));
+    b.surface(ribs*6,1,(u,v)=>[x+(u-.5)*(w-.005),y-.003+.0037*Math.cos(u*ribs*tau),z+.002+(h-.004)*v],m,w,h,false,[x-w/2,z]);
+    return;
+  }
+  const t=Math.min(w/4,h/4,profile==='slim'||profile==='glazed'?.019:.056);
+  if(profile==='cane'&&insert)b.box(x,y-.001,z+t,w-2*t,.003,h-2*t,insert);
+  for(const sign of [-1,1]){
+    b.box(x+sign*(w-t)/2,y-.003,z,t,.009,h,m,.0016);
+    b.box(x,y-.003,sign<0?z:z+h-t,w-2*t,.009,t,m,.0016);
+  }
+}
 
 function grip(b:Batch,x:number,y:number,z:number,length:number,p:Palette,out=-1){
   for(const s of [-1,1])b.rod(x+s*length*.46,y,z,x+s*length*.46,y+out*.019,z,.005,p.brass);
   b.box(x,y+out*.020,z-.004,length,.012,.011,p.brass,.003);
 }
-function fronts(b:Batch,x:number,face:number,w:number,low:number,high:number,lines:number[],m:M,p:Palette,space=0,out=-1){
+function fronts(b:Batch,x:number,face:number,w:number,low:number,high:number,lines:number[],m:M,p:Palette&CabinetDetail,space=0,out=-1){
   const breaks=[low,...lines,high];
   const depth=Math.min(.50,Math.floor((space-.03)*100)/100);
   for(let j=1;j<breaks.length;j++){
     const a=breaks[j-1],z=breaks[j];
     const panel=(batch:Batch)=>{
       batch.box(0,.010,a+.003,w-.005,.020,z-a-.006,m,.002);
+      cabinetTrim(batch,0,0,a+.004,w-.007,z-a-.008,m,p);
       if(z-a>.12)grip(batch,0,-.003,z-.046,Math.min(.24,w*.42),p);
     };
     if(lines.length&&depth>0)drawer(b,x,face,out,w,a,z,depth,p.oak,panel);
@@ -35,13 +54,14 @@ export function islandDrawers(b:Batch,x:number,back:number,w:number,low:number,h
   fronts(b,x,back,w,low,high,lines,p.brushedOak,p,back-divider-.014,1);
 }
 const doorCount=(w:number)=>Math.max(1,Math.round(w/.56));
-function topCupboards(b:Batch,left:number,right:number,d:number,z:number,h:number,m:M,p:Pick<Palette,'edge'|'brass'|'walnut'>,n=doorCount(right-left),front:'knobs'|'plain'|'lift-up'='knobs'){
+function topCupboards(b:Batch,left:number,right:number,d:number,z:number,h:number,m:M,p:Pick<Palette,'edge'|'brass'|'walnut'>&CabinetDetail,n=doorCount(right-left),front:'knobs'|'plain'|'lift-up'='knobs'){
   const w=right-left,dw=w/n,f=-d/2,lift=front==='lift-up';
   b.box((left+right)/2,.010,z,w,d-.020,h,lift?p.walnut:p.edge);
   for(let j=0;j<n;j++){
     const x=left+(j+.50)*dw;
     // Cut the lift-ups from one sheet with the grain running across the joints.
     b.box(x,f+.008,z+.003,dw-.005,.018,h-.006,m,.002,lift?(X,_,Z)=>[Z,X]:undefined);
+    cabinetTrim(b,x,f-.001,z+.004,dw-.007,h-.008,m,p);
     if(front==='knobs')b.ball(x+(j%2?-1:1)*(dw/2-.046),f-.017,z+.055,.032,.033,.032,p.brass,16);
   }
 }
@@ -86,16 +106,45 @@ function oakCubby(b:Batch,w:number,d:number,h:number,p:UpperFinishes){
   for(let j=0;j<3;j++)b.turned(mid,.112,j*.017,[[.001,0],[.043,0],[.067,.028],[.075,.053],[.071,.053],[.062,.029],[.039,.006],[.001,.006]],p.porcelain);
   trailingPlant(b,(w+split)/2,p);
 }
-export function sinkUppers(b:Batch,left:number,right:number,d:number,ceil:number,p:UpperFinishes,framed=false){
+type SinkFinishes=UpperFinishes&Pick<Palette,'smokedGlass'|'litOak'>&CabinetDetail;
+function glazedUppers(b:Batch,left:number,right:number,d:number,h:number,n:number,p:SinkFinishes){
+  const w=right-left,mid=(left+right)/2,bay=w/n,face=-d/2;
+  b.box(mid,d/2-.009,0,w,.018,h,p.sage);
+  for(const x of [left+.009,right-.009])b.box(x,0,0,.018,d,h,p.brushedOak);
+  for(let j=0;j<=4;j++){
+    const z=j*(h-.016)/4;
+    b.box(mid,.002,z,w-.036,d-.046,.016,p.litOak,.002);
+    if(j===4)b.box(mid,face+.055,z-.006,w-.048,.008,.006,p.glow);
+    else for(let k=0;k<n;k++){
+      const x=left+(k+.5)*bay;
+      if((j+k)%3===0){
+        for(let a=0;a<4;a++)b.turned(x,-.025,z+.016+.022*a,[[0,0],[.052,0],[.09,.026],[.09,.033],[.05,.008],[0,.008]],p.porcelain,20);
+      }else{
+        const count=Math.max(1,Math.floor((bay-.04)/.128));
+        for(let a=0;a<count;a++)cup(b,x+(a-(count-1)/2)*.128,-.052,z+.016,1.15,p,j%2?p.porcelain:p.brass);
+      }
+    }
+  }
+  for(let j=0;j<n;j++){
+    const x=left+(j+.5)*bay;
+    b.box(x,face+.002,.016,bay-.031,.006,h-.032,p.smokedGlass);
+    cabinetTrim(b,x,face,.002,bay-.004,h-.004,p.brushedOak,p);
+    b.ball(x+(j%2?-1:1)*(bay/2-.015),face-.019,.148,.025,.026,.025,p.brass);
+  }
+}
+export function sinkUppers(b:Batch,left:number,right:number,d:number,ceil:number,p:SinkFinishes,framed=false){
   const w=right-left,x=(left+right)/2,depth=.334,cy=(d-depth)/2,face=cy-depth/2;
   const base=1.58,head=ceil-.025,n=Math.max(3,doorCount(w)),bay=w/n;
   const upper=framed?d:depth+.080,center=(d-upper)/2,f=center-upper/2;
-  b.at(0,center,0,0,()=>topCupboards(b,left,right,upper,lintel,head-fascia-lintel,p.sage,p,n,'plain'));
   b.box(x,center+.014,head-fascia,w,upper-.028,fascia,p.sage);
   b.box(x,center+.002,head,w,upper-.004,ceil-head,p.sage);
   grille(b,framed?x:right-bay,f+.017,head,2*bay-.060,p);
-  b.at(0,cy,0,0,()=>topCupboards(b,left,framed?right:right-bay,depth,base,lintel-base,p.brushedOak,p,framed?n:n-1,'lift-up'));
-  if(!framed)b.at(right-bay,face,base,0,()=>oakCubby(b,bay,depth,lintel-base,p));
+  if(p.profile==='glazed')b.at(0,cy,base,0,()=>glazedUppers(b,left,right,depth,head-fascia-base,n,p));
+  else{
+    b.at(0,center,0,0,()=>topCupboards(b,left,right,upper,lintel,head-fascia-lintel,p.sage,p,n,'plain'));
+    b.at(0,cy,0,0,()=>topCupboards(b,left,framed?right:right-bay,depth,base,lintel-base,p.brushedOak,p,framed?n:n-1,'lift-up'));
+    if(!framed)b.at(right-bay,face,base,0,()=>oakCubby(b,bay,depth,lintel-base,p));
+  }
   b.box(x,cy,base-.016,w,depth,.016,p.brushedOak);
   b.box(x,cy-depth*.32,base-.020,w-.060,.010,.004,p.glow);
 }
@@ -200,7 +249,7 @@ function baseCase(b:Batch,l:number,r:number,d:number,p:Palette,shell:M){
   for(const s of [-1,1])b.box(x+s*(w/2-.009),.013,plinth,.018,d-.026,top-slab-plinth,shell);
   b.box(x,-d/2+.041,top-slab-.031,w,.064,.031,p.coal);
 }
-function coffeeBay(b:Batch,left:number,w:number,d:number,h:number,p:Palette){
+function coffeeBay(b:Batch,left:number,w:number,d:number,h:number,p:Palette&CabinetDetail){
   const x=left+w/2,right=left+w,f=-d/2;
   baseCase(b,left,right,d,p,p.sage);
   fronts(b,x,f+.004,w-.025,plinth,top-slab,[.344,.604],p.sage,p,d-.028);
@@ -212,7 +261,7 @@ function coffeeBay(b:Batch,left:number,w:number,d:number,h:number,p:Palette){
   b.box(x,.05,lintel-.030,w-.025,d-.098,.030,p.brushedOak);
   b.box(x,-d*.20,lintel-.034,w-.070,.010,.004,p.glow);
   espresso(b,x+w*.215,-.004,top,p);herb(b,x-w*.32,.037,top,p);
-  for(let j=0;j<3;j++)cup(b,left+.15+j*.156,.082,1.589,1.02,p,j===1?p.sage:p.chalk);
+  for(let j=0;j<3;j++)cup(b,left+.15+j*.156,.082,1.589,1.02,p,j===1?p.tableware??p.sage:p.chalk);
   for(let j=0;j<3;j++)b.cyl(right-.178,.070,1.589+j*.014,.084,.063,.016,p.porcelain,28);
   topCupboards(b,left,right,d,lintel,h-lintel,p.sage,p);
 }

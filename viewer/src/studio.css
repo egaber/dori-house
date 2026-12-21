@@ -73,12 +73,13 @@ html[data-theme=dark] .app[data-appearance=studio]{
   .app[data-appearance=classic] .topActions .iconButton{width:30px}
   .app[data-appearance=classic] .lightTools .copyImage span{display:none}
 }
-@media(max-width:500px){
+@media(max-width:560px){
   .app[data-appearance=classic] .topActions .kitchenButton span{display:none}
   .app[data-appearance=classic] .topActions .kitchenButton svg{display:block}
 }
 @media(max-width:370px){
   .app[data-appearance=classic] .topActions{gap:0}
+  .app[data-appearance=classic] .appearance{padding-inline:3px}
   .app[data-appearance=classic] .topActions .planButton{padding-inline:2px}
   .app[data-appearance=classic] .lightTools button{padding-inline:4px;min-width:29px}
 }
@@ -113,22 +114,22 @@ html[data-theme=dark] .app[data-appearance=studio]{
 }
 @container (max-width:720px){
   .app[data-appearance=classic][data-design=open] .viewport .joystick{bottom:56px}
-  .app[data-appearance=classic]:has(.solarPanel,.parkingPanel,.heightsPanel) .viewTools{
+  .app[data-appearance=classic]:has(.solarPanel,.parkingPanel,.heightsPanel,.stylesPanel) .viewTools{
     --key:min(38px,calc((100cqw - 68px)/15));flex-flow:row nowrap;margin:0 4px;gap:2px;
   }
-  .app[data-appearance=classic]:has(.solarPanel,.parkingPanel,.heightsPanel) .viewTools button{min-width:var(--key);min-height:34px;padding-inline:0}
-  .app[data-appearance=classic]:has(.solarPanel,.parkingPanel,.heightsPanel) .viewTools span{display:none}
+  .app[data-appearance=classic]:has(.solarPanel,.parkingPanel,.heightsPanel,.stylesPanel) .viewTools button{min-width:var(--key);min-height:34px;padding-inline:0}
+  .app[data-appearance=classic]:has(.solarPanel,.parkingPanel,.heightsPanel,.stylesPanel) .viewTools span{display:none}
 }
 @container (max-width:479px){
-  .app[data-appearance=classic]:has(.solarPanel,.parkingPanel,.heightsPanel) .viewport .joystick{bottom:88px}
-  .app[data-appearance=classic]:has(.solarPanel,.parkingPanel,.heightsPanel) .scene{height:calc(100% - 80px)}
-  .app[data-appearance=classic]:has(.solarPanel,.parkingPanel,.heightsPanel) .marks{bottom:80px}
-  .app[data-appearance=classic]:has(.solarPanel,.parkingPanel,.heightsPanel) .viewTools{--key:min(38px,calc((100cqw - 12px)/9));flex-wrap:wrap}
-  .app[data-appearance=classic]:has(.solarPanel,.parkingPanel,.heightsPanel) .lightTools{flex-basis:100%;justify-content:center}
+  .app[data-appearance=classic]:has(.solarPanel,.parkingPanel,.heightsPanel,.stylesPanel) .viewport .joystick{bottom:88px}
+  .app[data-appearance=classic]:has(.solarPanel,.parkingPanel,.heightsPanel,.stylesPanel) .scene{height:calc(100% - 80px)}
+  .app[data-appearance=classic]:has(.solarPanel,.parkingPanel,.heightsPanel,.stylesPanel) .marks{bottom:80px}
+  .app[data-appearance=classic]:has(.solarPanel,.parkingPanel,.heightsPanel,.stylesPanel) .viewTools{--key:min(38px,calc((100cqw - 12px)/9));flex-wrap:wrap}
+  .app[data-appearance=classic]:has(.solarPanel,.parkingPanel,.heightsPanel,.stylesPanel) .lightTools{flex-basis:100%;justify-content:center}
 }
 @media(max-height:420px) and (orientation:landscape){
-  .app[data-appearance=classic]:has(.solarPanel,.parkingPanel,.heightsPanel) .mast .modes{display:none}
-  .app[data-appearance=classic]:has(.solarPanel,.parkingPanel,.heightsPanel) .dock{min-height:0;padding-block:4px}
+  .app[data-appearance=classic]:has(.solarPanel,.parkingPanel,.heightsPanel,.stylesPanel) .mast .modes{display:none}
+  .app[data-appearance=classic]:has(.solarPanel,.parkingPanel,.heightsPanel,.stylesPanel) .dock{min-height:0;padding-block:4px}
 }
 @media(max-width:850px),(max-height:670px){
   .app[data-appearance=classic]:has(.cabinetBar) :is(.sceneChoices,.siteControls,.dock>.wallChoices,.dock>.wallChoice,.dock>.setback){display:none}

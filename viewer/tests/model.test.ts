@@ -601,7 +601,7 @@ describe('Family corner',()=>{
 describe('Interior doors',()=>{
   const lacquer=new MeshPhysicalMaterial(),inset=new MeshPhysicalMaterial(),glass=new MeshPhysicalMaterial({transparent:true});
   const black=new MeshStandardMaterial(),brass=new MeshStandardMaterial();
-  const p={lacquer,inset,glass,black,brass,bronze:brass,gunmetal:black,charredOak:black};
+  const p={lacquer,inset,glass,frosted:glass.clone(),reeded:glass.clone(),black,brass,bronze:brass,gunmetal:black,charredOak:black};
   it('uses white 2.40 m doors and jambs on all levels, except for the black office screen',()=>{
     for(const l of levels){
       const openings=l.walls.flatMap(w=>w.gaps.filter(g=>!g.id&&g.leaf!=='entrance').map(g=>({w,g})));
@@ -629,6 +629,28 @@ describe('Interior doors',()=>{
       }
     }
     near(byId.B.walls.flatMap(w=>w.gaps).find(g=>g.leaf==='entrance')!.h,2.12);
+  });
+  it('frames privacy glass without a solid backing and swings the pane with each single or paired leaf',()=>{
+    for(const profile of ['frosted','reeded'] as const){
+      const doors=buildDoors(byId.F,p,{room:p,profile});
+      for(const kind of ['interior','country'] as const){
+        const door=doors.find(d=>d.kind===kind)!;
+        const alongX=door.axis==='x',x=alongX?door.center:door.line,y=alongX?door.line:door.center;
+        const normal=new Vector3(alongX?0:1,0,alongX?-1:0);
+        const rays=door.pivots.map(({mesh},i)=>{
+          const shift=door.width*((i+.5)/door.pivots.length-.5);
+          const origin=new Vector3(x+(alongX?shift:0),1.46,-y-(alongX?0:shift));
+          const ray=new Raycaster(origin.addScaledVector(normal,-.12),normal,0,.24);
+          const hit=()=>ray.intersectObjects<Mesh>(meshes(mesh),false);
+          const closed=hit();
+          assert.ok(closed.length&&closed.every(h=>h.object.material===p[profile]));
+          assert.ok(meshes(mesh).some(m=>m.material===lacquer));
+          return hit;
+        });
+        positionDoors([door],true,x,y);
+        for(const hit of rays)assert.equal(hit().length,0);
+      }
+    }
   });
   it('swings the paired country leaves into the garden suite, clear of the stairs',()=>{
     const l=byId.F,d=buildDoors(l,p).find(d=>d.kind==='country')!;
@@ -1057,7 +1079,7 @@ describe('Entry, media, seating and stairwell',()=>{
   it('aligns the concealed room leaves with the cabinet face and opens both entrances on approach',()=>{
     const l=byId.G,m=new MeshStandardMaterial();
     const white=new MeshPhysicalMaterial();
-    const doors=buildDoors(l,{lacquer:white,inset:white,glass:white,black:m,charredOak:m,brass:m,bronze:m,gunmetal:m});
+    const doors=buildDoors(l,{lacquer:white,inset:white,glass:white,frosted:white,reeded:white,black:m,charredOak:m,brass:m,bronze:m,gunmetal:m});
     const room=doors.find(d=>d.kind==='concealed')!;
     const left=footprint(access.endCabinet),right=footprint(access.welcome);
     near(left.X,room.center-room.width/2);near(right.x,room.center+room.width/2);
@@ -1272,7 +1294,7 @@ describe('Entry, media, seating and stairwell',()=>{
     }
     near(l.walls.find(w=>w.line===16.05)!.gaps[0].h,2.8);
   });
-  it('fits all six open steel flights and four independent railings over the original walk surfaces',()=>{
+  it('fits all six open steel flights and independent railings over the original walk surfaces',()=>{
     const p=testPalette();
     for(const s of stairs){
       const f=buildFlight(s,p);
@@ -1280,11 +1302,12 @@ describe('Entry, media, seating and stairwell',()=>{
         assert.equal(f.select,undefined);assert.ok(meshes(f.group).every(m=>[p.coal,p.concrete,p.pavers].includes(m.material)));
         continue;
       }
-      for(const style of ['steel','original'] as const)for(const rail of ['mesh','bars','glass','iron'] as const){
+      for(const style of ['steel','original'] as const)for(const rail of ['mesh','bars','glass','slats','iron'] as const){
         f.select!(style,rail);
         const active=meshes(f.group),has=(m:Mesh['material'])=>active.some(o=>o.material===m);
         assert.equal(has(p.black),style==='steel');assert.equal(has(p.plaster),style==='original');
         assert.equal(has(p.glass),rail==='glass');assert.ok(has(p.stairRail));
+        assert.equal(has(p.brushedOak),rail==='slats');
         if(style!=='steel'||rail!=='glass')continue;
         for(const t of s.steps){
           const r=t.r,x=t.triangle?t.triangle.reduce((n,v)=>n+v[0]/3,0):(r.x+r.X)/2;
@@ -1299,7 +1322,7 @@ describe('Entry, media, seating and stairwell',()=>{
     }
     for(const level of [byId.F,byId.A]){
       const rails=landingRails(level,p)!;
-      for(const style of ['glass','iron','bars','mesh'] as const){
+      for(const style of ['glass','iron','slats','bars','mesh'] as const){
         rails.select(style);
         const live=Object.values(rails.groups).filter(g=>g.visible);
         assert.equal(live.length,1);assert.equal(live[0],rails.groups[style]);
@@ -2553,7 +2576,7 @@ describe('Walking the five plan options',()=>{
         if(id==='east'){
           const room=arch.buildLevel(g,p,'upholstered',selected.initialDesign);
           const landing=nav.gardenUp.steps.find(t=>!t.v[1])!;
-          for(const railing of ['mesh','bars','glass','iron'] as const){
+          for(const railing of ['mesh','bars','glass','iron','slats'] as const){
             const top=railing==='glass'?p.glassEdge:p.stairRail;
             for(const style of ['original','steel'] as const){
               flight.select!(style,railing);

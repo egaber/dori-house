@@ -1,17 +1,21 @@
 .mast .modes .furnishButton{color:var(--cp-accent)}
-@media(min-width:621px) and (max-width:1860px){
+@media(min-width:621px) and (max-width:2048px){
   .mast:has(.furnishButton){gap:8px;padding-inline:12px}
   .mast:has(.furnishButton) .identity{min-width:0}
+  .mast:has(.furnishButton) .modes button{padding-inline:8px}
+  .mast:has(.furnishButton) .topActions{gap:4px}
+}
+@media(min-width:621px) and (max-width:1860px){
   .mast:has(.furnishButton) .kitchenButton svg,.mast:has(.furnishButton) .modes svg{display:none}
   .mast:has(.furnishButton) .kitchenButton span{display:inline}
-  .mast:has(.furnishButton) .modes button{padding-inline:8px}
+}
+@media(min-width:621px) and (max-width:1480px){
+  .mast:has(.furnishButton) .planButton{padding-inline:6px}
 }
 @media(min-width:621px) and (max-width:1300px){
   .mast:has(.furnishButton) .identity div,.mast:has(.furnishButton) .planButton:not(.kitchenButton) span{display:none}
-  .mast:has(.furnishButton) .topActions{gap:4px}
-  .mast:has(.furnishButton) .planButton{padding-inline:6px}
 }
-@media(min-width:621px) and (max-width:980px){
+@media(min-width:621px) and (max-width:1024px){
   .app .mast:has(.furnishButton){display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px;padding:5px 10px}
   .mast:has(.furnishButton) .modes{grid-column:1/-1;grid-row:2}
   .mast:has(.furnishButton) .modes button{flex:1;padding:4px 8px}
@@ -111,7 +115,7 @@
 .glassPicker i{width:30px;height:16px;border-radius:3px;border:1px solid currentColor;background:var(--cp-surface)}
 .glassPicker [data-glass=frosted]{background:var(--cp-border)}
 .glassPicker [data-glass=reeded]{background:repeating-linear-gradient(90deg,var(--cp-surface) 0 2px,var(--cp-border-strong) 2px 4px)}
-@media(min-width:981px) and (max-width:1060px){
+@media(min-width:1025px) and (max-width:1180px){
   .app .mast .modes button,.app .mast .topActions .kitchenButton{padding-inline:5px;font-size:12px}
 }
 @media(min-width:621px) and (max-width:710px){

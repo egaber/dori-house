@@ -14,7 +14,28 @@ The tour opens [26-20 Main](./26-20_Main.pdf) in the ground-floor garden living 
 
 The earlier layouts compare kitchens, seating, entrances and stairs within the December placement model. The four switchback plans also share a different basement; the recessed entry study rotates the stair through all four floors. The original drawings show differences beyond the model.
 
-The new-build interiors keep the white linen sofas, oak floors and black window frames. Windows start bare; **Heights** can add linen curtains on concealed ground-floor tracks.
+The new-build interiors start with white linen sofas, oak floors and black window frames. **Styles** changes the finishes. **Heights** can add linen curtains on concealed ground-floor tracks.
+
+### Styles · compare designs in the house
+
+Open **Styles** on the Studio shelf or in the Classic toolbar. Choose a card to update the model without moving the camera. **View** takes you to the selected element; **Exterior** shows the building from outside.
+
+- **By designer** offers **25 coordinated looks** across **nine studios** and **eight style families**. Each card links to a reference Reel. A look replaces all Styles selections, not the plan, opening dimensions or furniture positions. Use **Browse elements** for the finishes used in that studio’s looks, or switch to **By element** to mix in other designs.
+- **By element** has **250 distinct designs** in **11 categories**. Select a category, then **Apply to**. For example, choose **Exterior cladding → Ground floor → Cedar rainscreen**, then **First floor → White board & batten**. Choose **Whole house** instead to use one material throughout. **Mixed finishes** means the targets differ. Unavailable targets are disabled.
+- Filter by designer or style family, or search within the category in English or Hebrew (try `שעם`, `עץ אלון`, `נירוסטה` or `נירית פרנקל`). On small screens expand **Filters & sources**. **Sources** lists references and a **Find similar** search for the current choice. The catalogue works offline; portfolios, Reels and Google Images searches in English and Hebrew need internet access and may require sign-in or verification.
+
+| Category | Choices | Apply to |
+|---|---:|---|
+| Exterior cladding / Interior walls / Flooring | 70 / 34 / 33 | Whole house or one floor; inside and outside wall faces are independent |
+| Windows / Full-height glazing | 28 shared profiles | Set each category separately for the house or one floor. The divisions move with sliding panels. |
+| Entrance doors / Interior doors | 10 / 12 | One or all entrances; room doors by floor, including framed satin and reeded glass |
+| Kitchen cabinets / Worktops | 25 / 11 | North (garden), South (front) or both. Change counters independently of fronts, islands and glazed display cabinets. |
+| Stairs & railings | 15 | All indoor flights or a level pair, identified by the lower floor. On Main this affects both houses. |
+| Sofas & armchairs | 12 | Whole house or one floor, including walnut-frame and low modular sofa shapes |
+
+Use **Undo style change** to switch between the last two selections while the panel is open. **Reset** clears just the targeted element; **Reset all styles** restores the underlying plan finishes. The address, **My plans** and exported JSON preserve the selections. For example, `?plan=main&styles=exterior.G.cedar~exterior.F.barn~glazing.G.belgian` combines two facades with divided ground-floor glazing.
+
+The regular room controls still work. Changing the north entry type or color takes over just that entrance. Choosing a global stair type or railing replaces the flight selections; changing the metal finish keeps them. Global worktop and armchair controls replace the corresponding counter and seating selections. The TV and stair feature walls keep their own controls.
 
 ### Main · south entrance and parking
 
@@ -318,7 +339,7 @@ In **Floor plan → Interactive model**, follow **UP** or **DN**. Solid lines sh
 Earlier layouts keep **Front**, **Side** and **Landing** for **Oak staircase**, **Stair profile** and **Upper staircase**. Changing a finish keeps the camera still.
 
 - **Stair type**: **Original** keeps the oak treads and risers over a stepped white underside. **Steel & oak** uses open risers, solid oak treads and black steel supports.
-- **Railing**: compare frameless **Glass** with polished edges and no top rail, and **Iron** with alternating straight rods and tall, round-ended loops. Diamond **Mesh** and **Vertical bars** remain available. All four work with either stair type.
+- **Railing**: compare frameless **Glass** with polished edges and no top rail, **Iron** with alternating rods and round-ended loops, diamond **Mesh**, vertical **Bars**, or oak **Slats** in a metal frame. All five work with either stair type. Try `?stairs=steel&railing=slats`.
 - **Metal finish**: choose **Black** (default), **White** or click the color swatch for a custom shade. This changes the railing or the glass fittings, not the oak or the black stair supports.
 - The selection applies to every indoor flight and its landing guards, including cutaways and photos. Only the earlier layouts have a separate outdoor basement stair; its concrete and round handrail do not change. Choices carry between plans; try `?stairs=steel&railing=glass` or `?railing=iron&railColor=825739`. The default is the original stair with black mesh.
 
@@ -436,6 +457,7 @@ npm run dev
 npm test
 npm run build
 npm run test:browser -- --main
+npm run test:browser -- --styles
 npm run test:browser
 npm run test:plan-editor
 npm run test:photo
@@ -445,6 +467,8 @@ npm run test:site
 `dev` is a local development server; it is **not** required to open the delivery. `build` type-checks and publishes the standalone HTML one directory above `viewer`. The browser smoke test uses Playwright Chromium or locally installed Chrome; set `CHROME_PATH` to an installed Chromium/Edge executable if necessary. Set `DORI_SCREENSHOTS` to an output directory to keep its screenshots.
 
 The `--main` scenario opens the file without a query string and checks both staircases, all four embedded drawings, the editor, saved plans and touch controls. The unflagged browser test starts on Alternate placement to exercise the earlier walkthrough.
+
+The `--styles` scenario checks previews, Hebrew search, reference links, visible 3D changes, scoped overrides, room controls, structural editing and JSON transfer to a fresh touch browser, all offline.
 
 After building, run `npm run test:browser -- --studio` for the Studio/Classic switch, camera and draft preservation, focus mode, viewpoint navigation and compact touch layouts. Run `npm run test:browser -- --reality` for offline rendering, graphics switching, edits and touch controls. Run `npm run test:photo -- --reality` for direct enhanced startup, opaque PNGs, Photo Studio and path tracing.
 
@@ -456,13 +480,16 @@ Run `npm run test:browser -- --heights` to compare eye levels, third-person walk
 
 - [`plans.ts`](./viewer/src/plans.ts): plan IDs, drawing indices and the default selection.
 - [`mainFloors.ts`](./viewer/src/mainFloors.ts) and [`levels.ts`](./viewer/src/levels.ts): Main's four layouts and the shared assembly of footprints, partitions, openings, views, dimensions and furniture.
+- [`designLibrary.ts`](./viewer/src/designLibrary.ts) and [`styleLooks.ts`](./viewer/src/styleLooks.ts): design catalogue, references, coordinated looks, selection scopes and share-link codec.
+- [`StylesPanel.tsx`](./viewer/src/StylesPanel.tsx), [`stylesPanel.css`](./viewer/src/stylesPanel.css) and [`StylePreview.tsx`](./viewer/src/StylePreview.tsx): search, filters, contextual viewpoints, material swatches and elevations.
+- [`styleMaps.ts`](./viewer/src/styleMaps.ts) and [`styleGeometry.ts`](./viewer/src/styleGeometry.ts): procedural surfaces, material bindings, wall-face classification and the glazing segments shared by the previews and 3D model.
 - [`HeightsPanel.tsx`](./viewer/src/HeightsPanel.tsx), [`homeDesign.ts`](./viewer/src/homeDesign.ts) and [`walker.ts`](./viewer/src/walker.ts): height controls, visitor scale, walking animation and follow camera.
 - [`gardenDesign.ts`](./viewer/src/gardenDesign.ts), [`ceiling.ts`](./viewer/src/ceiling.ts), [`homeGeometry.ts`](./viewer/src/homeGeometry.ts) and [`fixtures.ts`](./viewer/src/fixtures.ts): glazing presets, stepped ceilings, wall recesses, concealed curtains and lighting.
 - [`parking.ts`](./viewer/src/parking.ts), [`ParkingPanel.tsx`](./viewer/src/ParkingPanel.tsx) and [`street.ts`](./viewer/src/street.ts): Main driveway geometry, vehicle sizes, placement constraints, controls and 3D cars.
 - [`solar.ts`](./viewer/src/solar.ts) and [`SolarPanel.tsx`](./viewer/src/SolarPanel.tsx): sun position, Israeli civil time, garden orientation and interactive shadow controls.
 - [`daylight.ts`](./viewer/src/daylight.ts), [`reality.ts`](./viewer/src/reality.ts), [`reflections.ts`](./viewer/src/reflections.ts) and [`realityFilm.ts`](./viewer/src/realityFilm.ts): sky visibility, enhanced materials and shadows, mirrored views and HDR image processing.
 - [`stairAccess.ts`](./viewer/src/stairAccess.ts) and [`navigation.ts`](./viewer/src/navigation.ts): Main's six measured stair schedules, slab cuts, walking surfaces, stair elevations and collisions.
-- [`stairRails.ts`](./viewer/src/stairRails.ts): rail paths, landing guards, posts, brackets, cables, bars, glass panels and iron loops.
+- [`stairRails.ts`](./viewer/src/stairRails.ts): rail paths, landing guards, posts, brackets, cables, bars, glass panels, iron loops and oak slats.
 - [`architecture.ts`](./viewer/src/architecture.ts), [`interiors.ts`](./viewer/src/interiors.ts), [`bedroom.ts`](./viewer/src/bedroom.ts), [`garden.ts`](./viewer/src/garden.ts): building, furniture, primary suite and landscape rendering.
 - [`roof.ts`](./viewer/src/roof.ts): pitched attic section, gables, white timber and individual clay tiles. [`south.ts`](./viewer/src/south.ts) and [`patio.ts`](./viewer/src/patio.ts): south house layout and poolside furniture.
 - [`doors.ts`](./viewer/src/doors.ts): frames, hinged leaves, steel glazing and door motion.
@@ -497,6 +524,8 @@ included in the website artifact. Deployments are manual: rerun the workflow
 after pushing changes that should appear on the website.
 
 ## Asset credits
+
+**Styles** uses original procedural finishes and drawings. Studio looks are interpretations for this floor plan, not verified product specifications, replicas or an exhaustive archive. The viewer links to public examples and supplier galleries without embedding their photos or videos. Planted walls, mesh cladding and glass blocks use surface relief, not individual plants or openings through the wall.
 
 The wall finishes use Poly Haven's CC0 [Stone Wall](https://polyhaven.com/a/stone_wall) and [Wood Textured Concrete](https://polyhaven.com/a/wood_textured_concrete). The stone uses colour-graded diffuse, occlusion, normal and depth data. The concrete uses the scan turned horizontally, with board seams and form-tie impressions added. The maps are embedded locally.
 

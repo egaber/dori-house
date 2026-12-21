@@ -111,6 +111,12 @@ async function checkStudio(p){
   assert.equal(await appearance(),'studio');
   const clean=await state();
   await click('Switch to Classic');assert.equal(await appearance(),'classic');assert.deepEqual(await state(),clean);
+  const initialSize=p.viewportSize();
+  for(const width of [1100,1366,1920]){
+    await p.setViewportSize({...initialSize,width});
+    for(const name of ['Plan editor','Styles','Switch to Studio'])await reachableButton(p,name);
+  }
+  await p.setViewportSize(initialSize);
   await click('Switch to Studio');
   await click('Go to First floor');
   const stops=await view.locator('optgroup[label="First floor"] option').allTextContents();
@@ -443,6 +449,8 @@ async function checkStairOptions(p){
   assert.ok(different(closed,steel)>20);assert.equal(setting(p,'stairs'),'steel');
   await choose('Vertical bars');const bars=await renders(p,'steel-bars');
   assert.equal(setting(p,'railing'),'bars');assert.ok(different(steel,bars)>5);
+  await choose('Oak slats');assert.equal(setting(p,'railing'),'slats');
+  assert.ok(different(bars,await renders(p,'steel-slats'))>5);
   await choose('Iron');const iron=await renders(p,'steel-iron');
   assert.equal(setting(p,'railing'),'iron');assert.ok(different(iron,bars)>5);
   assert.equal(await stairOption(p,'Black').getAttribute('aria-pressed'),'true');
@@ -1488,6 +1496,179 @@ async function checkParking(p,mobile=false){
   await press(button(p,'Parking'));assert.equal(await cars.count(),2);
   assert.equal(await cars.first().getAttribute('transform'),position);
 }
+const stylesOnly=process.argv.includes('--styles');
+async function checkStyles(p){
+  const panel=p.locator('#styles-options'),view=p.locator('#viewpoint'),dialog=p.getByRole('dialog');
+  const click=name=>button(p,name).click(),pick=name=>button(panel,name).click();
+  const field=name=>panel.getByLabel(name,{exact:true});
+  const category=k=>field('Design category').selectOption(k),scope=s=>field('Apply to').selectOption(s);
+  const styles=()=>setting(p,'styles'),ready=()=>p.locator('main[data-ready=yes]').waitFor({timeout:loadTimeout});
+  const focus=()=>p.locator('[aria-controls=styles-options]:focus').waitFor();
+  const pressed=async name=>assert.equal(await button(panel,name).getAttribute('aria-pressed'),'true',name);
+  const cards=panel.locator('.styleGrid button'),status=panel.locator('.styleSelection [role=status]');
+  await click('Styles');
+  const options=await field('Design category').locator('option').evaluateAll(opts=>opts.map(o=>[o.value,Number(o.textContent.split('·').at(-1))]));
+  const choices=new Set();
+  for(const [key,count] of options){
+    await category(key);
+    await p.waitForFunction(()=>{
+      const c=document.querySelector('#styles-options .styleGrid canvas');
+      if(!c)return false;
+      const pixels=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+      return pixels[3]===255&&pixels.some((v,i)=>v!==pixels[i%4]);
+    });
+    const names=await cards.evaluateAll(items=>items.map(b=>b.getAttribute('aria-label')));
+    assert.equal(new Set(names).size,count,key);
+    for(const name of names)choices.add(name);
+    const links=await panel.locator('.styleLinks > a').evaluateAll(a=>a.map(el=>el.href));
+    assert.equal(links.length,2);
+    for(const [i,href] of links.entries()){
+      const u=new URL(href);assert.equal(u.hostname,'www.google.com');assert.equal(u.searchParams.get('udm'),'2');
+      assert.match(u.searchParams.get('q'),i?/[א-ת]/:/[a-z]/i);
+    }
+    assert.ok(await panel.locator('details a[href^="https://"]').count(),key);
+  }
+  assert.ok(choices.size>100);
+  await category('exterior');
+  const search=field('Search designs');
+  await search.fill('קיר ירוק');
+  assert.equal(await cards.count(),1);assert.equal(await cards.first().getAttribute('aria-label'),'Planted façade · mixed foliage');
+  await search.fill('עץ אלון');assert.equal(await cards.first().getAttribute('aria-label'),'Oak fins · narrow');
+  await search.fill('no-such-cladding');assert.equal(await cards.count(),0);
+  await pick('Clear filters');await pick('View');
+  assert.equal(await view.inputValue(),'In the garden');
+  const start=await pose(p),plain=await renders(p,'styles-plan');
+  await pick('English red brick');assert.equal(styles(),'exterior.GFAB.london');
+  const brick=await renders(p,'styles-all-brick');
+  assert.ok(different(plain,brick)>40,'Cladding should change the garden elevation');
+  await scope('G');await pick('Cedar rainscreen');await scope('F');await pick('White board & batten');
+  const split=styles();
+  assert.equal(split,'exterior.G.cedar~exterior.F.barn~exterior.AB.london');
+  assert.equal(await pose(p),start);
+  assert.ok(different(brick,await renders(p,'styles-two-storeys'))>30);
+  await pick('Reset selected element');assert.equal(styles(),'exterior.G.cedar~exterior.AB.london');
+  await pick('Undo style change');assert.equal(styles(),split);
+  await scope('all');assert.equal(await status.textContent(),'Mixed finishes');
+  await scope('B');await category('window');
+  assert.equal(await field('Apply to').inputValue(),'all');
+  assert.ok(await field('Apply to').locator('[value=B]').isDisabled());
+  await scope('G');await pick('View');await pick('Slim black · uninterrupted');
+  const clear=await renders(p,'styles-clear');
+  await search.fill('נירית פרנקל');await pick('Black iron · medallion');
+  assert.ok(different(clear,await renders(p,'styles-medallion'))>10,'The grille must appear in the window');
+  assert.match(await status.locator('a').getAttribute('href'),/frenkel\.nirit\/reel\//);
+  await panel.locator('details summary').click();
+  const similar=await panel.getByRole('link',{name:/Find similar/}).getAttribute('href');
+  assert.match(new URL(similar).searchParams.get('q'),/medallion/);
+  await pick('By designer');
+  const studios=panel.locator('.styleStudio');
+  assert.equal(await studios.count(),9);
+  const reels=await studios.evaluateAll(groups=>groups.flatMap(group=>{
+    const account=group.querySelector('.styleLinks a[href*="instagram.com"]').href;
+    return [...group.querySelectorAll('.styleGrid a')].map(a=>a.href.startsWith(account+'reel/')&&a.href);
+  }));
+  assert.ok(reels.every(Boolean));assert.equal(new Set(reels).size,await cards.count());
+  await field('Filter by designer').selectOption('frenkel.nirit');
+  await field('Style family').selectOption('classic');
+  assert.equal(await studios.count(),1);
+  await pick('Iron medallion');await pressed('Iron medallion');
+  assert.equal(styles().split('~').some(t=>t.endsWith('.cedar')),false);
+  await pick('Browse elements');
+  assert.equal(await field('Filter by designer').inputValue(),'frenkel.nirit');
+  await pressed('Black iron · medallion');
+  await field('Filter by designer').selectOption('');
+  await category('entry');await scope('S');await pick('View');
+  const glass=await renders(p,'styles-glazed-entry');
+  await pick('Sage · six lights');
+  assert.ok(different(glass,await renders(p,'styles-sage-entry'))>20);
+  await category('doors');await scope('F');await pick('View');
+  await pick('Oak frame · satin glass');const satin=await renders(p,'styles-satin-glass');
+  await search.fill('זכוכית סבתא');await pick('Graphite · reeded glass');
+  assert.ok(different(satin,await renders(p,'styles-reeded-glass'))>20);
+  await category('kitchen');await scope('N');await pick('View');
+  const display=await renders(p,'styles-glass-uppers');
+  await search.fill('נירוסטה');
+  assert.deepEqual(await cards.evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-label'))),['Satin stainless steel','Walnut & steel island']);
+  await pick('Satin stainless steel');
+  assert.ok(different(display,await renders(p,'styles-stainless'))>20);
+  await search.fill('ראטן');await pick('Forest frames & cane');
+  assert.ok(different(display,await renders(p,'styles-cane'))>20);
+  await search.fill('');await scope('S');await pressed('Spruce & oak · glass uppers');
+  await category('counter');await scope('S');await pick('Honed graphite');
+  await category('stairs');await scope('G');await pick('Open walnut · glass');
+  await pick('View');const clearRail=await renders(p,'styles-glass-rail');
+  await pick('Open oak · timber slats');assert.ok(different(clearRail,await renders(p,'styles-oak-slats'))>10);
+  await category('seating');await scope('G');await pick('View');
+  const bench=await renders(p,'styles-bench');
+  await pick('Low modular · oyster bouclé');
+  assert.ok(different(bench,await renders(p,'styles-modular'))>15);
+  const custom=styles();
+  assert.match(custom,/kitchen\.N\.reed~kitchen\.S\.display/);
+  assert.match(custom,/counter\.N\.arabescato~counter\.S\.grey/);
+  assert.match(custom,/stairs\.G\.fins/);
+  await p.keyboard.press('Escape');await focus();
+  await click('Switch to Classic');await click('Styles');
+  await pick('Reset all styles');assert.equal(styles(),null);
+  await pick('Undo style change');assert.equal(styles(),custom);
+  await pick('Exterior');await renders(p,'styles-exterior');
+  await pick('Close styles');await focus();await click('Switch to Studio');
+  await click('My plans');await dialog.getByLabel('Plan name').fill('Two palettes');
+  await button(dialog,'Save plan').click();await dialog.locator('.planSaved').waitFor();
+  const [download]=await Promise.all([p.waitForEvent('download'),button(dialog,'Export JSON').click()]);
+  const json=await readFile(await download.path());
+  await button(dialog,'Close dialog').click();
+  await p.reload({timeout:loadTimeout});await ready();assert.equal(styles(),custom);
+  await p.getByLabel('Plan option').selectOption('placement');
+  await p.waitForURL(u=>u.searchParams.get('plan')==='placement',{timeout:loadTimeout});await ready();
+  await click('My plans');await button(dialog,'Open Two palettes').click();
+  await p.waitForURL(u=>u.searchParams.get('plan')==='main',{timeout:loadTimeout});await ready();
+  assert.equal(styles(),custom);
+  await view.selectOption('Upper staircase');await click('Plan editor');
+  await p.locator('[data-cad="stair|s:FA:4770:11940"]').click();
+  const width=p.getByLabel('Flight width (cm)');
+  await width.fill('80');await width.press('Enter');await click('Back to 3D');
+  assert.equal(JSON.parse(setting(p,'model')).stairs['s:FA:4770:11940'].width,.80);
+  assert.equal(styles(),custom);await renders(p,'styles-rebuilt');
+  await click('Stairs');await stairOption(p,'White').click();assert.equal(styles(),custom);
+  await stairOption(p,'Iron').click();assert.doesNotMatch(styles(),/stairs\./);assert.equal(setting(p,'stairs'),'steel');
+  await stairOption(p,'Close stair options').click();
+  await view.selectOption('Garden kitchen');await click('Kitchen');await kitchen(p,'Veined marble').click();
+  assert.doesNotMatch(styles(),/counter\./);assert.match(styles(),/kitchen\.N\.reed/);
+  await kitchen(p,'Close kitchen options').click();
+  await click('Entry');const entry=p.locator('#entry-options');
+  await button(entry,'Front door').click();await button(entry,'Modern').click();
+  assert.equal(setting(p,'doorColor'),'walnut');assert.doesNotMatch(styles(),/entry\.[NSB]*N/);
+  assert.match(styles(),/entry\.S\.sage/);
+  assert.equal(await p.locator('.scene').evaluate(c=>c.getContext('webgl2').isContextLost()),false);
+  return {json,custom};
+}
+async function checkStylesTouch(p,{json,custom}){
+  const panel=p.locator('#styles-options'),toggle=panel.locator('.styleFilterToggle');
+  const tap=name=>button(p,name).tap(),pick=name=>button(panel,name).tap();
+  await tap('Styles');await panel.getByLabel('Design category').selectOption('window');
+  assert.ok(await panel.getByLabel('Apply to').locator('[value=A]').isDisabled());
+  await panel.getByLabel('Design category').selectOption('seating');await pick('Walnut frame · bench seat');
+  await pick('Close styles');await tap('Finishes');await tap('Upholstered');
+  assert.equal(setting(p,'styles'),null);
+  await p.keyboard.press('Escape');await tap('My plans');
+  await p.getByLabel('Plan file').setInputFiles({name:'palettes.json',mimeType:'application/json',buffer:json});
+  await p.waitForURL(u=>u.searchParams.get('plan')==='main',{timeout:loadTimeout});
+  await p.locator('main[data-ready=yes]').waitFor({timeout:loadTimeout});
+  assert.equal(setting(p,'styles'),custom);
+  for(const [width,height] of [[390,790],[568,320]]){
+    await p.setViewportSize({width,height});await (await reachableButton(p,'Styles')).tap();
+    assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+    await toggle.tap();await panel.getByLabel('Search designs').fill('scallop');
+    await toggle.tap();assert.equal(await panel.locator('.styleGrid button').count(),1);
+    await panel.getByLabel('Apply to').selectOption('G');await pick('Pearl scalloped siding');
+    assert.match(setting(p,'styles'),/exterior\.G\.scallops/);
+    await pick('View');await renders(p,`styles-touch-${width}`);
+    await (await reachableButton(p,'Close styles')).tap();
+    await p.locator('[aria-controls=styles-options]:focus').waitFor();
+    if(width===390)await tap('Switch to Classic');
+  }
+}
 const mainOnly=process.argv.includes('--main');
 async function checkMain(p){
   const plan=p.getByLabel('Plan option'),view=p.locator('#viewpoint'),dialog=p.getByRole('dialog');
@@ -1523,7 +1704,7 @@ async function checkMain(p){
   const start=await pose(p),oak=await renders(p,'main-oak');
   await choose('Steel & oak');
   assert.ok(different(oak,await renders(p,'main-steel'))>20);
-  for(const [label,value] of [['Vertical bars','bars'],['Iron','iron'],['Glass','glass'],['Mesh',null]]){
+  for(const [label,value] of [['Vertical bars','bars'],['Iron','iron'],['Oak slats','slats'],['Glass','glass'],['Mesh',null]]){
     await choose(label);assert.equal(setting(p,'railing'),value);
     assert.equal(await stairOption(p,label).getAttribute('aria-pressed'),'true');
     assert.equal(await pose(p),start);
@@ -1611,6 +1792,12 @@ const editorOnly=process.argv.includes('--editor');
 const realityOnly=process.argv.includes('--reality');
 const studioOnly=process.argv.includes('--studio');
 async function run(){
+  if(stylesOnly){
+    const desktop=await open({},false,'?plan=main&ceiling=ground&stools=20,15,30,10,25,5');
+    const saved=await checkStyles(desktop.page);await desktop.ctx.close();
+    const phone=await open({viewport:{width:390,height:790},isMobile:true,hasTouch:true});
+    await checkStylesTouch(phone.page,saved);await phone.ctx.close();return;
+  }
   if(heightsOnly){
     const desktop=await open({},false,'?plan=main');
     await checkHeights(desktop.page);await desktop.ctx.close();
@@ -1628,7 +1815,14 @@ async function run(){
       assert.ok(await row.evaluate(el=>el.scrollWidth<=el.clientWidth));
       await button(row,'02').tap();assert.equal(await p.locator('#viewpoint').inputValue(),`${home} stair arrival`);
     }
-    await renders(p,'main-phone');await phone.ctx.close();return;
+    await renders(p,'main-phone');
+    await p.setViewportSize({width:568,height:320});
+    const rail=p.getByRole('group',{name:'Railing',exact:true});
+    assert.ok(await p.locator('#stair-options').evaluate(el=>el.scrollWidth<=el.clientWidth));
+    assert.ok(await rail.evaluate(el=>el.scrollWidth<=el.clientWidth&&
+      new Set([...el.querySelectorAll('button')].map(b=>b.offsetTop)).size===1));
+    await stairOption(p,'Oak slats').tap();assert.equal(setting(p,'railing'),'slats');
+    await phone.ctx.close();return;
   }
   if(parkingOnly){
     const desktop=await open({},false,'?plan=main&view=parking');
@@ -2093,7 +2287,8 @@ async function run(){
 try{
   await run();
   assert.deepEqual(problems,[]);assert.deepEqual([...requests],[]);
-  if(heightsOnly)console.log('Passed: offline Heights, eye level, third-person walking, clearance, glazing, ceiling, LEDs, curtains, persistence and Studio/Classic touch controls.');
+  if(stylesOnly)console.log('Passed: offline Styles, source and Reel links, scope, visible 3D changes, traditional controls, structural editing, named plans, JSON transfer and touch layouts.');
+  else if(heightsOnly)console.log('Passed: offline Heights, eye level, third-person walking, clearance, glazing, ceiling, LEDs, curtains, persistence and Studio/Classic touch controls.');
   else if(mainOnly)console.log('Passed: offline Main default, both staircases, four drawings, finishes, bridge, editing, saved plan, historical switch and touch.');
   else if(parkingOnly)console.log('Passed: offline Main parking, models, movement, tandem drag, removal, restore, drawing, reload, historic plan switch and touch.');
   else if(solarOnly)console.log('Passed: offline seasonal and hourly shadows, Israel time, north calibration, restoration, Insane Reality, photo export and touch controls.');

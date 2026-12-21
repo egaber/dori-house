@@ -1,7 +1,7 @@
 import { footprint,groundClearCm,inside,wallRect } from './plan';
 import type { Gap,Item,Level,Rect,Wall } from './plan';
 
-// The north house front door, G11 on the east wall. G08 and the basement door keep their paneled leaves.
+// The north house front door, G11 on the east wall. Styles can also dress the other entrances.
 export const doorStyles=[
   ['paneled','Paneled','Charred oak with two framed panels and a long brass pull'],
   ['rustic','Rustic','Country plank door with a six-light window and iron strap hinges'],

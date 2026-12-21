@@ -4,7 +4,7 @@ import { AdditiveBlending,Box3,BoxGeometry,DoubleSide,Group,Mesh,PerspectiveCame
 import { byId,layouts,levels } from '../src/levels';
 import { designSettings,initialDesign,selectedPlan } from '../src/options';
 import { inside,pools,type Rect } from '../src/plan';
-import { gardenFront,openingsFor,visibleWalls } from '../src/gardenDesign';
+import { gardenFront,isGardenIsland,openingsFor,visibleWalls } from '../src/gardenDesign';
 import { changeOpening,emptyVariations } from '../src/edits';
 import { eyeHeight } from '../src/homeDesign';
 import { ceilingPlan } from '../src/ceiling';
@@ -14,9 +14,14 @@ import { buildWalker,walkCamera } from '../src/walker';
 import { Picker } from '../src/measure';
 import { EYE,ceilingSupport,floorTiles,landingGuards,move,soffit,stairs,standing,walkLimits,type Pose } from '../src/navigation';
 import { downlights,fixtures } from '../src/fixtures';
-import { piecesFor,type Offset } from '../src/furniture';
+import { pieceKey,piecesFor,type Offset } from '../src/furniture';
 import { placementTest } from '../src/furnitureSpace';
-import { buildFlight,buildLevel,landingRails } from '../src/architecture';
+import { buildFlight,buildGardenFront,buildLevel,landingRails } from '../src/architecture';
+import { cabinetAt } from '../src/cabinets';
+import { catalogue } from '../src/designLibrary';
+import { positionDoors } from '../src/doors';
+import { divisions,envelope,grille,indoors } from '../src/styleGeometry';
+import { StylePaints } from '../src/styleMaps';
 import { flightLines,landingLine } from '../src/stairRails';
 import { editStair } from '../src/cadEdit';
 import { applyModelEdits,levelElements,noEdits,setGapEdit,validModelEdits,writeModelEdits } from '../src/structure';
@@ -101,6 +106,123 @@ test('Main glazing follows the bare ceiling unless a window has its own height',
       assert.deepEqual(unchanged(visibleWalls(g,'plan',d).flatMap(w=>w.gaps)),unchanged(base));
     }
   }finally{applyModelEdits(noEdits);}
+});
+
+test('wall finishes separate the two faces, floors and detached basement well walls',()=>{
+  const p=testPalette(),paints=new StylePaints({});
+  const ground=envelope(byId.G,p,paints),upper=envelope(byId.F,p,paints),basement=envelope(byId.B,p,paints);
+  const garden=byId.G.walls.find(w=>w.gaps.some(g=>g.id==='G01'))!;
+  assert.notEqual(ground.inner,ground.outer);
+  assert.notEqual(ground.outer,upper.outer);
+  assert.equal(ground.side(garden,6,16.16),ground.outer);
+  assert.equal(ground.side(garden,6,15.94),ground.inner);
+  const well=byId.B.walls.find(w=>w.line===17.54)!;
+  assert.ok(indoors(byId.B,3,15));
+  assert.equal(basement.side(well,3,17.44),p.plaster);
+  assert.equal(basement.side(well,3,17.64),p.plaster);
+});
+
+test('divisions fit narrow panes and the moving grille clears G03 without a fixed bar in the passage',()=>{
+  for(const {division} of catalogue.glazing)for(const [w,h] of [[.17,.35],[.60,1.5],[4,2.95]]){
+    const members=divisions(division,w,h);
+    assert.equal(members.length>0,division!=='clear',division);
+    for(const [x,y,X,Y] of members){
+      assert.ok([x,X].every(v=>v>=-1e-8&&v<=w+1e-8)&&[y,Y].every(v=>v>=-1e-8&&v<=h+1e-8),division);
+      assert.ok((y<Y||y===Y&&x<X)&&Math.hypot(X-x,Y-y)>.001,division);
+    }
+  }
+  const p=testPalette(),paints=new StylePaints({}),skin=envelope(byId.G,p,paints);
+  const front=buildGardenFront(byId.G,p,initialDesign,skin)!;
+  const opening=front.full.plan,frame=paints.bind(p.coal,'glazing','G');
+  const ray=(x:number,z:number)=>new Raycaster(new Vector3(x,z,-15.5),new Vector3(0,0,-1),0,1).intersectObjects(meshes(opening),false);
+  for(const [id,rail] of [['belgian',2.95/5],['medallion',2.95*.43]] as const){
+    const old=opening.getObjectByName('Sliding garden panel');
+    paints.select({glazing:{G:id}});
+    front.select('plan',undefined,initialDesign);
+    const panel=opening.getObjectByName('Sliding garden panel')!;
+    assert.notEqual(panel,old);
+    const bars=meshes(panel).find(m=>m.material===frame)!;
+    assert.ok(ray(8.61,rail).some(hit=>hit.object===bars));
+    if(id==='medallion')assert.ok(ray(8.61,2.74+1.42*.068).some(hit=>hit.object===bars));
+    assert.ok(front.position(true,8.61,16));
+    near(panel.position.x,1.42);
+    for(const x of [8,8.61,9.20])for(const z of [rail,1.50,2.84])assert.equal(ray(x,z).length,0);
+    assert.ok(ray(10.03,rail).some(hit=>hit.object===bars));
+    front.position(true,8.61,13);
+    near(panel.position.x,0);
+  }
+});
+
+test('curved and diagonal glazing bars stop at the cut plane, including the thickness of the stock',()=>{
+  const wall=byId.G.walls.find(w=>w.gaps.some(g=>g.id==='G03'))!,material=testPalette().coal;
+  for(const style of catalogue.glazing.filter(f=>['diamond','arch','roundels','medallion','bullseye','kite','gothic','craftsman','artisan','victorian'].includes(f.division))){
+    const b=new Batch();
+    grille(b,wall,7.90,9.32,.18,1.08,.99,{style,material});
+    const section=b.finish(style.name);
+    near(new Box3().setFromObject(section,true).max.y,.99);
+    for(const m of meshes(section))m.geometry.dispose();
+  }
+});
+
+test('live door and cabinet replacements keep pivots, moving trim and both islands’ worktop bindings',()=>{
+  const p=testPalette(),g=byId.G;
+  const plain=buildLevel(g,p,'upholstered',initialDesign);
+  const hinges=(model:typeof plain)=>model.doors.map(d=>[d.kind,d.center,d.pivots.length]);
+  const original=hinges(plain);
+  plain.group.traverse(o=>{if(o instanceof Mesh)o.geometry.dispose();});
+  const island=g.items.find(isGardenIsland)!,key=pieceKey(g,island);
+  const offset:Offset=[8,-7,15,95],stools=[20,15,30,10,25,5];
+  const design={...initialDesign,ceiling:'ground' as const,gypsumDrop:25,stools,furniture:{...emptyVariations(),A:{[key]:offset}}};
+  const paints=new StylePaints({doors:{G:'ink'}}),model=buildLevel(g,p,'upholstered',design,paints);
+  const old=model.kitchen!.group;
+  const positions=()=>{
+    const group=model.kitchen!.group;
+    model.kitchen!.select(design);model.arrange(design);model.group.updateMatrixWorld(true);
+    const garden=group.getObjectByName('Garden island')!;
+    assert.equal(garden.userData.furniture,key);
+    near(garden.position.x,island.x+.08);near(-garden.position.z,island.y-.07);
+    const parts=[garden,...stools.map((_,i)=>garden.getObjectByName(`Oak stool ${i+1}`)!)];
+    const pendants:Object3D[]=[];
+    group.traverse(o=>{if(o.userData.suspended)pendants.push(o);});
+    assert.ok(pendants.length);
+    for(const light of pendants)near(new Box3().setFromObject(light).max.y,2.70);
+    return [...parts,...pendants].map(part=>part.getWorldPosition(new Vector3()));
+  };
+  const startPositions=positions();
+  model.kitchen!.place({...design,stools:initialDesign.stools});
+  stools.forEach((pull,i)=>{
+    const tucked=old.getObjectByName(`Oak stool ${i+1}`)!.getWorldPosition(new Vector3());
+    near(tucked.distanceTo(startPositions[i+1]),pull/100*.95);
+  });
+  model.kitchen!.place(design);
+  const before=paints.book;
+  paints.select({doors:{G:'blue'},entry:{S:'petrol',N:'sage'},kitchen:{N:'jade',S:'white'}});
+  model.selectStyles(before,design);
+  assert.deepEqual(hinges(model),original);
+  assert.equal(old.parent,null);
+  assert.deepEqual(positions(),startPositions);
+  for(const d of model.doors){
+    const [x,y]=d.axis==='x'?[d.center,d.line]:[d.line,d.center];
+    positionDoors(model.doors,true,x,y);
+    for(const q of d.pivots)near(q.mesh.rotation.y,q.closed+q.swing);
+  }
+  const kitchen=model.kitchen!;
+  for(const worktop of ['marble','quartz'] as const){
+    kitchen.select({...design,worktop});
+    const base=worktop==='marble'?p.marble:p.paleQuartz;
+    for(const [wing,name] of [['N','Garden island'],['S','South island']] as const){
+      const island=meshes(kitchen.group.getObjectByName(name)!);
+      assert.ok(island.some(m=>m.material===paints.bind(base,'counter',wing)));
+      assert.ok(!island.some(m=>m.material===paints.bind(base,'counter',wing==='N'?'S':'N')));
+    }
+  }
+  const face=meshes(kitchen.group).find(m=>m.material===paints.bind(p.sage,'kitchen','N')&&cabinetAt(m)?.motion.kind==='drawer')!;
+  const drawer=cabinetAt(face)!;
+  assert.ok(drawer.motion.kind==='drawer');
+  const start=face.getWorldPosition(new Vector3());
+  drawer.set(1);
+  near(face.getWorldPosition(new Vector3()).distanceTo(start),drawer.motion.depth);
+  model.group.traverse(o=>{if(o instanceof Mesh)o.geometry.dispose();});
 });
 
 test('live Heights moves the glazing, infill, sliders, ceiling and pendants independently',()=>{
@@ -311,7 +433,7 @@ test('each ground-floor stair shortcut looks at its flight before any wall or ca
 });
 
 test('both stair finishes meet the walking surfaces, landing frames and upper thresholds with each railing',()=>{
-  const p=testPalette(),rails=['mesh','bars','glass','iron'] as const;
+  const p=testPalette(),rails=['mesh','bars','glass','iron','slats'] as const;
   for(const s of stairs){
     const flight=buildFlight(s,p);
     flight.group.traverse(o=>{
@@ -323,6 +445,7 @@ test('both stair finishes meet the walking surfaces, landing frames and upper th
         const live=meshes(flight.group),has=(m:Mesh['material'])=>live.some(o=>o.material===m);
         assert.equal(has(p.plaster),style==='original');assert.equal(has(p.black),style==='steel');
         assert.equal(has(p.glass),rail==='glass');assert.ok(has(p.stairRail));
+        assert.equal(has(p.brushedOak),rail==='slats');
       }
       const live=meshes(flight.group),steel=live.filter(o=>o.material===p.black);
       for(const [k,t] of s.steps.entries()){
@@ -359,6 +482,7 @@ test('both stair finishes meet the walking surfaces, landing frames and upper th
       const live=meshes(landing.groups[rail]);
       assert.ok(live.length&&live.every(m=>m.geometry.getAttribute('position').array.every(Number.isFinite)));
       assert.equal(live.some(m=>m.material===p.glass),rail==='glass');
+      assert.equal(live.some(m=>m.material===p.brushedOak),rail==='slats');
     }
   }
 });

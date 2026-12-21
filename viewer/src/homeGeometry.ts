@@ -15,12 +15,13 @@ import { entryCubbies,furnish } from './interiors';
 import { sillOf,wallParts } from './plan';
 import type { Level } from './plan';
 import type { Palette } from './materials';
+import type { Envelope } from './styleGeometry';
 
-export function buildCeilingSlab(l:Level,b:Batch,p:Palette,top:number,mode:Ceiling='none'){
+export function buildCeilingSlab(l:Level,b:Batch,p:Palette,top:number,mode:Ceiling='none',skin?:Envelope){
   const plan=ceilingPlan(l,mode);
   const regions=plan.zones.map(({r,drop})=>({r,mat:p.roof,bottom:l.clear-drop}));
   if(top>l.clear)for(const {r} of floorTiles(l,true))regions.push({r,mat:p.roof,bottom:l.clear});
-  b.plates(regions,l.clear,top,p.roof);
+  b.plates(regions,l.clear,top,p.roof,skin?(x,y)=>skin.onEdge(x,y)?skin.cap:p.roof:undefined);
   return plan;
 }
 export function buildCeilingChoices(l:Level,p:Palette){

@@ -1,6 +1,8 @@
 import { Group,Mesh } from 'three';
 import { Batch } from './batch';
-import { islandDrawers,frontIsland,fruitDish,hangingLight,induction,slab,spinPendant,top,wallRun,wineCooler,cup,tower,tallCabinets } from './kitchen';
+import { cabinetTrim,islandDrawers,frontIsland,fruitDish,hangingLight,induction,slab,spinPendant,top,wallRun,wineCooler,cup,tower,tallCabinets,type CabinetDetail } from './kitchen';
+import { selected } from './designLibrary';
+import type { StylePaints } from './styleMaps';
 import { eastBank,withEastKitchen } from './eastKitchen';
 import { moves,pieceKey,shifted,type Arrangement } from './furniture';
 import type { HomeDesign } from './homeDesign';
@@ -13,7 +15,7 @@ import { counterStool,placeFurniture } from './seating';
 
 const under=top-slab,toe=.099;
 
-function display(b:Batch,l:number,r:number,y:number,p:Palette){
+function display(b:Batch,l:number,r:number,y:number,p:Palette&CabinetDetail){
   const w=r-l,x=(l+r)/2,h=under-toe;
   b.box(x,y+.195,toe,w,.016,h,p.litOak);
   for(const side of [-1,1])b.box(x+side*(w/2-.009),y+.09,toe,.018,.217,h,p.brushedOak);
@@ -31,7 +33,7 @@ function display(b:Batch,l:number,r:number,y:number,p:Palette){
     b.turned(l+w*(.53+.16*j),v,.118+.017*k,[[0,0],[.048,0],[.083,.023],[.081,.030],[.046,.011],[0,.011]],p.porcelain,24);
   for(let j=0;j<4;j++){
     const X=l+w*(.105+.115*j);
-    for(let k=0;k<3;k++)b.turned(X,v,.379+.039*k,[[0,0],[.042,.002],[.060,.019],[.068,.058],[.064,.061],[.042,.015],[0,.011]],j%2?p.sage:p.chalk,24);
+    for(let k=0;k<3;k++)b.turned(X,v,.379+.039*k,[[0,0],[.042,.002],[.060,.019],[.068,.058],[.064,.061],[.042,.015],[0,.011]],j%2?p.tableware??p.sage:p.chalk,24);
     cup(b,l+w*(.538+.111*j),v,.379,1.18,p,j%2?p.pine:p.porcelain);
   }
   for(let j=0;j<Math.floor((w-.10)/.115);j++){
@@ -54,7 +56,7 @@ function reeded(b:Batch,l:number,r:number,y:number,p:Palette){
   for(let j=0;j<count;j++)b.box(l+(j+.5)*pitch,y-.006,toe,pitch-.003,.023,under-toe-.004,p.brushedOak,.009);
 }
 
-function islandPanels(body:Group,p:Palette,fit:{start:number;displayEnd:number;last:number;face:number;back:number;cookEnd:number;d:number},stoneUV?:(x:number,y:number,z:number)=>Pt){
+function islandPanels(body:Group,p:Palette&CabinetDetail,fit:{start:number;displayEnd:number;last:number;face:number;back:number;cookEnd:number;d:number},stoneUV?:(x:number,y:number,z:number)=>Pt){
   const {start,displayEnd,last,face,back,cookEnd,d}=fit;
   const variant=(name:string,make:(b:Batch)=>void)=>{
     const b=new Batch();make(b);const model=b.finish(name);body.add(model);return model;
@@ -69,7 +71,11 @@ function islandPanels(body:Group,p:Palette,fit:{start:number;displayEnd:number;l
   };
   const panel=variant('Oak fronts',b=>{
     const n=Math.round((displayEnd-start)/.52),dw=(displayEnd-start)/n;
-    for(let j=0;j<n;j++)b.box(start+(j+.5)*dw,face-.011,toe+.003,dw-.004,.022,under-toe-.006,p.brushedOak,.002);
+    for(let j=0;j<n;j++){
+      const x=start+(j+.5)*dw;
+      b.box(x,face-.011,toe+.003,dw-.004,.022,under-toe-.006,p.brushedOak,.002);
+      cabinetTrim(b,x,face-.022,toe+.004,dw-.006,under-toe-.008,p.brushedOak,p);
+    }
   });
   const flutes=variant('Fluted fronts',b=>reeded(b,start,displayEnd,face,p));
   const vitrine=variant('Glass display',b=>display(b,start,displayEnd,face,p));
@@ -97,12 +103,20 @@ function southKitchen(l:Level,p:Palette,group:Group,nodes:Map<Item,Group>){
   return islandPanels(base,p,{start:left,displayEnd:right,face:front,back,last:w/2,cookEnd:i.w/2,d:i.d});
 }
 
-export function buildGardenKitchen(l:Level,p:Palette,nodes=new Map<Item,Group>()){
+function paletteFor(base:Palette,wing:'N'|'S',paints?:StylePaints):Palette&CabinetDetail{
+  if(!paints)return base;
+  return {...base,profile:selected(paints.book,'kitchen',wing)?.profile,tableware:base.sage,
+    sage:paints.bind(base.sage,'kitchen',wing),brushedOak:paints.bind(base.brushedOak,'kitchen',wing,'island'),
+    insert:paints.bind(base.brushedOak,'kitchen',wing,'insert'),
+    paleQuartz:paints.bind(base.paleQuartz,'counter',wing),marble:paints.bind(base.marble,'counter',wing)};
+}
+export function buildGardenKitchen(l:Level,palette:Palette,nodes=new Map<Item,Group>(),paints?:StylePaints){
   const i=l.items.find(isGardenIsland);
   if(!i)return;
+  const p=paletteFor(palette,'N',paints),south=paletteFor(palette,'S',paints);
   const group=new Group(),base=new Group(),fixed=new Batch();
   group.name='Ground floor kitchens';base.name='Garden island';
-  const selectSouth=southKitchen(l,p,group,nodes);
+  const selectSouth=southKitchen(l,south,group,nodes);
   const key=pieceKey(l,i);
   group.add(base);
   base.position.set(i.x,0,-i.y);base.rotation.y=i.a*Math.PI/180;
@@ -167,8 +181,11 @@ export function buildGardenKitchen(l:Level,p:Palette,nodes=new Map<Item,Group>()
     const chair=prototype.clone();chair.name=`Oak stool ${j+1}`;chair.rotation.y=seat.a*Math.PI/180;
     base.add(chair);return chair;
   });
-  const tops:Mesh[]=[];
-  group.traverse(o=>{if(o instanceof Mesh&&o.material===p.paleQuartz)tops.push(o);});
+  const tops:{mesh:Mesh;finishes:Palette}[]=[];
+  group.traverse(o=>{
+    if(o instanceof Mesh&&(o.material===p.paleQuartz||o.material===south.paleQuartz))
+      tops.push({mesh:o,finishes:o.material===p.paleQuartz?p:south});
+  });
   const place=(d:GroundOptions&Arrangement&Partial<Pick<GardenDesign,'stools'>>)=>{
     if(storage){
       const {x,y}=eastBank(d);
@@ -181,7 +198,7 @@ export function buildGardenKitchen(l:Level,p:Palette,nodes=new Map<Item,Group>()
   const select=(d:GardenDesign&Partial<HomeDesign>&GroundOptions&Arrangement)=>{
     place(d);
     runs[0].visible=!d.kitchenSwap;runs[1].visible=!!d.kitchenSwap;
-    for(const m of tops)m.material=d.worktop==='marble'?p.marble:p.paleQuartz;
+    for(const {mesh,finishes} of tops)mesh.material=d.worktop==='marble'?finishes.marble:finishes.paleQuartz;
     selectGarden(d);selectSouth?.(d);
   };
   return {group,select,place};

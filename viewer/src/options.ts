@@ -11,6 +11,7 @@ import { readFrontDoor } from './frontDoor';
 import { eastDoorAt,eastKitchenView,eastRun,readEastKitchen,worktopSpan,worktopView } from './eastKitchen';
 import { readNorthDining } from './northDining';
 import { defaultParking,readParking } from './parking';
+import { readStyles } from './designLibrary';
 import { parkingAbove,parkingApproach,southPorch } from './south';
 import { roofStyle } from './roofFloor';
 import type { RailFinish } from './materials';
@@ -37,12 +38,13 @@ export const activePlan=referencePlan.id==='north-tv'?options[0]:referencePlan;
 const east=selectedPlan.id==='east';
 export const switchbackPlan=activePlan.id!=='placement'&&!mainPlan;
 export const parkingUnreadable=mainPlan&&readParking(selection.get('parking'))===null;
+export const stylesUnreadable=readStyles(selection)===null;
 export function designSettings(params:URLSearchParams){
   const doorDesign=readFrontDoor(params);
   return {...readDesign(params,selectedPlan.id),...readEntry(params),...readHeights(params),...readPergola(params),...doorDesign,
     ...readEastKitchen(params,east,doorDesign),openWest:switchbackPlan&&params.get('westWall')==='off',
     ...(central||sketch||mainPlan?defaultLiving:readLiving(params)),...readNorthDining(params,selectedPlan.id),
-    parking:mainPlan?readParking(params.get('parking'))??defaultParking:defaultParking,
+    styles:readStyles(params)??{},parking:mainPlan?readParking(params.get('parking'))??defaultParking:defaultParking,
     centralTv:northTv||central&&params.get('centralTv')==='on',tvHeight:central?readTvHeight(params):tvHeightRange.max};
 }
 export const initialDesign=designSettings(selection);
@@ -65,10 +67,10 @@ export function readRailFinish(value:string|null):RailFinish{
 }
 export const initialRail=readRailFinish(selection.get('railColor')??selection.get('mesh'));
 export type StairStyle='original'|'steel';
-export type Railing='mesh'|'bars'|'glass'|'iron';
+export type Railing='mesh'|'bars'|'glass'|'iron'|'slats';
 export const initialStairs:StairStyle=selection.get('stairs')==='steel'?'steel':'original';
 const railing=selection.get('railing');
-export const initialRailing:Railing=railing==='glass'||railing==='bars'||railing==='iron'?railing:'mesh';
+export const initialRailing:Railing=railing==='glass'||railing==='bars'||railing==='iron'||railing==='slats'?railing:'mesh';
 export const initialChairs=selection.get('chairs')==='sling'?'sling':'upholstered';
 export type TvWall='original'|'stone'|'concrete';
 export type StairWall='plaster'|'concrete';

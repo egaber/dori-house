@@ -36,6 +36,9 @@ import type { Item, Level, Wall, Gap, Pt, Rect } from './plan';
 import { footprint,inside,wallParts,wallRect,sillOf } from './plan';
 import type { Palette } from './materials';
 import { paneGlass } from './materials';
+import { selected,type Seat,type Styles } from './designLibrary';
+import { envelope,grille,indoors,type Envelope } from './styleGeometry';
+import type { StylePaints } from './styleMaps';
 
 function porch(b:Batch,w:Wall,g:Gap,p:Palette){
   const alongX=w.axis==='x',{sign,lamp}=porchSide(w,g),face=w.line+sign*w.t/2,center=g.at+g.w/2,out=alongX?sign:-1;
@@ -54,15 +57,16 @@ function porch(b:Batch,w:Wall,g:Gap,p:Palette){
 
 // Split only the stair-facing side of this solid. No second skin, changed
 // stair clearances, or concrete on the reverse side of a shared partition.
-export function stairPartition(b:Batch,w:Wall,r:Rect,bottom:number,top:number,p:Pick<Palette,'plaster'|'exposedConcrete'>){
+export function stairPartition(b:Batch,w:Wall,r:Rect,bottom:number,top:number,p:Pick<Palette,'plaster'|'exposedConcrete'>,skin?:Envelope){
   const face=w.stairFace,lo=r[w.axis],hi=w.axis==='x'?r.X:r.Y;
-  if(!face||face.hi<=lo||face.lo>=hi){b.block(r,bottom,top-bottom,p.plaster);return;}
-  const cuts=[lo,...[face.lo,face.hi].filter(v=>v>lo&&v<hi),hi];
+  if(!skin&&(!face||face.hi<=lo||face.lo>=hi)){b.block(r,bottom,top-bottom,p.plaster);return;}
+  const breaks=[...skin?.cuts(w)??[],...face?[face.lo,face.hi]:[]];
+  const cuts=[lo,...new Set(breaks.filter(v=>v>lo+.00001&&v<hi-.00001)),hi].sort((a,b)=>a-b);
   const strips=cuts.slice(1).map((end,j)=>({r:wallRect(w,cuts[j],end),mat:p.plaster}));
   b.plates(strips,bottom,top,p.plaster,(x,y)=>{
     const along=w.axis==='x'?x:y,across=w.axis==='x'?y:x;
-    const facing=(across-w.line)*face.side>w.t/4;
-    return facing&&along>=face.lo&&along<=face.hi?p.exposedConcrete:p.plaster;
+    if(face&&(across-w.line)*face.side>w.t/4&&along>=face.lo&&along<=face.hi)return p.exposedConcrete;
+    return skin?.side(w,x,y)??p.plaster;
   });
 }
 function terraceGlass(b:Batch,w:Wall,top:number,p:Palette){
@@ -76,21 +80,22 @@ function terraceGlass(b:Batch,w:Wall,top:number,p:Palette){
     b.block(wallRect(w,lo,hi,.017),top-.004,.004,p.glassEdge);
   }
 }
-function walls(l:Level,b:Batch,p:Palette,cap:number,sections:Wall[]){
+function walls(l:Level,b:Batch,p:Palette,cap:number,sections:Wall[],skin?:Envelope){
   const roof=l.main&&l.id==='A'&&cap>=l.clear?vault(l):undefined;
   for(const w of sections){
     if(w.guard==='glass'){
       terraceGlass(b,w,Math.min(w.height??l.clear,cap),p);
       continue;
     }
-    for(const s of roof?wallParts(w,roof.soffit(roof.ridge)):enclosureParts(l,w)){
+    const parts=roof?wallParts(w,roof.soffit(roof.ridge)):enclosureParts(l,w);
+    for(const s of parts){
       let top=Math.min(cap,s.top);
       if(roof&&s.type==='wall'&&s.top>=l.clear){
         top=Math.min(l.clear,roof.soffit(s.bounds.x),roof.soffit(s.bounds.X));
-        gable(b,p,roof,s.bounds,Math.max(top,s.bottom));
+        gable(b,p,roof,s.bounds,Math.max(top,s.bottom),w,skin);
       }
       if(top<=s.bottom)continue;
-      if(s.type==='wall')stairPartition(b,w,s.bounds,s.bottom,top,p);
+      if(s.type==='wall')stairPartition(b,w,s.bounds,s.bottom,top,p,skin);
       else b.block(s.bounds,s.bottom,top-s.bottom,paneGlass(p,s.glass));
       if(s.type==='wall' && s.bottom===0){
         const r=s.bounds,edge=.011;
@@ -103,18 +108,32 @@ function walls(l:Level,b:Batch,p:Palette,cap:number,sections:Wall[]){
     for(const g of w.gaps){
       if(g.leaf&&g.leaf!=='entrance'){
         if(w===welcomeWall&&cap>g.h)continue;
-        interiorFrame(b,w,g,l.clear,cap,p);
+        interiorFrame(b,w,g,l.clear,cap,g.leaf==='concealed'||!skin?p:skin.room);
         continue;
       }
       // A doorless opening added in the plan editor has plain plaster returns.
       if(!g.leaf&&!g.id)continue;
-      const lo=g.at,hi=g.at+g.w,s=sillOf(g),top=s+g.h, jamb=g.leaf==='entrance'?.04:Math.min(.035,g.h/4),mat=g.leaf==='entrance'?p.black:p.coal;
+      const frame=g.leaf?undefined:skin?.frame(g);
+      const lo=g.at,hi=g.at+g.w,s=sillOf(g),top=s+g.h;
+      const jamb=g.leaf==='entrance'?.04:Math.min(frame?frame.style.bar*1.45:.035,g.h/4,g.w/4),mat=g.leaf==='entrance'?p.black:frame?.material??p.coal;
       const panoramic=g.id?.startsWith('Panorama');
       bar(lo,lo+jamb,g.id?.078:w.t+.017,s,g.h,mat);bar(hi-jamb,hi,g.id?.078:w.t+.017,s,g.h,mat);
       bar(lo,hi,g.id?.078:w.t+.017,top-jamb,jamb,mat);
       if(g.leaf==='entrance'){
         bar(lo,hi,w.t+.006,s,.014,p.bronze);
         if(l.id==='G'&&cap>top)porch(b,w,g,p);
+      }else if(frame){
+        bar(lo,hi,g.slider?.102:.083,s,g.pass||g.slider?.012:Math.min(.032,jamb),mat);
+        if(g.slider)bar(lo,hi,.102,top-.040,.040,mat);
+        // Use the actual panes, not the opening: a partially open door must stay unobstructed.
+        for(const part of parts)if(part.type==='glass'){
+          const a=part.bounds[w.axis],z=w.axis==='x'?part.bounds.X:part.bounds.Y;
+          if(a<lo-.0001||z>hi+.0001)continue;
+          const half=frame.style.bar/2;
+          if(a>lo+.001)bar(a-half,a+half,.04,s,g.h,mat);
+          if(z<hi-.001)bar(z-half,z+half,.04,s,g.h,mat);
+          grille(b,w,a,z,part.bottom,part.top,cap,frame);
+        }
       }else if(g.slider){
         bar(lo,hi,.102,s,.012,mat);
         bar(lo,hi,.102,top-.040,.040,mat);
@@ -140,11 +159,13 @@ function walls(l:Level,b:Batch,p:Palette,cap:number,sections:Wall[]){
     }
   }
 }
-function slidingPanel(wall:Wall,gap:Gap,p:Palette,name:string){
+function slidingPanel(wall:Wall,gap:Gap,p:Palette,name:string,skin?:Envelope){
   const {lo,hi,right}=gap.slider!;
   const center=(lo+hi)/2,width=hi-lo,leaf=new Batch();
+  const frame=skin?.frame(gap),profile=frame?.material??p.gunmetal;
   leaf.box(center,wall.line-.028,.012,width,.012,gap.h-.052,paneGlass(p,gap.glass));
-  for(const edge of [lo,hi])leaf.box(edge,wall.line-.028,.012,.017,.027,gap.h-.052,p.gunmetal);
+  for(const edge of [lo,hi])leaf.box(edge,wall.line-.028,.012,frame?.style.bar??.017,.027,gap.h-.052,profile);
+  if(frame)grille(leaf,{...wall,line:wall.line-.028},lo,hi,0,gap.h,gap.h,frame,true);
   for(const side of [-1,1]){
     const at=wall.line-.028,handle=right?lo+.04:hi-.04;
     for(const h of [.90,1.27])leaf.rod(handle,at,h,handle,at+side*.044,h,.007,p.gunmetal);
@@ -164,23 +185,24 @@ function releaseSection(section:Group){
   section.clear();
 }
 
-export function buildGardenFront(l:Level,p:Palette,initial:Arrangement&GroundOptions&{glazing?:Glazing}={}){
+export function buildGardenFront(l:Level,p:Palette,initial:Arrangement&GroundOptions&{glazing?:Glazing}={},skin?:Envelope){
   if(!gardenFront(l,'plan').length)return;
   const panels=new Map<Glazing,ReturnType<typeof slidingPanel>>();
   const signatures=new Map<Glazing,string>();
   let selected:Glazing='plan';
   let design:Arrangement&GroundOptions={};
+  const signature=(front:Wall[])=>JSON.stringify(front)+(skin?.signature()??'');
   function make(mode:Glazing,cap:number,front=gardenFront(l,mode)){
     const batch=new Batch();
-    walls(l,batch,p,cap,front);
+    walls(l,batch,p,cap,front,skin);
     const group=batch.finish(`Garden glazing: ${mode}`);
     if(cap===l.clear){
-      signatures.set(mode,JSON.stringify(front));panels.delete(mode);
+      signatures.set(mode,signature(front));panels.delete(mode);
     }
     if(cap===l.clear)for(const wall of front){
       const gap=wall.gaps.find(g=>g.slider);
       if(!gap)continue;
-      const panel=slidingPanel(wall,gap,p,'Sliding garden panel');
+      const panel=slidingPanel(wall,gap,p,'Sliding garden panel',skin);
       panels.set(mode,panel);group.add(panel.slider);
     }
     return group;
@@ -195,7 +217,7 @@ export function buildGardenFront(l:Level,p:Palette,initial:Arrangement&GroundOpt
   function select(mode:Glazing,cm=worktopSpan.min,d:Arrangement&GroundOptions={}){
     design={furniture:d.furniture,centralTv:d.centralTv??design.centralTv,tvHeight:d.tvHeight,glazingDrop:d.glazingDrop};
     const front=gardenFront(l,mode,cm,design);
-    if(signatures.get(mode)!==JSON.stringify(front)){
+    if(signatures.get(mode)!==signature(front)){
       for(const [group,cap] of [[full[mode],l.clear],[cut[mode],.99]] as const){
         const next=make(mode,cap,front);
         separateGlass(next);releaseSection(group);group.add(...next.children);
@@ -210,13 +232,13 @@ export function buildGardenFront(l:Level,p:Palette,initial:Arrangement&GroundOpt
   select(initial.glazing??'plan',initial.worktopWindow,initial);
   return {full,cut,select,selectTv,position};
 }
-export function buildSouthPanels(walls:Wall[],p:Palette){
-  return walls.flatMap(w=>w.gaps.filter(g=>g.slider).map(g=>slidingPanel(w,g,p,`South slider ${g.id}`)));
+export function buildSouthPanels(walls:Wall[],p:Palette,skin?:Envelope){
+  return walls.flatMap(w=>w.gaps.filter(g=>g.slider).map(g=>slidingPanel(w,g,p,`South slider ${g.id}`,skin)));
 }
 
 const glazed=(wall:Wall)=>wall.gaps.some(g=>g.id&&!g.leaf);
 // Keep the slot of a solid infill even if the last window in its wall is deleted.
-function editableFacades(l:Level,p:Palette,base:Wall[],full:Group,cut:Group){
+function editableFacades(l:Level,p:Palette,base:Wall[],full:Group,cut:Group,skin?:Envelope){
   const panels:ReturnType<typeof buildSouthPanels>=[];
   const sections=base.flatMap((wall,index)=>{
     if(!glazed(wall))return [];
@@ -224,28 +246,29 @@ function editableFacades(l:Level,p:Palette,base:Wall[],full:Group,cut:Group){
     full.add(high);cut.add(low);
     return [{index,high,low,signature:'',panels:buildSouthPanels([],p)}];
   });
-  let last:ReturnType<typeof openingEdits>|undefined,lastDrop=0;
+  let last:ReturnType<typeof openingEdits>|undefined,lastDrop=0,lastFrame='';
   function select(d:Arrangement&GroundOptions){
     const edits=openingEdits(d),drop=l.id==='G'?d.glazingDrop??0:0;
-    if(edits===last&&drop===lastDrop)return;
+    const frame=skin?.signature()??'';
+    if(edits===last&&drop===lastDrop&&frame===lastFrame)return;
     const effective=permanentWalls(l,d);
     panels.length=0;
     for(const section of sections){
-      const wall=effective[section.index],signature=JSON.stringify(wall.gaps);
+      const wall=effective[section.index],signature=JSON.stringify(wall.gaps)+frame;
       if(signature!==section.signature){
         for(const [parent,cap] of [[section.high,l.clear],[section.low,.99]] as const){
           const batch=new Batch();
-          walls(l,batch,p,cap,[wall]);
+          walls(l,batch,p,cap,[wall],skin);
           releaseSection(parent);parent.add(batch.finish(`Opening wall ${l.id}/${section.index}`));
         }
-        section.panels=buildSouthPanels([wall],p);
+        section.panels=buildSouthPanels([wall],p,skin);
         for(const unit of section.panels)section.high.add(unit.slider);
         separateGlass(section.high);separateGlass(section.low);
         section.signature=signature;
       }
       panels.push(...section.panels);
     }
-    last=edits;lastDrop=drop;
+    last=edits;lastDrop=drop;lastFrame=frame;
   }
   return {panels,select};
 }
@@ -326,7 +349,7 @@ export function landingRails(l:Level,p:Palette){
   for(const g of Object.values(rails.groups))g.position.set(-l.offset[0],0,l.offset[1]);
   return rails;
 }
-function buildFloor(l:Level,p:Palette){
+function buildFloor(l:Level,p:Palette,paints?:StylePaints,skin?:Envelope){
   const floor=new Batch(),surfaces=l.openBelow?floorTiles(l):floors.get(l.id)!;
   for(const t of surfaces){
     if(t.finish==='grate'){
@@ -338,25 +361,31 @@ function buildFloor(l:Level,p:Palette){
   const rim=(u:number,v:number)=>{
     if(l.openBelow&&inside(l.openBelow,u,v))return v===bridgeDeck.Y?p.black:p.plaster;
     const x=u+l.offset[0],y=v+l.offset[1];
-    return openings.some(r=>x>=r.x-.00001&&x<=r.X+.00001&&y>=r.y-.00001&&y<=r.Y+.00001)?p.plaster:p.concrete;
+    if(openings.some(r=>x>=r.x-.00001&&x<=r.X+.00001&&y>=r.y-.00001&&y<=r.Y+.00001))return p.plaster;
+    return skin?.onEdge(u,v)?skin.slab:p.concrete;
   };
-  floor.plates(surfaces.flatMap(t=>t.finish==='grate'?[]:[{r:t.r,mat:p[t.finish]}]),-.195,0,p.concrete,rim);
+  floor.plates(surfaces.flatMap(({r,finish})=>{
+    if(finish==='grate')return [];
+    const mat=p[finish],interior=finish==='oakFloor'||finish==='limestone'||finish==='stairOak'||
+      finish==='concrete'&&indoors(l,(r.x+r.X)/2,(r.y+r.Y)/2);
+    return [{r,mat:paints&&interior?paints.bind(mat,'floor',l.id):mat}];
+  }),-.195,0,p.concrete,rim);
   if(l.openBelow){
     const {x,X,Y}=bridgeDeck;
-    floor.box((x+X)/2,Y+.006,-.038,X-x,.012,.038,p.stairOak,.002);
+    floor.box((x+X)/2,Y+.006,-.038,X-x,.012,.038,paints?.bind(p.stairOak,'floor',l.id)??p.stairOak,.002);
   }
   return floor.finish(l.openBelow?'Oak bedroom bridge and floors':'Finish floors');
 }
-function buildCeiling(l:Level,p:Palette,mode:Ceiling){
+function buildCeiling(l:Level,p:Palette,mode:Ceiling,skin?:Envelope){
   const roof=new Batch();
   downlights(l,roof,p,mode);
   if(l.id==='A'){
-    tiledVault(roof,l,p);
+    tiledVault(roof,l,p,skin);
     return roof.finish('Clay tile roof and exposed white timber vault');
   }
   const next=({B:'G',G:'F',F:'A'} as const)[l.id];
   const ceilingTop=byId[next].ffl-l.ffl-.195;
-  const plan=buildCeilingSlab(l,roof,p,ceilingTop,mode);
+  const plan=buildCeilingSlab(l,roof,p,ceilingTop,mode,skin);
   buildCurtains(l,roof,p,plan);
   if(l.openAbove){
     // The recessed north entrance is outdoors. Keep its canopy below the high window.
@@ -366,20 +395,20 @@ function buildCeiling(l:Level,p:Palette,mode:Ceiling){
   }
   return roof.finish(l.openAbove?'Double-height ceiling':'Ceiling and roof');
 }
-function looseModel(i:Item,p:Palette,clear:number,name:string){
+function looseModel(i:Item,p:Palette,clear:number,name:string,sofa?:Seat['sofa']){
   const b=new Batch();
-  furnish(b,{...i,x:0,y:0,a:0},p,clear);
+  furnish(b,{...i,x:0,y:0,a:0},p,clear,sofa);
   const model=b.finish(name);
   placeFurniture(model,i);
   return model;
 }
-function buildSouthSeating(p:Palette,clear:number,style:ArmchairStyle,nodes:Map<Item,Group>){
+function buildSouthSeating(p:Palette,clear:number,style:ArmchairStyle,nodes:Map<Item,Group>,sofa?:Seat['sofa']){
   const group=new Group();group.name='South living room';
   const chairs=southSeating.filter(i=>i.k==='entryArmchair');
   const pair=buildArmchairs(chairs,p,style);
   chairs.forEach((i,j)=>nodes.set(i,pair.roots[j]));
   for(const i of southSeating)if(i.k!=='entryArmchair'){
-    const model=looseModel(i,p,clear,`South living room: ${i.k}`);
+    const model=looseModel(i,p,clear,`South living room: ${i.k}`,sofa);
     nodes.set(i,model);group.add(model);
   }
   group.add(pair.group);
@@ -390,14 +419,14 @@ function buildSouthSeating(p:Palette,clear:number,style:ArmchairStyle,nodes:Map<
   select(defaultSetback,style);
   return {group,select};
 }
-function buildNorthSeating(l:Level,p:Palette,style:ArmchairStyle,design:LivingDesign,nodes:Map<Item,Group>){
+function buildNorthSeating(l:Level,p:Palette,style:ArmchairStyle,design:LivingDesign,nodes:Map<Item,Group>,sofa?:Seat['sofa']){
   const room=livingRoom(l,defaultLiving),group=new Group();
   const armchairs=buildArmchairs(room.chairs,p,style);
   room.chairs.forEach((i,j)=>nodes.set(i,armchairs.roots[j]));
   group.add(armchairs.group);
   // Keep the geometry in local coordinates so spacing and layout changes only move the pieces.
   const parts=(['sofa','rug','table'] as const).map(key=>{
-    const model=looseModel(room[key],p,l.clear,`North living room: ${key}`);
+    const model=looseModel(room[key],p,l.clear,`North living room: ${key}`,sofa);
     nodes.set(room[key],model);
     group.add(model);
     return {key,model};
@@ -438,10 +467,10 @@ function buildCentralWall(l:Level,p:Palette,mode:Ceiling){
   }
   return {group,lights,select,fitLights};
 }
-function buildWestSide(l:Level,p:Palette,full:Group,cut:Group,group:Group){
+function buildWestSide(l:Level,p:Palette,full:Group,cut:Group,group:Group,skin?:Envelope){
   const westPartition=westWallFor(l),westRim=westRimFor(l);
   const panel=(parent:Group,height:number)=>{
-    const b=new Batch();walls(l,b,p,height,[westPartition]);
+    const b=new Batch();walls(l,b,p,height,[westPartition],skin);
     const wall=b.finish('West stair wall');parent.add(wall);return wall;
   };
   const panels=[panel(full,10),panel(cut,.99)];
@@ -456,14 +485,19 @@ function buildWestSide(l:Level,p:Palette,full:Group,cut:Group,group:Group){
     rim.select(railing);run.select(railing);
   }};
 }
-export function buildLevel(l:Level,p:Palette,style:ArmchairStyle='upholstered',design:EntryDesign&Arrangement&GroundOptions&Partial<PergolaDesign&LivingDesign>&{glazing?:Glazing}=defaultEntry){
+export function buildLevel(l:Level,p:Palette,style:ArmchairStyle='upholstered',design:EntryDesign&Arrangement&GroundOptions&Partial<PergolaDesign&LivingDesign>&{glazing?:Glazing}=defaultEntry,paints?:StylePaints){
   const shell=new Batch(),short=new Batch(),decor=new Batch(),outside=new Batch();
   const nodes=new Map<Item,Group>();
+  const skin=paints&&envelope(l,p,paints);
+  const upholstery=paints?{...p,whiteLinen:paints.bind(p.whiteLinen,'seating',l.id),sand:paints.bind(p.sand,'seating',l.id),
+    rose:paints.bind(p.rose,'seating',l.id),sling:paints.bind(p.sling,'seating',l.id)}:p;
+  const seat=selected(paints?.book??{},'seating',l.id);
+  style=seat?.chair??style;
   const loft=l.main&&l.id==='A'?vault(l):undefined;
   const fitMedia=new Map<Item,(pose:Item)=>void>();
   const shared=layouts.bridge[l.id],permanent=permanentWalls(shared);
   const fixed=permanent.filter(w=>!glazed(w));
-  walls(l,shell,p,10,fixed);walls(l,short,p,.99,fixed);
+  walls(l,shell,p,10,fixed,skin);walls(l,short,p,.99,fixed,skin);
   const seats=l.items.filter(i=>i.k==='entryArmchair'&&!southSeating.includes(i));
   for(const i of shared.items){
     // Fittings removed in the plan editor are omitted; loose pieces hide when arranged.
@@ -471,17 +505,18 @@ export function buildLevel(l:Level,p:Palette,style:ArmchairStyle='upholstered',d
     if('mountCm' in i&&i.k!=='outlet')continue;
     if(northEntry(l,i)||northSeat(l,i))continue;
     if(southSeating.includes(i)||i.k==='entryArmchair'||(l.id==='G'&&(i.k==='island'||i.k==='kitchen'||(i.k==='fridge'&&i.fit==='tower'))))continue;
+    const finishes=i.k==='sofa'||i.k==='lounge'||i.k==='armchair'?upholstery:p;
     if(loft&&i.k==='media'&&movable(i)){
       const unit=atticMedia(i,l.clear,p);
       const fit=(pose:Item)=>unit.fit(loft.cabinetHeight(footprint(pose))/(pose.editScale??1));
       fitMedia.set(i,fit);fit(i);
       placeFurniture(unit.group,i);nodes.set(i,unit.group);
-    }else if(movable(i))nodes.set(i,looseModel(i,p,l.clear,`${l.id}: ${i.k}`));
-    else furnish(patioItems.includes(i)?outside:decor,i,p,l.clear);
+    }else if(movable(i)||i.k==='sofa')nodes.set(i,looseModel(i,finishes,l.clear,`${l.id}: ${i.k}`,seat?.sofa));
+    else furnish(patioItems.includes(i)?outside:decor,i,finishes,l.clear);
   }
   const group=new Group(), full=shell.finish('Full-height walls'),cut=short.finish('Section at 0.99 m'),ceiling=new Group(), furniture=decor.finish('Interiors');
   let ceilingMode:Ceiling=design;
-  const floor=buildFloor(l,p),roof=buildCeiling(l,p,ceilingMode);
+  const floor=buildFloor(l,p,paints,skin),roof=buildCeiling(l,p,ceilingMode,skin);
   // Visible from upstairs too, even when indoor furniture is culled.
   const patio=outside.finish('Poolside seating and outdoor kitchen');
   if(l.id==='G')group.add(patio);
@@ -489,29 +524,30 @@ export function buildLevel(l:Level,p:Palette,style:ArmchairStyle='upholstered',d
   ceiling.add(roof);
   const landing=landingRails(l,p);
   if(landing)group.add(...Object.values(landing.groups));
-  const living=sideLiving(l)?buildNorthSeating(l,p,style,{...defaultLiving,...design},nodes):undefined;
+  const living=sideLiving(l)?buildNorthSeating(l,upholstery,style,{...defaultLiving,...design},nodes,seat?.sofa):undefined;
   // Armchairs outside the north seating preset, including plan editor copies.
   const loose=living?seats.filter(i=>!northSeat(l,i)):seats;
-  const extra=loose.length?buildArmchairs(loose,p,style):undefined;
+  const extra=loose.length?buildArmchairs(loose,upholstery,style):undefined;
   if(extra){
     loose.forEach((i,j)=>nodes.set(i,extra.roots[j]));
     furniture.add(extra.group);
   }
   if(living)furniture.add(living.group);
   const armchairs=living&&extra?{...living.armchairs,select:(chairs:ArmchairStyle)=>{living.armchairs.select(chairs);extra.select(chairs);}}:living?.armchairs??extra;
-  const kitchen=buildGardenKitchen(l,p,nodes),gardenWall=buildGardenFront(l,p,design);
+  let kitchen=buildGardenKitchen(l,p,nodes,paints);
+  const gardenWall=buildGardenFront(l,p,design,skin);
   if(kitchen)furniture.add(kitchen.group);
   if(gardenWall){
     full.add(...Object.values(gardenWall.full));
     cut.add(...Object.values(gardenWall.cut));
   }
-  const facades=editableFacades(shared,p,permanent,full,cut),southPanels=facades.panels;
+  const facades=editableFacades(shared,p,permanent,full,cut,skin),southPanels=facades.panels;
   facades.select(design);
   const dining=l.id==='G'?buildSouthDining(p,l.clear):undefined;
   if(dining)furniture.add(dining.group);
   const northDining=l.id==='G'?buildNorthDining(p,l.sketch||l.main):undefined;
   if(northDining)furniture.add(northDining.group);
-  const seating=l.id==='G'?buildSouthSeating(p,l.clear,style,nodes):undefined;
+  const seating=l.id==='G'?buildSouthSeating(upholstery,l.clear,style,nodes,seat?.sofa):undefined;
   if(seating)furniture.add(seating.group);
   const central=l.central?buildCentralWall(l,p,ceilingMode):undefined;
   if(central){furniture.add(central.group);ceiling.add(central.lights);}
@@ -520,24 +556,36 @@ export function buildLevel(l:Level,p:Palette,style:ArmchairStyle='upholstered',d
     furniture.add(tv.group);
     return {tv,south:i===southHearth};
   });
-  const west=hasWestWall(l)?buildWestSide(l,p,full,cut,group):undefined;
+  const west=hasWestWall(l)?buildWestSide(l,p,full,cut,group,skin):undefined;
   const stairFaces=[...full.children,...cut.children,...(west?.panels.flatMap(q=>q.children)??[])].filter((o):o is Mesh=>o instanceof Mesh&&o.material===p.exposedConcrete);
   function selectWalls(tvWall:TvWall,stairWall:StairWall,southTv:TvWall='concrete',centralTv=false,openWest=false,railing:Railing='mesh',tvHeight?:number){
     gardenWall?.selectTv(centralTv,tvHeight);
     central?.select(centralTv,tvWall,tvHeight);
     west?.select(openWest,railing);
     for(const {tv,south} of surrounds)tv.select(south?southTv:tvWall);
-    for(const face of stairFaces)face.material=stairWall==='concrete'?p.exposedConcrete:p.plaster;
+    for(const face of stairFaces)face.material=stairWall==='concrete'?p.exposedConcrete:skin?.inner??p.plaster;
   }
   selectWalls('original','plaster','concrete',design.centralTv,design.openWest,undefined,design.tvHeight);
   group.add(floor,full,cut,ceiling,furniture);group.position.set(l.offset[0],l.ffl,-l.offset[1]);
   cut.visible=false;group.name=l.name;
-  const doors=buildDoors({...l,walls:l.walls.filter(w=>w!==welcomeWall&&!isFrontWall(l,w))},p);
   const officeOnly:Group[]=[],bridgeOnly:Group[]=[];
-  for(const door of doors)for(const pivot of door.pivots){
-    full.add(pivot.mesh);
-    if(door.kind==='belgian')officeOnly.push(pivot.mesh);
+  const hinged=new Group(),officeLeaf=new Group();
+  full.add(hinged,officeLeaf);officeOnly.push(officeLeaf);
+  const wing=l.id==='B'?'B':'S';
+  const doors:ReturnType<typeof buildDoors>=[];
+  let ordinary=0;
+  function fitDoors(){
+    const book=paints?.book??{},entry=selected(book,'entry',wing);
+    const next=buildDoors({...l,walls:l.walls.filter(w=>w!==welcomeWall&&!isFrontWall(l,w))},p,skin&&{
+      room:skin.room,profile:selected(book,'doors',l.id)?.profile,
+      entry:entry&&paints?{style:entry.style,steel:p.steel,material:paints.bind(p.charredOak,'entry',wing),satin:p.frosted}:undefined,
+    });
+    releaseSection(hinged);releaseSection(officeLeaf);
+    doors.splice(0,ordinary,...next);ordinary=next.length;
+    for(const door of next)for(const pivot of door.pivots)(door.kind==='belgian'?officeLeaf:hinged).add(pivot.mesh);
+    separateGlass(hinged);separateGlass(officeLeaf);
   }
+  fitDoors();
   let entry:ReturnType<typeof buildEntry>|undefined;
   function selectEntry(design:EntryDesign){
     if(l.id!=='G')return;
@@ -554,10 +602,14 @@ export function buildLevel(l:Level,p:Palette,style:ArmchairStyle='upholstered',d
   // The front door wall is rebuilt with its door, like the entry storage.
   let front:ReturnType<typeof buildFrontEntrance>;
   let frontKey='';
+  const frontSignature=(d:FrontDoorDesign&Arrangement&GroundOptions)=>
+    JSON.stringify(frontEntrance(shared,d)?.wall.gaps??[])+(skin?.signature()??'')+(paints?.book.entry?.N??'');
   function selectDoor(d:FrontDoorDesign&Arrangement&GroundOptions,colorOnly=false){
-    if(colorOnly&&front){front.paint(d.doorColor);return;}
-    frontKey=JSON.stringify(frontEntrance(shared,d)?.wall.gaps??[]);
-    const next=buildFrontEntrance(shared,p,d,(b,cap,ws)=>walls(l,b,p,cap,ws));
+    const option=selected(paints?.book??{},'entry','N');
+    const effective=option?{...d,doorColor:option.tone,doorStyle:option.style}:d;
+    if(colorOnly&&front){front.paint(effective.doorColor);return;}
+    frontKey=frontSignature(d);
+    const next=buildFrontEntrance(shared,p,effective,(b,cap,ws)=>walls(l,b,p,cap,ws,skin));
     if(front){
       doors.splice(doors.indexOf(front.door),1);
       front.dispose();
@@ -568,7 +620,7 @@ export function buildLevel(l:Level,p:Palette,style:ArmchairStyle='upholstered',d
   selectDoor({...defaultFrontDoor,...design});
   function selectOpenings(d:FrontDoorDesign&Arrangement&GroundOptions){
     facades.select(d);
-    if(front&&frontKey!==JSON.stringify(frontEntrance(shared,d)?.wall.gaps??[]))selectDoor(d);
+    if(front&&frontKey!==frontSignature(d))selectDoor(d);
   }
   let pergola:ReturnType<typeof buildPergola>|undefined;
   function selectPergola(d:PergolaDesign,tintOnly=false){
@@ -580,11 +632,11 @@ export function buildLevel(l:Level,p:Palette,style:ArmchairStyle='upholstered',d
   }
   if(design.pergola)selectPergola({...defaultPergola,...design});
   const guard=l.id==='F'?buildGuards([{line:landingLine(bridgeGuard),side:0}],p):undefined;
-  const openRoof=l.id==='G'?buildCeiling(shared,p,ceilingMode):undefined;
+  const openRoof=l.id==='G'?buildCeiling(shared,p,ceilingMode,skin):undefined;
   if(guard){
     // The office front can be removed or reshaped in the plan editor.
     const front=new Batch(),section=new Batch(),office=l.walls.includes(officeFront)?[officeFront]:[];
-    walls(l,front,p,10,office);walls(l,section,p,.99,office);
+    walls(l,front,p,10,office,skin);walls(l,section,p,.99,office,skin);
     const work=new Group();work.name='Office desks';
     for(const i of officeDesks){
       const desk=looseModel(i,p,l.clear,'Office desk');
@@ -592,7 +644,7 @@ export function buildLevel(l:Level,p:Palette,style:ArmchairStyle='upholstered',d
     }
     const screen=front.finish('Office glazing'),low=section.finish('Office section');
     full.add(screen);cut.add(low);furniture.add(work);
-    const span=buildFloor(shared,p);
+    const span=buildFloor(shared,p,paints,skin);
     span.add(...Object.values(guard.groups));group.add(span);
     officeOnly.push(floor,screen,low,work);bridgeOnly.push(span);
   }else if(openRoof){
@@ -604,11 +656,37 @@ export function buildLevel(l:Level,p:Palette,style:ArmchairStyle='upholstered',d
     guard?.select(railing);
   }
   selectOffice('office','mesh');
-  for(const [source,node] of nodes)node.userData.furniture=pieceKey(l,source);
   if(dining)dining.group.userData.furniture=southSet;
   if(northDining)northDining.group.userData.furniture=northSet;
   const pendants:Group[]=[];
-  furniture.traverse(o=>{if(o instanceof Group&&o.userData.suspended)pendants.push(o);});
+  function indexFurniture(){
+    for(const [source,node] of nodes)if(movable(source))node.userData.furniture=pieceKey(l,source);
+    pendants.length=0;
+    furniture.traverse(o=>{if(o instanceof Group&&o.userData.suspended)pendants.push(o);});
+  }
+  indexFurniture();
+  function selectStyles(before:Styles,d:FrontDoorDesign&Arrangement&GroundOptions){
+    if(!paints)return;
+    const after=paints.book;
+    selectOpenings(d);
+    if(selected(before,'doors',l.id)?.profile!==selected(after,'doors',l.id)?.profile||
+      (l.id==='G'||l.id==='B')&&selected(before,'entry',wing)?.style!==selected(after,'entry',wing)?.style)fitDoors();
+    const sofa=selected(after,'seating',l.id)?.sofa;
+    if(sofa!==selected(before,'seating',l.id)?.sofa){
+      // Keep the original pivot, its saved transform and the furniture pick key.
+      for(const [i,node] of nodes)if(i.k==='sofa'){
+        const next=looseModel(i,upholstery,l.clear,node.name,sofa);
+        separateGlass(next);releaseSection(node);node.add(...next.children);
+      }
+    }
+    if(kitchen&&(['N','S'] as const).some(w=>
+      (selected(before,'kitchen',w)?.profile??'slab')!==(selected(after,'kitchen',w)?.profile??'slab'))){
+      kitchen.group.removeFromParent();releaseSection(kitchen.group);
+      kitchen=buildGardenKitchen(l,p,nodes,paints);
+      if(kitchen){separateGlass(kitchen.group);furniture.add(kitchen.group);}
+      indexFurniture();
+    }
+  }
   function fitPendants(){
     const {dropAt}=ceilingPlan(l,ceilingMode);
     for(const light of pendants){
@@ -625,7 +703,7 @@ export function buildLevel(l:Level,p:Palette,style:ArmchairStyle='upholstered',d
     ceilingMode=mode;
     // Preserve the groups toggled by selectOffice and the separate cinema and fireplace fixtures.
     for(const [parent,level] of [[roof,l],[openRoof,shared]] as const){
-      const next=buildCeiling(level,p,mode);
+      const next=buildCeiling(level,p,mode,skin);
       releaseSection(parent);parent.add(...next.children);
     }
     central?.fitLights(mode);
@@ -647,7 +725,7 @@ export function buildLevel(l:Level,p:Palette,style:ArmchairStyle='upholstered',d
     kitchen?.place(d);
     fitPendants();
   }
-  return {group,full,cut,ceiling,furniture,doors,armchairs,kitchen,dining,northDining,seating,living,gardenWall,southPanels,landing,selectWalls,selectOffice,selectCeiling,selectEntry,selectDoor,selectOpenings,selectPergola,arrange};
+  return {group,full,cut,ceiling,furniture,doors,armchairs,get kitchen(){return kitchen;},dining,northDining,seating,living,gardenWall,southPanels,landing,selectWalls,selectOffice,selectCeiling,selectEntry,selectDoor,selectOpenings,selectStyles,selectPergola,arrange};
 }
 export function buildFlight(s:Stair,p:Palette,max=Infinity){
   const original=stairsMesh(s,p,max,false);
@@ -662,6 +740,9 @@ export function buildFlight(s:Stair,p:Palette,max=Infinity){
   select('original','mesh');
   return {group,select};
 }
-export function buildStairs(p:Palette){
-  return stairs.map(s=>({s,full:buildFlight(s,p),cut:buildFlight(s,p,byId[s.lower].ffl+.99)}));
+export function buildStairs(p:Palette,paints?:StylePaints){
+  return stairs.map(s=>{
+    const finishes=paints&&!s.exterior?{...p,stairOak:paints.bind(p.stairOak,'stairs',s.lower),oakFloor:paints.bind(p.oakFloor,'stairs',s.lower)}:p;
+    return {s,full:buildFlight(s,finishes),cut:buildFlight(s,finishes,byId[s.lower].ffl+.99)};
+  });
 }

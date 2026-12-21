@@ -10,6 +10,7 @@ import { eastGlassWidth,eastKitchenGlass,eastKitchenView,eastTravel,islandShift,
 import type { FrontDoorDesign } from './frontDoor';
 import { isDeleted,moves,openingEdits,openingKey,scaleOf,type Arrangement } from './edits';
 import { pieceKey } from './furniture';
+import { selected,type Styles } from './designLibrary';
 
 interface Visibility {label:string;on:boolean;toggle:()=>void}
 export function SwitchHeading({label,on,toggle,disabled,children}:Visibility&{disabled?:boolean;children:React.ReactNode}){
@@ -23,7 +24,7 @@ export function SwitchHeading({label,on,toggle,disabled,children}:Visibility&{di
 }
 
 export function FinishSwitch<T extends string|number>({label,options,value,select,view,samples,detail,children,visibility,below}:{
-  label:string; options:[T,string,string?][]; value:T; select:(choice:T)=>void; view?:()=>void; children?:React.ReactNode;
+  label:string; options:[T,string,string?][]; value:T|undefined; select:(choice:T)=>void; view?:()=>void; children?:React.ReactNode;
   samples?:ReadonlyMap<T,string>; detail?:string;
   visibility?:Visibility;below?:React.ReactNode;
 }){
@@ -140,7 +141,7 @@ function EastStorage({design,select,visit}:{
   </div>;
 }
 export function KitchenPanel({design,select,visit,close,south=false}:{
-  design:GardenDesign&EastKitchenDesign&FrontDoorDesign&CentralDesign&Arrangement&HeightDesign;select:(d:Partial<GardenDesign&EastKitchenDesign>,gesture?:object)=>void;visit:(name:string)=>void;close:()=>void;south?:boolean;
+  design:GardenDesign&EastKitchenDesign&FrontDoorDesign&CentralDesign&Arrangement&HeightDesign&{styles:Styles};select:(d:Partial<GardenDesign&EastKitchenDesign>,gesture?:object)=>void;visit:(name:string)=>void;close:()=>void;south?:boolean;
 }){
   const [one,setOne]=useState<number|null>(null),[moving,setMoving]=useState(false);
   const {stools}=design,positions=islandSeats(island,stools);
@@ -156,6 +157,7 @@ export function KitchenPanel({design,select,visit,close,south=false}:{
   const title=south?'South kitchen':'Garden kitchen',shown=south?front:island;
   const edit=moves(design)[pieceKey(byId.G,shown)],size=scaleOf(edit),removed=isDeleted(edit);
   const islandView=go(south?'Front kitchen':'Island & wine');
+  const counter=selected(design.styles,'counter',south?'S':'N'),cabinet=selected(design.styles,'kitchen',south?'S':'N');
   return <aside className="kitchenPanel" aria-label={`${title} options`} id="kitchen-panel" data-moving={moving&&!south} data-south={south}>
     <div className="kitchenTitle">
       <div><h2>{title}</h2><span>{removed?'Island deleted · Restore in Furniture':
@@ -169,11 +171,12 @@ export function KitchenPanel({design,select,visit,close,south=false}:{
     <div className="kitchenFinishes">
       {!south&&byId.G.eastKitchen&&<EastKitchenOptions design={design} select={select} visit={visit}/>}
       <FinishSwitch label="Island end" view={islandView} value={design.islandEnd} select={islandEnd=>select({islandEnd})}
-        options={[['waterfall','Waterfall'],['oak','Plain oak'],['fluted','Fluted oak']]}/>
-      <FinishSwitch label="Worktop" view={go(south?'South sink & fridge':'Garden kitchen')} value={design.worktop} select={worktop=>select({worktop})}
+        options={[['waterfall','Waterfall'],['oak',cabinet?'Plain':'Plain oak'],['fluted',cabinet?'Fluted':'Fluted oak']]}/>
+      <FinishSwitch label="Worktop" view={go(south?'South sink & fridge':'Garden kitchen')} value={counter?undefined:design.worktop} select={worktop=>select({worktop})}
+        detail={counter?.name} below={design.styles.counter&&<small>These buttons replace the finishes for both kitchens. Use Styles to change just one.</small>}
         options={[['quartz','Milk quartz'],['marble','Veined marble']]}/>
-      <FinishSwitch label="Island front" view={islandView} value={design.islandFront} select={islandFront=>select({islandFront})}
-        options={[['oak','Oak'],['glass','Glass display']]}/>
+      <FinishSwitch label="Island front" view={islandView} detail={cabinet?.name} value={design.islandFront} select={islandFront=>select({islandFront})}
+        options={[['oak',cabinet?'Solid':'Oak'],['glass','Glass display']]}/>
       {south?<SouthDiningSwitch design={design} select={select} visit={visit}/>:<div className="facadeChoice">
         <FinishSwitch label="Garden facade" view={go('Facing the garden')} value={glazing} select={glazing=>select({glazing})}
           options={facadeChoices}/>

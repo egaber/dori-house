@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { decodeFurniture,encodeFurniture,type Variations } from '../src/edits';
 import { capturePlan,createPlanStore,exportJSON,importJSON,restorePlanUrl } from '../src/planStore';
+import { catalogue,categories,choose,readStyles,sections,selected,writeStyles } from '../src/designLibrary';
+import { applyLook,studios } from '../src/styleLooks';
 
 class FakeStorage implements Storage {
   data=new Map<string,string>();
@@ -53,13 +55,55 @@ test('base-specific defaults, color formats and v1 moves round-trip exactly',asy
     'plan=central&light=solar&sunDate=2026-06-21&sunTime=12%3A42',
     'plan=east&light=solar&sunDate=2028-02-29&sunTime=09%3A01&sunBearing=-3.5',
     'plan=north-tv','plan=north-tv&northSeats=4&northChairs=diagonal&tvWall=stone&tvHeight=100',
-    'plan=central&centralTv=on&tvHeight=217',
+    'plan=central&centralTv=on&tvHeight=217','plan=main&railing=slats&railColor=825739',
     'plan=north&light=late&doorColor=abcdef&railing=glass','plan=kitchen&northSofa=glass',
     'plan=cinema&screen=down&projector=on&furniture=1~cinema~B~G-sofa:1:2:-5~G-sofa:4:5:90','plan=living&westWall=off']){
     const p=design(q);p.sort();
     assert.equal((await importJSON(exportJSON('test',p))).params.toString(),p.toString());
   }
   assert.equal(capturePlan(design('view=foo'),'sketch').toString(),'plan=sketch');
+});
+
+test('designer looks, individual overrides and scoped resets survive named plans and portable JSON',async()=>{
+  const files=tab(),params=design('plan=main&gypsumGap=20');
+  const original=applyLook(studios.find(s=>s.account==='samet_architects')!.looks[0]);
+  const ground=choose(original,'exterior','G','cedar'),top=choose(ground,'exterior','A');
+  const cabinets=choose(choose(top,'kitchen','all','ink'),'kitchen','S','jade');
+  const final=choose(cabinets,'counter','N','nero');
+  assert.deepEqual(original.exterior,{G:'fair',F:'lattice',A:'lattice',B:'fair'});
+  assert.deepEqual(final.exterior,{G:'cedar',F:'lattice',B:'fair'});
+  assert.deepEqual(final.kitchen,{N:'ink',S:'jade'});
+  assert.deepEqual(final.counter,{N:'nero',S:'ivory'});
+  writeStyles(params,final);
+  const saved=files.save('Two homes',params);
+  writeStyles(params,{});
+  assert.equal(params.has('styles'),false);
+  const restored=files.open(saved.id);
+  assert.deepEqual(readStyles(restored.params),final);
+  const portable=await importJSON(exportJSON(restored.name,restored.params));
+  assert.deepEqual(readStyles(portable.params),final);
+  assert.equal(portable.params.get('gypsumGap'),'20');
+});
+
+test('all designer and element selections have unambiguous, canonical share links',()=>{
+  const params=design('plan=main');
+  assert.deepEqual(readStyles(params),{});
+  for(const {looks} of studios)for(const look of looks){
+    const book=applyLook(look);
+    writeStyles(params,book);
+    assert.deepEqual(readStyles(capturePlan(params)),book,look.name);
+  }
+  for(const key of categories)for(const choice of catalogue[key]){
+    writeStyles(params,choose({},key,'all',choice.id));
+    const book=readStyles(params)!;
+    for(const s of sections[key].scopes)assert.equal(selected(book,key,s),choice);
+  }
+  for(const raw of ['','exterior.G','floor.G.oak.more','window.G.nonsense','doors.N.ink','stairs.A.stone',
+    'entry.NN.ox','kitchen.NS.ink~kitchen.S.jade','ground.G.fair','wall.G.rose&styles=wall.A.rose']){
+    const bad=design(`plan=main&styles=${raw}`);
+    assert.equal(readStyles(bad),null,raw);
+    assert.throws(()=>capturePlan(bad),{code:'invalid'},raw);
+  }
 });
 
 test('malformed options, ignored settings and clamping fail instead of changing the design',()=>{

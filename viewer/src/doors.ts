@@ -1,13 +1,16 @@
 import { Group, MathUtils } from 'three';
 import { Batch } from './batch';
 import { wardrobeFace } from './entry';
-import { paneledLeaf } from './entranceLeaves';
+import { frontLeaf,paneledLeaf } from './entranceLeaves';
+import type { DoorStyle } from './frontDoor';
+import type { LeafProfile } from './designLibrary';
 import { doorSpan,wardrobeHeight,wardrobeFront,wardrobeDepth } from './plan';
 import type { Level, Gap, Wall, DoorKind } from './plan';
 import type { Palette } from './materials';
 
 interface Pivot {mesh:Group; closed:number; swing:number}
-type DoorFinish=Pick<Palette,'lacquer'|'inset'|'black'|'charredOak'|'brass'|'bronze'|'gunmetal'|'glass'>;
+type DoorFinish=Pick<Palette,'lacquer'|'inset'|'black'|'charredOak'|'brass'|'bronze'|'gunmetal'|'glass'|'reeded'|'frosted'>;
+type OtherEntry={style:DoorStyle;steel:Palette['steel'];material:Palette['charredOak'];satin:Palette['frosted']};
 export interface Doorway {
   axis:Wall['axis']; center:number; line:number; width:number;
   kind:DoorKind; swingSide:1|-1; pivots:Pivot[];
@@ -66,8 +69,34 @@ export function interiorFrame(b:Batch,w:Wall,g:Gap,ceiling:number,cap:number,p:D
   });
 }
 
-function whiteLeaf(b:Batch,w:number,h:number,country:boolean,p:DoorFinish){
+function whiteLeaf(b:Batch,w:number,h:number,country:boolean,p:DoorFinish,profile?:LeafProfile){
   const stile=country?.102:.09,field=w-2*stile,center=w/2;
+  if(profile==='frosted'||profile==='reeded'){
+    const hinge=Math.min(.052,w*.12),clear=w-hinge-stile,mid=hinge+clear/2;
+    b.box(hinge/2,0,0,hinge,.042,h,p.lacquer,.002);
+    b.box(w-stile/2,0,0,stile,.042,h,p.lacquer,.002);
+    b.box(mid,0,0,clear,.042,.096,p.lacquer,.002);
+    b.box(mid,0,h-.052,clear,.042,.052,p.lacquer,.002);
+    b.box(mid,0,.096,clear,.010,h-.148,p[profile]);
+  }else if(profile==='flush'||profile==='fluted'||profile==='inlay'){
+    b.box(center,0,0,w,.042,h,p.lacquer,.002);
+    if(profile==='inlay')for(const side of [-1,1])for(const z of [.32,h-.32])b.box(center,side*.021,z,w-.012,.003,.009,p.brass);
+  }else panelFields(b,w,h,field,stile,profile?profile==='beaded':country,p);
+  const x=w-.063,z=.994,m=country?p.brass:p.gunmetal;
+  for(const s of [-1,1]){
+    if(country){
+      b.box(x,s*.024,z-.105,.048,.009,.151,p.bronze,.004);
+      b.rod(x,s*.027,z-.067,x,s*.031,z-.067,.014,m,.014,20);
+      b.box(x,s*.032,z-.075,.004,.002,.016,p.black);
+    }
+    b.rod(x,s*.021,z,x,s*.032,z,.027,m,.027,24);
+    b.rod(x,s*.031,z,x,s*.072,z,.012,m,.010,12);
+    b.rod(x,s*.072,z,x-.122,s*.072,z,.011,m,country?.015:.011,16);
+    if(country)b.ball(x-.124,s*.072,z-.016,.036,.032,.032,m);
+  }
+}
+function panelFields(b:Batch,w:number,h:number,field:number,stile:number,country:boolean,p:DoorFinish){
+  const center=w/2;
   for(const s of [-1,1])b.box(center+s*(w-stile)/2,0,0,stile,.042,h,p.lacquer,.002);
   for(const [base,top] of [[0,.144],[.914,1.06],[h-.10,h]])
     b.box(center,0,base,field,.042,top-base,p.lacquer,.002);
@@ -83,21 +112,9 @@ function whiteLeaf(b:Batch,w:number,h:number,country:boolean,p:DoorFinish){
     const board=(field-.052)/3;
     for(const k of [-1,0,1])b.box(center+k*board,0,base+.026,board-.003,.034,height-.052,p.lacquer,.004);
   }
-  const x=w-.063,z=.994,m=country?p.brass:p.gunmetal;
-  for(const s of [-1,1]){
-    if(country){
-      b.box(x,s*.024,z-.105,.048,.009,.151,p.bronze,.004);
-      b.rod(x,s*.027,z-.067,x,s*.031,z-.067,.014,m,.014,20);
-      b.box(x,s*.032,z-.075,.004,.002,.016,p.black);
-    }
-    b.rod(x,s*.021,z,x,s*.032,z,.027,m,.027,24);
-    b.rod(x,s*.031,z,x,s*.072,z,.012,m,.010,12);
-    b.rod(x,s*.072,z,x-.122,s*.072,z,.011,m,country?.015:.011,16);
-    if(country)b.ball(x-.124,s*.072,z-.016,.036,.032,.032,m);
-  }
 }
 
-function hingedDoor(w:Wall,g:Gap,kind:'interior'|'country'|'belgian',p:DoorFinish):Doorway {
+function hingedDoor(w:Wall,g:Gap,kind:'interior'|'country'|'belgian',p:DoorFinish,profile?:LeafProfile):Doorway {
   const {lo,hi}=doorSpan(g),alongX=w.axis==='x',swingSide=g.swingSide??1;
   const hands=kind==='country'?[1,-1]:[1],width=(hi-lo)/hands.length;
   const pivots=hands.map(hand=>{
@@ -106,7 +123,7 @@ function hingedDoor(w:Wall,g:Gap,kind:'interior'|'country'|'belgian',p:DoorFinis
     const offset=.023,closed=(alongX?0:Math.PI/2)+(hand===1?0:Math.PI);
     b.at(.003,-sense*offset,0,0,()=>{
       if(kind==='belgian')b.at((width-.006)/2,0,0,0,()=>ironLight(b,width-.006,g.h,g.h,true,p));
-      else whiteLeaf(b,width-.006,g.h,kind==='country',p);
+      else whiteLeaf(b,width-.006,g.h,kind==='country',p,profile);
       if(kind==='country'&&hand===1)b.box(width-.003,-sense*.027,.006,.033,.012,g.h-.012,p.lacquer,.003);
     });
     for(const z of [.19,g.h/2,g.h-.265])b.cyl(0,0,z,.006,.006,.082,kind==='country'?p.brass:p.black,12);
@@ -137,10 +154,14 @@ export function roomDoor(w:Wall,g:Gap,p:DoorFinish,projection=wardrobeDepth):Doo
   return {axis:'x',center,line,width:g.w,kind:'concealed',swingSide:-1,pivots};
 }
 
-function entranceDoor(w:Wall,g:Gap,lower:boolean,p:DoorFinish):Doorway {
+function entranceDoor(w:Wall,g:Gap,lower:boolean,p:DoorFinish,entry?:OtherEntry):Doorway {
   const b=new Batch(),width=g.w-.09,h=g.h-.052,axis=w.axis;
   const hinge=g.at+.045,center=g.at+g.w/2;
-  b.at(width/2,0,0,0,()=>paneledLeaf(b,width,h,axis==='x'?1:-1,p,p.charredOak));
+  b.at(width/2,0,0,0,()=>{
+    const side=axis==='x'?1:-1;
+    if(entry)frontLeaf(entry.style,b,width,h,side,{...p,steel:entry.steel},entry.material,entry.style==='glazed'?entry.satin:p.glass,true);
+    else paneledLeaf(b,width,h,side,p,p.charredOak);
+  });
   const mesh=b.finish('Paneled entrance door'),closed=axis==='x'?0:Math.PI/2;
   mesh.position.set(axis==='x'?hinge:w.line,0,-(axis==='x'?w.line:hinge));
   mesh.rotation.y=closed;
@@ -148,12 +169,12 @@ function entranceDoor(w:Wall,g:Gap,lower:boolean,p:DoorFinish):Doorway {
     pivots:[{mesh,closed,swing:(axis==='x'||lower?1:-1)*Math.PI/2}]};
 }
 
-export function buildDoors(l:Level,p:DoorFinish) {
+export function buildDoors(l:Level,p:DoorFinish,finish?:{room:DoorFinish;profile?:LeafProfile;entry?:OtherEntry}) {
   const doors:Doorway[]=[];
   for(const w of l.walls)for(const g of w.gaps){
     if(g.leaf==='concealed')doors.push(roomDoor(w,g,p));
-    else if(g.leaf==='entrance')doors.push(entranceDoor(w,g,l.id==='B',p));
-    else if(g.leaf)doors.push(hingedDoor(w,g,g.leaf,p));
+    else if(g.leaf==='entrance')doors.push(entranceDoor(w,g,l.id==='B',p,finish?.entry));
+    else if(g.leaf)doors.push(hingedDoor(w,g,g.leaf,finish?.room??p,finish?.profile));
   }
   return doors;
 }

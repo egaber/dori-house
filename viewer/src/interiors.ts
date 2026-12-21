@@ -2,6 +2,7 @@ import { Batch } from './batch';
 import type { M,Point3 } from './batch';
 import { random } from './materials';
 import type { Palette } from './materials';
+import type { Seat } from './designLibrary';
 import type { Item } from './plan';
 import { screenHeight,wallTvCenter,showerScreen } from './plan';
 import { linenSofa,caneChair,closedCloset,cushion } from './atelier';
@@ -291,7 +292,7 @@ function fiddleFig(b:Batch,w:number,p:Palette){
     }
   }
 }
-export function furnish(b:Batch,i:Item,p:Palette,ceil:number){
+export function furnish(b:Batch,i:Item,p:Palette,ceil:number,sofa?:Seat['sofa']){
   const {w,d,k,style}=i;
   b.at(i.x,i.y,0,i.a,()=>{
     if(!('mountCm' in i)&&!['rug','art','wallTv','shower'].includes(k))b.disc(0,0,.019,w*1.29,d*1.38,p.shadow);
@@ -318,7 +319,7 @@ export function furnish(b:Batch,i:Item,p:Palette,ceil:number){
         for(const s of [-1,1])for(let j=0;j<Math.floor(w/.028);j++){const x=-w/2+.027+j*.028;b.rod(x,s*d/2,.014,x+.004*Math.sin(j),s*(d/2+.038+.008*Math.cos(j)),.008,.0028,p.rush,.0018,4);}
         break;
       }
-      case 'sofa':linenSofa(b,w,d,p,style===3?3:2);break;
+      case 'sofa':linenSofa(b,w,d,p,style===3?3:2,sofa);break;
       case 'shoeBench':entrySeat(b,w,d,p);break;
       case 'patioSeat':gardenSeat(b,w,d,p);break;
       case 'patioTable':gardenTable(b,w,d,p);break;

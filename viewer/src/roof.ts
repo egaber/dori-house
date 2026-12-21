@@ -2,6 +2,8 @@ import type { Batch } from './batch';
 import { random } from './materials';
 import type { Palette } from './materials';
 import { mainServiceVoid,rect,wallRect } from './plan';
+import type { Envelope } from './styleGeometry';
+import type { Wall } from './plan';
 import type { Level,Rect } from './plan';
 
 const pitch=.40,grade=Math.hypot(1,pitch);
@@ -29,23 +31,24 @@ export function vault(l:Level){
   return {r,ridge,soffit,rafters,purlins,ridgeBase:soffit(ridge)-.34,cabinetHeight};
 }
 
-export function gable(b:Batch,p:Palette,{ridge,soffit}:ReturnType<typeof vault>,{x,X,y,Y}:Rect,base:number){
+export function gable(b:Batch,p:Palette,{ridge,soffit}:ReturnType<typeof vault>,{x,X,y,Y}:Rect,base:number,wall?:Wall,skin?:Envelope){
   const cuts=x<ridge&&ridge<X?[x,ridge,X]:[x,X];
+  const face=(u:number,v:number)=>wall&&skin?skin.side(wall,u,v):p.plaster;
   const height=(a:number)=>Math.max(0,soffit(a)-base+.01);
   for(const edge of [y,Y])for(let i=1;i<cuts.length;i++){
     const start=cuts[i-1],w=cuts[i]-start;
     b.surface(1,1,(u,v)=>{
       const a=start+w*u;
       return [a,edge,base+v*height(a)];
-    },p.plaster,w,height(start+w/2),edge===Y);
+    },face(start+w/2,edge),w,height(start+w/2),edge===Y,(a,_,h)=>[a,h]);
   }
   for(const edge of [x,X]){
     const h=height(edge);
-    if(h>0)b.surface(1,1,(u,v)=>[edge,y+(Y-y)*u,base+h*v],p.plaster,Y-y,h,edge===x);
+    if(h>0)b.surface(1,1,(u,v)=>[edge,y+(Y-y)*u,base+h*v],face(edge,(y+Y)/2),Y-y,h,edge===x,(_,a,h)=>[a,h]);
   }
 }
 
-export function tiledVault(b:Batch,l:Level,p:Palette){
+export function tiledVault(b:Batch,l:Level,p:Palette,skin?:Envelope){
   const section=vault(l),{r,ridge,soffit,rafters,purlins,ridgeBase}=section;
   const overhang=l.main?.30:.38,y=r.y-overhang,Y=r.Y+overhang,length=Y-y,mid=(y+Y)/2;
   const tones=[p.firedClay,p.sunClay,p.firedClay,p.terracotta,p.firedClay,p.deepClay];
@@ -54,7 +57,7 @@ export function tiledVault(b:Batch,l:Level,p:Palette){
   // On Main the eaves are below the nominal ceiling. Its gables are built
   // with each wall solid so the lining also trims the tops of the walls.
   if(!l.main)for(const wall of l.walls){
-    if(!wall.guard&&(wall.height??l.clear)>=l.clear)gable(b,p,section,wallRect(wall,wall.lo,wall.hi),l.clear);
+    if(!wall.guard&&(wall.height??l.clear)>=l.clear)gable(b,p,section,wallRect(wall,wall.lo,wall.hi),l.clear,wall,skin);
   }
   b.slope(ridge,y,ridgeBase+.17,ridge,Y,ridgeBase+.17,.244,.34,p.whiteTimber,.006);
   for(const {x,base} of purlins)b.slope(x,y,base+.115,x,Y,base+.115,.164,.23,p.whiteTimber,.005);

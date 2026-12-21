@@ -2,6 +2,7 @@ import { Batch } from './batch';
 import { hinged,wardrobeCase } from './cabinets';
 import type { M,Point3 } from './batch';
 import type { Palette } from './materials';
+import type { Seat } from './designLibrary';
 import { wardrobeHeight } from './plan';
 
 const tau=2*Math.PI;
@@ -29,8 +30,34 @@ function throwOver(b:Batch,w:number,d:number,p:Palette){
   b.surface(22,28,fn,p.throwFlax,.43,.89,true);
   for(let k=0;k<23;k++){const [x,y,z]=fn(k/22,1);b.rod(x,y,z,x+.006*Math.sin(k),y-.003,z-.037-.008*Math.cos(k),.0019,p.rush,.0012,4);}
 }
-export function linenSofa(b:Batch,w:number,d:number,p:Palette,seats:2|3=2){
+export function linenSofa(b:Batch,w:number,d:number,p:Palette,seats:2|3=2,profile?:Seat['sofa']){
   const white=p.whiteLinen,arm=.145;
+  if(profile==='bench'){
+    const oak=p.walnut;
+    b.box(0,0,.206,w-.09,d-.04,.075,oak,.013);
+    for(const sign of [-1,1]){
+      const x=sign*(w/2-.052);
+      for(const end of [-1,1])b.rod(x,end*d*.42,.003,x*.961,end*d*.36,.612,.023,oak,.035,14);
+      b.box(x*.961,0,.588,.087,d-.035,.047,oak,.019);
+      b.box(x*.961,d*.38,.32,.052,.08,.414,oak,.012);
+    }
+    b.box(0,d*.414,.41,w-.14,.046,.294,oak,.015);
+    cushion(b,0,-.016,.278,w-.244,d-.036,.203,white,0,true);
+    for(const sign of [-1,1])
+      cushion(b,sign*(w-.246)/4,d*.265,.438,(w-.255)/2,d*.256,.375,white,.041,true);
+    return;
+  }
+  if(profile==='modular'){
+    const span=w/seats;
+    b.box(0,0,.026,w-.22,d-.19,.098,p.black,.022);
+    for(let j=0;j<seats;j++){
+      const x=(j-(seats-1)/2)*span;
+      cushion(b,x,0,.081,span-.007,d-.012,.372,white);
+      cushion(b,x,d*.321,.362,span-.008,d*.334,.374,white,.014,true);
+    }
+    for(const sign of [-1,1])cushion(b,sign*(w/2-.117),-d*.165,.369,.219,d*.64,.217,white);
+    return;
+  }
   b.box(0,.01,.038,w-.25,d-.17,.13,p.oak,.048);
   cushion(b,0,0,.108,w-.014,d-.008,.235,white);
   cushion(b,0,d*.366,.247,w-.075,d*.25,.53,white,.025);

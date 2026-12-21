@@ -56,12 +56,15 @@ import { clearances,diningObstacles,fits,slide,stepAside,tableView,underTable } 
 import type { Obstacle } from './diningSpace';
 import type { Id, Pt, Level, Stop } from './plan';
 import { currentEdits,isEmpty } from './structure';
-import { modelUnreadable,parkingUnreadable } from './options';
+import { modelUnreadable,parkingUnreadable,stylesUnreadable } from './options';
+import { choose,selected,type Styles } from './designLibrary';
+import { StylePaints } from './styleMaps';
 
 export type Mode='walk'|'cutaway'|'house';
 export type Quality='standard'|'fast'|'insane';
 export interface Finishes extends GardenDesign,EntryDesign,HeightDesign,PergolaDesign,LivingDesign,NorthDiningDesign,FrontDoorDesign,CentralDesign,EastKitchenDesign,SwitchbackDesign {
   furniture:Variations;
+  styles:Styles;
   parking:Parking;
   office:OfficeLayout;
   projection:Projection;
@@ -168,6 +171,7 @@ export class Tour {
   private wallCache={key:'',walls:[] as ReturnType<typeof visibleWalls>};
   private paints:ReturnType<typeof palette>;
   state:State={...initial};
+  private stylePaints=new StylePaints(this.state.styles);
 
   constructor(private canvas:HTMLCanvasElement,assets:Assets,private notify:(s:State)=>void,private message:(s:string)=>void,overlay?:HTMLElement){
     this.marks=overlay?new Annotator(overlay):null;
@@ -189,17 +193,18 @@ export class Tour {
     this.environment=envGenerator.fromEquirectangular(this.sky);
     this.nightEnvironment=envGenerator.fromEquirectangular(this.night.sky);envGenerator.dispose();
     this.stairRail=p.stairRail;
-    for(const l of levels){const model=buildLevel(l,p,this.state.chairs,this.state);this.scene.add(model.group);this.models.set(l.id,model);}
+    for(const l of levels){const model=buildLevel(l,p,this.state.chairs,this.state,this.stylePaints);this.scene.add(model.group);this.models.set(l.id,model);}
     if(!loaded)this.message('The edits do not fit this plan. Opened the original furniture and windows.');
     else if(modelUnreadable)this.message('The plan editor changes in this address are damaged. Opened the plan without them.');
     else if(parkingUnreadable)this.message('Invalid parking layout in this address. Opened with the four default cars.');
+    else if(stylesUnreadable)this.message('Unknown style selections in this address. Opened without the style overrides.');
     else if(!initialLight)this.message('Invalid lighting or Israeli local time in this address. Opened with Daylight.');
     this.arrangeModels();
     if(byId.G.cinema){
       this.cinema=buildCinema(byId.G.clear,p,sunsetFrame(),initialProjection);
       this.attachCinema();
     }
-    this.steps=buildStairs(p);for(const q of this.steps)this.scene.add(q.full.group,q.cut.group);
+    this.steps=buildStairs(p,this.stylePaints);for(const q of this.steps)this.scene.add(q.full.group,q.cut.group);
     this.street=southStreet(p,assets);
     this.landscape=garden(p,this.street.foliage);
     if(this.street.parking){
@@ -378,9 +383,9 @@ export class Tour {
     for(const model of this.models.values()){this.scene.remove(model.group);old.push(model.group);}
     for(const q of this.steps){this.scene.remove(q.full.group,q.cut.group);old.push(q.full.group,q.cut.group);}
     this.models.clear();
-    for(const l of levels){const model=buildLevel(l,p,this.state.chairs,this.state);this.scene.add(model.group);this.models.set(l.id,model);}
+    for(const l of levels){const model=buildLevel(l,p,this.state.chairs,this.state,this.stylePaints);this.scene.add(model.group);this.models.set(l.id,model);}
     this.attachCinema();
-    this.steps=buildStairs(p);for(const q of this.steps)this.scene.add(q.full.group,q.cut.group);
+    this.steps=buildStairs(p,this.stylePaints);for(const q of this.steps)this.scene.add(q.full.group,q.cut.group);
     separateGlass(this.scene);
     for(const l of this.lighting.keys())this.lighting.set(l,fixtures(l,false,this.state));
     this.arrangeModels();
@@ -977,6 +982,22 @@ export class Tour {
   }
   // force: the plan editor moves pieces freely, without the furniture editor's fit checks.
   finishes(change:Partial<Finishes>,force=false){
+    // A room edit takes over only its own finish. Keep the other half of a coordinated pair.
+    if(!change.styles){
+      let styles=this.state.styles;
+      const entrance=selected(styles,'entry','N'),flight=selected(styles,'stairs','G');
+      if(entrance&&(change.doorStyle||change.doorColor)){
+        change={doorStyle:entrance.style,doorColor:entrance.tone,...change};
+        styles=choose(styles,'entry','N');
+      }
+      if(styles.stairs&&(change.stairs||change.railing)){
+        if(flight)change={stairs:flight.construction,railing:flight.rail,...change};
+        styles=choose(styles,'stairs','all');
+      }
+      if(styles.counter&&change.worktop)styles=choose(styles,'counter','all');
+      if(styles.seating&&change.chairs)styles=choose(styles,'seating','all');
+      if(styles!==this.state.styles)change={...change,styles};
+    }
     // Dining emits absolute plan points. If this layout owns the table, edit
     // its offset instead of moving the original under both layouts.
     const turn=moves(this.state)[northSet];
@@ -1063,7 +1084,11 @@ export class Tour {
       this.emit();this.drawSoon();return true;
     }
     this.resetCabinets();
-    if(this.state.chairs!==next.chairs)for(const model of this.models.values())model.armchairs?.select(next.chairs);
+    if(changed.includes('styles')){
+      this.stylePaints.select(next.styles);
+      for(const model of this.models.values())model.selectStyles(this.state.styles,next);
+      this.reality?.invalidate();
+    }
     if(this.state.rail!==next.rail)this.stairRail.color.set(railColor(next.rail));
     if(this.state.roofFloor!==next.roofFloor)this.terrace.select(next.roofFloor);
     const previous=this.rooms[this.state.id];
@@ -1123,8 +1148,8 @@ export class Tour {
     if(pergolaOnly||changed.every(k=>Object.hasOwn(defaultHeights,k))||changed.length===1&&(parkingChanged||heightChanged||changed[0]==='stools'||changed[0]==='eastOffset'||changed[0]==='worktopWindow'||changed[0]==='southSetback'||changed[0]==='coffeeGap'||changed[0]==='rail')){
       if(changed[0]!=='rail'){
         const ground=this.models.get('G')!;
-        if(heightChanged)ground.selectWalls(next.tvWall,next.stairWall,next.southTv,next.centralTv,next.openWest,next.railing,next.tvHeight);
-        else if(changed[0]==='southSetback')ground.seating?.select(next.southSetback,next.chairs);
+        if(heightChanged)ground.selectWalls(next.tvWall,next.stairWall,next.southTv,next.centralTv,next.openWest,selected(next.styles,'stairs','G')?.rail??next.railing,next.tvHeight);
+        else if(changed[0]==='southSetback')ground.seating?.select(next.southSetback,selected(next.styles,'seating','G')?.chair??next.chairs);
         else if(glazingChanged||changed[0]==='worktopWindow'){
           ground.gardenWall?.select(next.glazing,next.worktopWindow,next);
           this.updateDoors();
@@ -1253,16 +1278,19 @@ export class Tour {
     ground.gardenWall?.select(this.state.glazing,this.state.worktopWindow,this.state);
     ground.kitchen?.select(this.state);
     ground.arrange(this.state);
-    ground.seating?.select(this.state.southSetback,this.state.chairs);
+    const {styles,chairs,railing}=this.state;
+    ground.seating?.select(this.state.southSetback,selected(styles,'seating','G')?.chair??chairs);
     this.updateDoors();
     const night=this.state.light==='night';
     this.scene.background=m==='walk'?(night?this.night.sky:this.state.site==='real'?this.siteSky:this.sky):new T.Color(night?0x111b30:0xe4e0d8);
     this.scene.backgroundIntensity=night||this.state.site==='real'?1:this.state.light==='late'?1.1:1.43;
     for(const l of levels){
       const a=this.models.get(l.id)!;a.group.visible=m!=='cutaway'||id===l.id;
-      a.selectWalls(this.state.tvWall,this.state.stairWall,this.state.southTv,this.state.centralTv,this.state.openWest,this.state.railing,this.state.tvHeight);
-      a.selectOffice(this.state.office,this.state.railing);
-      a.landing?.select(this.state.railing);
+      a.armchairs?.select(selected(styles,'seating',l.id)?.chair??chairs);
+      const flight=selected(styles,'stairs',l.id),arrival=selected(styles,'stairs',l.id==='A'?'F':l.id==='F'?'G':'B');
+      a.selectWalls(this.state.tvWall,this.state.stairWall,this.state.southTv,this.state.centralTv,this.state.openWest,flight?.rail??railing,this.state.tvHeight);
+      a.selectOffice(this.state.office,selected(styles,'stairs','G')?.rail??railing);
+      a.landing?.select(arrival?.rail??railing);
       a.ceiling.visible=m!=='cutaway';a.cut.visible=m==='cutaway'&&!this.wallView;a.full.visible=!a.cut.visible;
       const acrossVoid=this.state.office==='bridge'&&((id==='F'&&l.id==='G')||(id==='G'&&l.id==='F'));
       a.furniture.visible=m==='house'?l.id!=='B':id===l.id || (m==='walk'&&(acrossVoid||Math.abs(this.pose.h-l.ffl)<2.06));
@@ -1270,8 +1298,9 @@ export class Tour {
     for(const q of this.steps){
       q.full.group.visible=m!=='cutaway'||q.s.upper===id;
       q.cut.group.visible=m==='cutaway'&&q.s.lower===id;
-      q.full.select?.(this.state.stairs,this.state.railing);
-      q.cut.select?.(this.state.stairs,this.state.railing);
+      const flight=selected(styles,'stairs',q.s.lower);
+      q.full.select?.(flight?.construction??this.state.stairs,flight?.rail??railing);
+      q.cut.select?.(flight?.construction??this.state.stairs,flight?.rail??railing);
     }
     const real=this.state.site==='real';
     this.landscape.selectFoliage(real&&!!this.reality,m==='walk');
@@ -1409,6 +1438,7 @@ export class Tour {
     if(this.preparing)await Promise.allSettled([this.ready]);
     this.reality?.dispose();
     const geometries=new Set<T.BufferGeometry>(),materials=new Set(this.privacyMaterials),textures=new Set(this.terrace.maps.values());
+    this.stylePaints.collect(materials,textures);
     this.scene.traverse(obj=>{if(obj instanceof T.Mesh){geometries.add(obj.geometry);for(const m of Array.isArray(obj.material)?obj.material:[obj.material])materials.add(m);}});
     for(const g of geometries)g.dispose();for(const m of materials){for(const v of Object.values(m))if(v instanceof T.Texture)textures.add(v);m.dispose();}
     for(const t of textures)t.dispose();this.sky.dispose();this.siteSky.dispose();this.night.dispose();this.environment.dispose();this.nightEnvironment.dispose();

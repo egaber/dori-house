@@ -5,9 +5,10 @@ import { belowBridge,bridgeView,officeView } from './levels';
 import { railColor } from './materials';
 import { mainPlan,readRailFinish,switchbackPlan } from './options';
 import { westStairView } from './switchback';
+import { selected } from './designLibrary';
 
 type StairChoices={design:Finishes;select:(choice:Partial<Finishes>)=>void};
-const finishLabels={mesh:'Stair mesh',bars:'Stair bars',glass:'Fittings',iron:'Iron railing'};
+const finishLabels={mesh:'Stair mesh',bars:'Stair bars',glass:'Fittings',iron:'Iron railing',slats:'Slat frame'};
 const mainStairViews={
   Garden:['Garden basement stair','Oak staircase','Upper staircase','Garden stair arrival'],
   South:['South basement stair','South staircase','South upper staircase','South stair arrival'],
@@ -41,6 +42,9 @@ export function WestWall({design,select,visit}:StairChoices&{visit:(name:string)
 }
 
 export function StairPanel({design,select,visit,close}:StairChoices&{visit:(name:string)=>void;close:()=>void}){
+  const flights=(['G','B','F'] as const).map(id=>selected(design.styles,'stairs',id));
+  const flight=flights[0],mixed=flights.some(f=>f!==flight);
+  const construction=flight?.construction??design.stairs,rail=flight?.rail??design.railing;
   return <aside className="kitchenPanel stairPanel" aria-label="Stair options" id="stair-options">
     <div className="kitchenTitle">
       <div><h2>Stairs &amp; railings</h2><span>Indoor flights and landings</span></div>
@@ -48,10 +52,11 @@ export function StairPanel({design,select,visit,close}:StairChoices&{visit:(name
     </div>
     <div className="kitchenFinishes">
       {switchbackPlan&&<WestWall design={design} select={select} visit={visit}/>}
-      <FinishSwitch label="Stair type" view={()=>visit('Oak staircase')} value={design.stairs} select={stairs=>select({stairs})}
+      {design.styles.stairs&&<small>{mixed?'Mixed flights':flight?.name} · Choosing a type or railing here replaces all flight styles. Metal finish keeps them.</small>}
+      <FinishSwitch label="Stair type" view={()=>visit('Oak staircase')} value={flights.every(f=>(f?.construction??design.stairs)===construction)?construction:undefined} select={stairs=>select({stairs})}
         options={[['original','Original'],['steel','Steel & oak']]}/>
-      <FinishSwitch label="Railing" view={()=>visit('Stair profile')} value={design.railing} select={railing=>select({railing})}
-        options={[['mesh','Mesh'],['bars','Vertical bars','Bars'],['glass','Glass'],['iron','Iron']]}/>
+      <FinishSwitch label="Railing" view={()=>visit('Stair profile')} value={flights.every(f=>(f?.rail??design.railing)===rail)?rail:undefined} select={railing=>select({railing})}
+        options={[['mesh','Mesh'],['bars','Vertical bars','Bars'],['glass','Glass'],['iron','Iron'],['slats','Oak slats','Slats']]}/>
       <MetalFinish design={design} select={select} view={()=>visit('Upper staircase')}/>
       <OfficeSwitch design={design} select={select} visit={visit}/>
     </div>
@@ -71,6 +76,6 @@ export function StairPanel({design,select,visit,close}:StairChoices&{visit:(name
       <button onClick={()=>visit(belowBridge.name)}>From below<ArrowUpRight/></button>
     </div>}
     <p className="stairNote">On 01, <b>Bridge</b> opens the office floor to the room below. Its guard uses the selected railing.</p>
-    <p className="stairNote">{design.stairs==='steel'?'Solid oak treads on open black steel supports.':'Oak treads and risers with a stepped plaster underside.'} {design.railing==='glass'?'Frameless glass with polished edges. The finish changes only the base fittings.':design.railing==='iron'?'Slim iron bars alternate with tall, rounded loops. The color applies to the entire railing.':'The finish changes the railing, not the stairs.'}</p>
+    {!design.styles.stairs&&<p className="stairNote">{design.stairs==='steel'?'Solid oak treads on open black steel supports.':'Oak treads and risers with a stepped plaster underside.'} {design.railing==='glass'?'Frameless glass with polished edges. The finish changes only the base fittings.':design.railing==='iron'?'Slim iron bars alternate with tall, rounded loops. The color applies to the entire railing.':design.railing==='slats'?'Vertical oak slats in a metal frame. The finish changes the frame, not the oak.':'The finish changes the railing, not the stairs.'}</p>}
   </aside>;
 }

@@ -204,6 +204,7 @@ A.stops.push(
   stop('South roof terrace',[6.36,-.68],[1.23,-3.11],-.27,82),
   stop('East roof terrace',[11.35,1.02],[12.8,7.65],-.24,72),
   roofFloorView,
+  stop('Attic bedroom door',[5.76,1.68],[4.46,3.16],-.16,72),
 );
 if(central)G.stops.splice(1,0,centralViews.dining,centralViews.living,centralViews.layout);
 if(tvPier)G.dims.push(dim('2.00 m north TV wall',[tvPier.x,16.05],[tvPier.X,16.05]));
@@ -269,7 +270,25 @@ export const northPergola=stop('North pergola',[5.985,27.62],[5.985,16.16],.055,
 export const pergolaAbove=stop('Pergola from above',[7.46,27.62],[5.985,16.16],.055,84,58);
 export const gardenAbove=stop('Garden from above',northPergola.pos,[site.plotWidth/2,(rearWell.y+site.yardEnd)/2]);
 G.stops.push(northPergola,pergolaAbove,gardenAbove);
+G.stops.push(stop('Living room wall',[3.67,4.64],[.22,4.82],-.11,84,65));
+if(!sketch)G.stops.push(stop('Front interior door',[6.09,4.55],[mainPlan?8.19:7.90,6.02],-.14,75));
+if(!mainPlan)G.stops.push(
+  stop('South front door',sketch?[12.38,3.92]:[11.94,5.12],sketch?[9.75,3.70]:[9.33,5.37],-.055,79,70),
+  stop('Bedroom window',sketch?[7.72,7.92]:[9.20,9.50],sketch?[9.75,7.215]:[11.86,9.22],sketch?.06:0,64),
+);
 if(sideLiving(G))G.stops.push(...livingViews(G));
+B.stops.push(stop('Lightwell facade',[1.68,rearWell.Y-.29],[3.08,rearWell.y],-.08,88,70));
+if(!mainPlan)B.stops.push(
+  stop('Lower entrance',[12.91,10.03],[11.80,11.20],-.18,85,76),
+  stop('Lightwell window',[12.91,9.90],[11.80,8.75],-.02,82,74),
+  stop('Lightwell glazing',[9.28,12.95],[9.85,16.06],-.06,64,65),
+  stop('Lower bedroom door',[10.75,9.62],[9,12.08],-.10,72),
+);
+if(!mainPlan&&activePlan.id==='placement')B.stops.push(stop('Foot of the stair',[1.20,11.35],[4.40,9.87],-.01,85));
+F.stops.push(
+  stop('East window',[9.37,9.10],[12.28,9.12],-.035,64),
+  stop('Suite glazing',mainPlan?[3.52,13.30]:[2.88,12.60],[2.39,16.05],-.015,74,69),
+);
 if(mainPlan)F.stops.push(
   stop('Yaakov Dori · first floor',[2.16,.74],[5.95,-24],-.012,51,61),
   stop('Upper staircase',[5.59,13.62],[5.55,10.40],-.31,86),officeView,insideOffice,

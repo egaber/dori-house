@@ -7,6 +7,7 @@ import { entryKeys,heightKeys,readEntry,readHeights,writeEntry,writeHeights } fr
 import { livingKeys,readLiving,writeLiving } from './living';
 import { readNorthDining,writeNorthDining } from './northDining';
 import { readParking,writeParking } from './parking';
+import { readStyles,writeStyles } from './designLibrary';
 import { pergolaKeys,readPergola,writePergola } from './pergolaDesign';
 import { lightingKeys,readLighting,writeLighting } from './solar';
 import { isEmpty,readModelEdits,writeModelEdits } from './structure';
@@ -34,7 +35,7 @@ function isBase(value:unknown):value is Base{
 
 // V1 stores the non-default wire values emitted by viewUrl, never a URL.
 const presets={
-  office:['bridge'],mesh:['white'],stairs:['steel'],railing:['bars','glass','iron'],
+  office:['bridge'],mesh:['white'],stairs:['steel'],railing:['bars','glass','iron','slats'],
   chairs:['sling'],site:['study'],tvWall:['stone','concrete'],southTv:['stone','original'],
   stairWall:['concrete'],roofFloor:['travertine','basalt','teak','original'],
 };
@@ -42,7 +43,7 @@ const fields=[
   'islandEnd','worktop','islandFront','glazing','southDining','southSetback','stools',
   ...entryKeys,...heightKeys,...frontDoorKeys,...livingKeys,...pergolaKeys,...lightingKeys,
   'eastCabinets','eastOffset','worktopWindow','northTable','northSeats','northChairs',
-  'centralTv','tvHeight','westWall','railColor','screen','projector','model','parking',
+  'centralTv','tvHeight','westWall','railColor','screen','projector','model','parking','styles',
 ] as const;
 type Setting=typeof fields[number]|keyof typeof presets;
 const allowed=new Set<string>([...fields,...Object.keys(presets)]);
@@ -59,6 +60,9 @@ function check(settings:URLSearchParams,plan:Base){
   writeDesign(out,readDesign(settings,plan),plan);
   writeEntry(out,readEntry(settings));
   writeHeights(out,readHeights(settings));
+  const styles=readStyles(settings);
+  if(!styles)invalid();
+  writeStyles(out,styles);
   writeFrontDoor(out,door);
   writeEastKitchen(out,readEastKitchen(settings,plan==='east',door));
   writePergola(out,readPergola(settings));

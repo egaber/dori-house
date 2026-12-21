@@ -65,6 +65,7 @@ export type StudioTool='finishes'|'site';
 const names={finishes:'Finishes',site:'Site'};
 
 const elevations={
+  styles:'M2 5h8v16H2zM10 6l6-3 6 12-12 6M19 9h7v12H10M6 17v1',
   kitchen:'M2 11h24v11H2zM10 11v11m8-11v11M2 16.5h8M6 11V6a2 2 0 0 1 4 0v1m6-4h10v5H16z',
   living:'M5 11V7a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v4M14 4v10M3 10a2 2 0 0 1 2 2v4h18v-4a2 2 0 0 1 4 0v5a3 3 0 0 1-3 3H4a3 3 0 0 1-3-3v-5a2 2 0 0 1 2-2M5 20v2m18-2v2',
   dining:'M14 2v3m-5 4a5 4 0 0 1 10 0zM7 13h14m-7 0v9m-4 0h8M2 10v12m0-5h6v5m18-12v12m0-5h-6v5',

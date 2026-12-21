@@ -118,24 +118,25 @@ function ironInfill(b:Batch,length:number,rise:number,sill:number,panels:number,
     }
   }
 }
-export function metalGuard(b:Batch,run:GuardRun,metal:M,style:Exclude<Railing,'glass'>){
+export function metalGuard(b:Batch,run:GuardRun,metal:M,style:Exclude<Railing,'glass'|'slats'>|{slats:M}){
   const {line,side,joinedStart,joinedEnd}=run;
+  const slats=typeof style==='object';
   for(let i=1;i<line.length;i++){
     const [x,y,h]=line[i-1],[X,Y,H]=line[i],length=Math.hypot(X-x,Y-y),rise=H-h;
     if(!length)continue;
     const next=line[i+1],lift=next&&next[0]===X&&next[1]===Y?next[2]-H:0;
     const sill=rise===0?.054:railBottom,panels=Math.ceil(length/1.48);
     b.at(x,y,h,Math.atan2(Y-y,X-x)*180/Math.PI,()=>{
-      b.slope(0,0,railTop,length,0,rise+railTop,.034,style==='iron'?.018:.025,metal);
-      b.slope(0,0,sill,length,0,rise+sill,.019,style==='iron'?.012:.017,metal);
+      b.slope(0,0,railTop,length,0,rise+railTop,slats?.048:.034,slats?.034:style==='iron'?.018:.025,metal);
+      b.slope(0,0,sill,length,0,rise+sill,slats?.048:.019,slats?.032:style==='iron'?.012:.017,metal);
       if(style==='mesh')net(b,length,rise,sill,metal);
       else if(style==='iron')ironInfill(b,length,rise,sill,panels,metal);
       else{
-        const count=Math.ceil(length/panels/.103);
+        const count=Math.ceil(length/panels/(slats?.115:.103));
         for(let j=1;j<count*panels;j++){
           if(j%count===0)continue;
           const t=j/(count*panels);
-          b.box(length*t,0,rise*t+sill,.012,.016,railTop-sill,metal);
+          b.box(length*t,0,rise*t+sill,slats?.036:.012,slats?.042:.016,railTop-sill,slats?style.slats:metal);
         }
       }
       for(let j=0;j<=panels;j++){
@@ -152,7 +153,7 @@ export function metalGuard(b:Batch,run:GuardRun,metal:M,style:Exclude<Railing,'g
   }
 }
 
-type RailPalette=Pick<Palette,'stairRail'|'glass'|'glassEdge'>;
+type RailPalette=Pick<Palette,'stairRail'|'glass'|'glassEdge'|'brushedOak'>;
 function glassGuard(b:Batch,run:GuardRun,p:RailPalette){
   const {line,side}=run;
   for(let i=1;i<line.length;i++){
@@ -187,11 +188,11 @@ export function buildGuards(runs:GuardRun[],p:RailPalette){
     const b=new Batch();
     for(const run of runs){
       if(style==='glass')glassGuard(b,run,p);
-      else metalGuard(b,run,p.stairRail,style);
+      else metalGuard(b,run,p.stairRail,style==='slats'?{slats:p.brushedOak}:style);
     }
     return b.finish(`Railing: ${style}`);
   };
-  const groups={mesh:build('mesh'),bars:build('bars'),glass:build('glass'),iron:build('iron')};
+  const groups={mesh:build('mesh'),bars:build('bars'),glass:build('glass'),iron:build('iron'),slats:build('slats')};
   function select(style:Railing){
     for(const group of Object.values(groups))group.visible=group===groups[style];
   }
