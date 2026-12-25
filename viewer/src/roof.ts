@@ -15,6 +15,7 @@ export function vault(l:Level){
   const ridge=l.main?5.47:(r.x+r.X)/2;
   const peak=l.main?10.50-l.ffl-.119-.14:l.clear+.145+pitch*(ridge-r.x);
   const soffit=(x:number)=>peak-pitch*Math.abs(x-ridge);
+  const overhang=l.main?.30:.38,eaves=l.main?[.50,11.24]:[r.x,r.X+.36];
   const bays=Math.round((r.Y-r.y)/.95);
   const rafters=Array.from({length:bays},(_,k)=>r.y+(r.Y-r.y)*(k+.5)/bays);
   const purlins=[r.x,r.X].map(edge=>{
@@ -28,7 +29,7 @@ export function vault(l:Level){
     for(const p of purlins)if(x<p.x+.082&&X>p.x-.082)h=Math.min(h,p.base);
     return h;
   }
-  return {r,ridge,soffit,rafters,purlins,ridgeBase:soffit(ridge)-.34,cabinetHeight};
+  return {r,ridge,soffit,grade,overhang,eaves,rafters,purlins,ridgeBase:soffit(ridge)-.34,cabinetHeight};
 }
 
 export function gable(b:Batch,p:Palette,{ridge,soffit}:ReturnType<typeof vault>,{x,X,y,Y}:Rect,base:number,wall?:Wall,skin?:Envelope){
@@ -49,8 +50,8 @@ export function gable(b:Batch,p:Palette,{ridge,soffit}:ReturnType<typeof vault>,
 }
 
 export function tiledVault(b:Batch,l:Level,p:Palette,skin?:Envelope){
-  const section=vault(l),{r,ridge,soffit,rafters,purlins,ridgeBase}=section;
-  const overhang=l.main?.30:.38,y=r.y-overhang,Y=r.Y+overhang,length=Y-y,mid=(y+Y)/2;
+  const section=vault(l),{r,ridge,soffit,overhang,eaves,rafters,purlins,ridgeBase}=section;
+  const y=r.y-overhang,Y=r.Y+overhang,length=Y-y,mid=(y+Y)/2;
   const tones=[p.firedClay,p.sunClay,p.firedClay,p.terracotta,p.firedClay,p.deepClay];
   const rng=random(329),clay=()=>tones[Math.floor(rng()*tones.length)];
   const count=Math.ceil(length/.226),span=length/count;
@@ -62,7 +63,7 @@ export function tiledVault(b:Batch,l:Level,p:Palette,skin?:Envelope){
   b.slope(ridge,y,ridgeBase+.17,ridge,Y,ridgeBase+.17,.244,.34,p.whiteTimber,.006);
   for(const {x,base} of purlins)b.slope(x,y,base+.115,x,Y,base+.115,.164,.23,p.whiteTimber,.005);
 
-  for(const edge of l.main?[.50,11.24]:[r.x,r.X+.36]){
+  for(const edge of eaves){
     const dir=Math.sign(ridge-edge),run=Math.abs(edge-ridge),X=(u:number)=>edge+dir*u;
     const z=soffit(edge);
     // Plan distances from the eave. Trim the same opening out of the lining,

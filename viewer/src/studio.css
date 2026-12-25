@@ -424,7 +424,7 @@ html[data-theme=dark] .app[data-appearance=studio]{
   .studioCapture :is(.saveImage,.copyImage,.photoButton){min-height:36px}
   .app[data-appearance=studio]:not([data-editor])>.viewport{--edge:12px;--tool:36px;border-radius:12px}
   .app[data-appearance=studio]{--rim:8px}
-  .studioShelf{display:grid;grid-template-columns:1fr 3fr 1fr;gap:4px;width:100%}
+  .studioShelf{display:grid;grid-template-columns:1fr 4.6fr 1fr;gap:4px;width:100%}
   .shelfRooms{grid-area:1/1/2/-1;padding-bottom:4px;border-bottom:1px solid var(--hairline)}
   .studioDock .shelfRooms button{flex-basis:auto}
   .shelfRooms::before,.shelfEditors::before,.shelfEditors::after{display:none}

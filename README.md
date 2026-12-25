@@ -120,6 +120,19 @@ Open **Plan editor → Catalog**, choose a floor and tap a product, then tap the
 - **Recessed light**, **Brass pendant** and **Ceiling speaker** follow the finished ceiling. Place them above furniture without blocking the walking path. Set **Pendant drop** to 25–150 cm below that ceiling.
 - **Wall outlet**: tap beside a solid wall on the room side. The plate snaps to a nearby face. Set **Height above floor** to 10–240 cm at the centre of the plate. Check outlet positions again after moving a wall or changing an opening.
 
+### Construction costs · bill, work plan and Gantt chart
+
+Choose **Costs** beside **Plan editor**, or open the walkthrough with [`#costs`](https://egaber.github.io/dori-house/#costs) at the end of the address. The estimate is in Hebrew and works offline.
+
+- **שלד**, **גמרים וחצר** and **תכנון ואגרות** hold the bill of quantities. Click a row for its materials, transport, equipment, labor and calculation. Concrete, steel and machinery have their own tables.
+- **מפרט** compares low, regular and high specifications for each subject and shows the price difference.
+- **תוכנית עבודה** lists every month with its tasks, crew and costs. **גאנט** runs from design to moving in. Change the start date, crew or duration of any stage.
+- **מחירון והנחות** holds all prices with their market range and source, and the engineering assumptions.
+
+Quantities are measured from the current model, including plan editor changes, and can be shown for both houses or one. Edits stay in this browser under the current drawing. The file button exports an Excel-readable bill, a version without prices for contractors, and a JSON backup.
+
+Prices were collected in December 2026 and are not quotes. The sheets have no structural or soil plans, so slab thicknesses, steel, shoring and foundations are editable assumptions. The drawing marks one protected room, in the garden house. Its light inner wall is priced as concrete, and a second room for the front house is an optional row.
+
 ### Checking drawers and wardrobe doors
 
 In **Walk** or **Cutaway**, choose **Cabinets** (C). On the ground floor, **View drawers** faces the work side of the garden island. Click or tap a drawer or wardrobe door to open it, and click it again to close it. Dragging still moves the camera.
@@ -460,6 +473,7 @@ npm run test:browser -- --main
 npm run test:browser -- --styles
 npm run test:browser
 npm run test:plan-editor
+npm run test:costs
 npm run test:photo
 npm run test:site
 ```
@@ -500,6 +514,7 @@ Run `npm run test:browser -- --heights` to compare eye levels, third-person walk
 - [`cinemaDesign.ts`](./viewer/src/cinemaDesign.ts) and [`cinema.ts`](./viewer/src/cinema.ts): north living room study, seating, east glazing, ceiling projector and motorized screen.
 - [`centralDesign.ts`](./viewer/src/centralDesign.ts): entry dining position, centre lounge, optional TV and hearth, garden slider, crossing and comparison views.
 - [`structure.ts`](./viewer/src/structure.ts), [`stairEdits.ts`](./viewer/src/stairEdits.ts) and [`cadEdit.ts`](./viewer/src/cadEdit.ts): plan editor changes, applied in place to the drawn levels and stairs, and the editing operations. [`PlanEditor.tsx`](./viewer/src/PlanEditor.tsx) is the 2D editor; [`planVersions.ts`](./viewer/src/planVersions.ts) keeps the automatic versions.
+- [`costs`](./viewer/src/costs): take-off from the live model (`takeoff.ts`), prices with sources, specification levels, bill rows, schedule, totals, storage and the Hebrew screens. [`costs.test.ts`](./viewer/tests/costs.test.ts) checks quantities, sums, edits, the calendar and exports.
 - [`main.test.ts`](./viewer/tests/main.test.ts) checks Main's tread and landing coordinates, openings, modeled clearances, walks in both directions, camera sightlines, construction, editing, saved designs and roof.
 - [`model.test.ts`](./viewer/tests/model.test.ts) checks earlier source controls and continuous walking, and [`door.test.ts`](./viewer/tests/door.test.ts) the front door on every plan; [`browser.mjs`](./viewer/tests/browser.mjs) exercises a **standalone copy offline**, including touch and the plan-only fallback.
 

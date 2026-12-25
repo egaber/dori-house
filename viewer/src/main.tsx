@@ -6,7 +6,8 @@ import { FurnitureEditor } from './FurnitureEditor';
 import { isDeleted,moves,openingEdits,changeOpening,openingKey } from './edits';
 import { PlanLibrary,PlansButton } from './PlanLibrary';
 import { usePlanLibrary } from './usePlanLibrary';
-import { Archive,CarFront,PencilRuler,SwatchBook,SunMoon } from 'lucide-react';
+import { Archive,Calculator,CarFront,PencilRuler,SwatchBook,SunMoon } from 'lucide-react';
+import { CostsView } from './costs/CostsView';
 import { PlanEditor,type CommitOptions } from './PlanEditor';
 import { ModelHistory,type DesignState } from './modelHistory';
 import { applyModelEdits,currentEdits,currentEditsRaw,readModelEdits,sameEdits,structureRevision } from './structure';
@@ -229,6 +230,7 @@ function App(){
   const [undoStack]=useState(()=>new FurnitureHistory());
   // The plan editor: structural changes, their undo history and automatic saves.
   const [cad,setCad]=useState<Id|null>(null);
+  const [costs,setCosts]=useState(()=>location.hash==='#costs');
   const [modelHistory]=useState(()=>new ModelHistory());
   const [,setModelRev]=useState(0);
   const [saveNote,setSaveNote]=useState('');
@@ -287,12 +289,12 @@ function App(){
     return ()=>{active=false;void tour.current?.dispose();tour.current=null;};
   },[message]);
   useEffect(()=>{
-    const d=dialog.current;if(!d)return;tour.current?.pause(!ready||!!preparing||!!panel||!!editor&&!editor.three||!!cad);
+    const d=dialog.current;if(!d)return;tour.current?.pause(!ready||!!preparing||!!panel||!!editor&&!editor.three||!!cad||costs);
     if(panel&&!d.open)d.showModal();else if(!panel&&d.open)d.close();
     if(!preparing&&graphicsControl.current){
       graphicsControl.current.focus({preventScroll:true});graphicsControl.current=null;
     }
-  },[panel,ready,editor,cad,preparing]);
+  },[panel,ready,editor,cad,costs,preparing]);
   function arrange(id:Id,windows=false){
     tour.current?.measure(false);
     tour.current?.inspectCabinets(false);
@@ -498,6 +500,18 @@ function App(){
     flushSave();setCad(null);rebuild3D();
     canvas.current?.focus({preventScroll:true});
   }
+  // The address ends with #costs while the estimate is open, so the link opens it directly.
+  function showCosts(on:boolean){
+    if(on){
+      tour.current?.measure(false);tour.current?.inspectCabinets(false);
+      setDesignOpen(null);setPanel(null);
+    }
+    setCosts(on);
+    const url=new URL(location.href);url.hash=on?'costs':'';
+    try{history.replaceState(history.state,'',url);}
+    catch(e){if(!(e instanceof DOMException&&e.name==='SecurityError'))throw e;}
+    if(!on)requestAnimationFrame(()=>document.querySelector<HTMLButtonElement>('.costsButton')?.focus({preventScroll:true}));
+  }
   async function restoreVersion(v:PlanVersion){
     const params=new URLSearchParams(v.params),current=viewUrl(liveState(),true).searchParams;
     const rest=(p:URLSearchParams)=>{const c=new URLSearchParams(p);c.delete('model');c.delete('furniture');c.sort();return c.toString();};
@@ -525,7 +539,7 @@ function App(){
   // Ctrl/Cmd+Z and Ctrl/Cmd+Y also step through plan editor changes in the walkthrough.
   useEffect(()=>{
     function undoShortcut(e:KeyboardEvent){
-      if(!(e.ctrlKey||e.metaKey)||e.altKey||cad||editor||panel||preparing||!ready&&!error||e.defaultPrevented)return;
+      if(!(e.ctrlKey||e.metaKey)||e.altKey||cad||costs||editor||panel||preparing||!ready&&!error||e.defaultPrevented)return;
       if(e.target instanceof HTMLInputElement||e.target instanceof HTMLTextAreaElement||e.target instanceof HTMLSelectElement)return;
       const redo=e.code==='KeyY'||e.code==='KeyZ'&&e.shiftKey;
       if(e.code!=='KeyZ'&&e.code!=='KeyY'||!(redo?modelHistory.canRedo:modelHistory.canUndo))return;
@@ -586,6 +600,7 @@ function App(){
     <button className="furnishButton" disabled={!ready&&!error} onClick={()=>arrange(s.id)} title="Move, rotate, resize or remove objects"><Move/>Furniture</button>
     <button className="furnishButton" disabled={!ready&&!error} onClick={()=>arrange(s.id,true)} title="Edit windows, glazed doors and privacy glass"><PanelsTopLeft/>Windows</button>
     <button className="furnishButton cadButton" disabled={!ready&&!error} onClick={()=>openPlanEditor(s.id)} title="Edit walls, rooms, doors, windows, stairs, floors and furniture on the plan"><PencilRuler/>Plan editor</button>
+    <button className="furnishButton costsButton" disabled={!ready&&!error} onClick={()=>showCosts(true)} title="Construction costs, bill of quantities, work plan and Gantt chart · עלויות בנייה"><Calculator/>Costs</button>
   </>;
   function room(key:RoomPanel,label:string,title:string,icon:React.ReactNode){
     return <button className="planButton kitchenButton" aria-label={label} title={title} aria-controls={key==='kitchen'?'kitchen-panel':`${key==='stairs'?'stair':key}-options`}
@@ -649,7 +664,7 @@ function App(){
     </div>
     {south&&(!designOpen||studioTool)&&<SouthSetback design={s} select={chooseFinish}/>}
   </>;
-  return <main className="app" data-appearance={appearance} data-focus={focused?'on':undefined} data-editor={editor?(editor.three?'model':'plan'):cad?'plan':undefined} data-plan-editor={cad?'open':undefined} data-ready={ready?'yes':error?'error':'loading'} data-mode={s.mode} data-quality={s.quality} data-light={s.light} data-floor={s.id} data-site={s.site} data-seated={s.seated?'yes':'no'} data-measure={s.measuring?'on':'off'} data-dimensions={s.dimensions?'on':'off'} data-design={designOpen?'open':'closed'}>
+  return <main className="app" data-appearance={appearance} data-focus={focused?'on':undefined} data-editor={editor?(editor.three?'model':'plan'):cad?'plan':undefined} data-plan-editor={cad?'open':undefined} data-costs={costs?'open':undefined} data-ready={ready?'yes':error?'error':'loading'} data-mode={s.mode} data-quality={s.quality} data-light={s.light} data-floor={s.id} data-site={s.site} data-seated={s.seated?'yes':'no'} data-measure={s.measuring?'on':'off'} data-dimensions={s.dimensions?'on':'off'} data-design={designOpen?'open':'closed'}>
     {studio?<header className="mast studioMast">
       <div className="studioProject">
         <h1><span className="studioMark" aria-hidden="true"/>Dori House</h1>
@@ -775,6 +790,7 @@ function App(){
       undo={()=>stepDesign(false)} redo={()=>stepDesign(true)} canUndo={modelHistory.canUndo} canRedo={modelHistory.canRedo}
       undoNote={modelHistory.undoNote} redoNote={modelHistory.redoNote} versions={plans.versions()} restore={v=>void restoreVersion(v)}
       planName={plans.editingName()} saveNote={saveNote} close={closePlanEditor} plansButton={plansButton}/>}
+    {costs&&<CostsView design={s} close={()=>showCosts(false)}/>}
     {editor&&<FurnitureEditor tour={tour.current} design={s} initialId={editor.id} three={editor.three} startWindows={editor.windows} plansButton={plansButton}
       startWing={s.id==='G'?groundWing(s):'North'} history={undoStack} changeView={three=>setEditor({...editor,three})}
       commit={commitFurniture} close={()=>setEditor(null)} walk={(id,wing)=>{
@@ -897,7 +913,11 @@ function App(){
             sketch?'Face west from the east landing. The right (north) flight descends to B1. The left (south) flight climbs to 01.':
             activePlan.id==='placement'?'Compare Front door view with Basement stair landing. From the landing, walk straight down and turn along the divider. The welcome closet is beside the stair, not across it.':'From Basement stair, walk down the west flight, turn on the landing and continue down to the lounge. The east flight beside it climbs to 01.'}</dd>
           <dt>Change level</dt><dd>Take the stairs or choose B1, G, 01 or 02. Use Viewpoint to enter either living wing.</dd><dt>Inspect</dt><dd>Cutaway opens the selected floor. Exterior shows the stacked house. Drag to orbit; scroll or pinch to zoom.</dd></dl></div>
-          <div><h3>Ceilings, fittings and furniture</h3>
+          <div><h3>Construction costs</h3>
+          <p>Choose <b>Costs</b> beside <b>Plan editor</b> for the Hebrew estimate: the shell, finishes and yard, design and fees, the monthly work plan and a Gantt chart up to moving in. Quantities are measured from this model, so moving a wall or window updates them.</p>
+          <p>Click a row to see its materials, transport, equipment and labor. Every price, quantity, crew and duration can be edited. Compare low, regular and high specifications, or mix them by subject. Changes stay in this browser; use the file button to export a backup or an Excel bill.</p>
+          <p>These are December 2026 market prices, not quotes. Structural sizes and steel are assumptions until the engineer’s drawings arrive.</p>
+          <h3>Ceilings, fittings and furniture</h3>
           <p>Open <b>Plan editor → Catalog</b>. Choose a light, ceiling speaker, plant or piece of furniture, then tap the plan. Set dimensions in <b>Properties</b>. Changes save automatically. Use <b>Back to 3D</b> to inspect them.</p>
           <p>For a local drop, drag a <b>Gypsum ceiling</b> rectangle or choose <b>Cover entire floor</b> after placing one. Set the drop to 5–50 cm. The deepest drop wins, including any ground-floor drop in Heights. Voids stay open and the vaulted attic has no flat panels.</p>
           <p>Lights and speakers can sit above furniture and follow the ceiling. Adjust <b>Pendant drop</b> below it. For a <b>Wall outlet</b>, tap beside a solid wall and set <b>Height above floor</b> to the centre of the plate.</p>
