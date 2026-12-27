@@ -6,7 +6,7 @@ import { FurnitureEditor } from './FurnitureEditor';
 import { isDeleted,moves,openingEdits,changeOpening,openingKey } from './edits';
 import { PlanLibrary,PlansButton } from './PlanLibrary';
 import { usePlanLibrary } from './usePlanLibrary';
-import { Archive,Calculator,CarFront,PencilRuler,SwatchBook,SunMoon } from 'lucide-react';
+import { Archive,Calculator,CarFront,PencilRuler,SwatchBook,SunMoon,Trees,Mountain } from 'lucide-react';
 import { CostsView } from './costs/CostsView';
 import { PlanEditor,type CommitOptions } from './PlanEditor';
 import { ModelHistory,type DesignState } from './modelHistory';
@@ -30,13 +30,17 @@ import { doorViews,writeFrontDoor } from './frontDoor';
 import { PergolaPanel } from './PergolaPanel';
 import { SolarPanel } from './SolarPanel';
 import { clock,defaultSun,writeLighting,type Lighting } from './solar';
-import { writePergola } from './pergolaDesign';
+import { pergolaKeys,writePergola } from './pergolaDesign';
 import { DiningPanel } from './DiningPanel';
 import { ParkingPanel } from './ParkingPanel';
+import { GardenPanel } from './GardenPanel';
+import { isYardView,writeYard } from './yardPlans';
 import { HeightsPanel } from './HeightsPanel';
 import { writeParking } from './parking';
 import { selected,writeStyles } from './designLibrary';
+import { writeStones } from './stones';
 import { StylesPanel } from './StylesPanel';
+import { StonePanel,stoneViews } from './StonePanel';
 import { AreaComparison } from './AreaComparison';
 import { sketchViews } from './sketchStudy';
 import { readNorthDining,writeNorthDining } from './northDining';
@@ -58,7 +62,7 @@ const inSouth=(s:State)=>s.id==='G'&&groundWing(s)!=='North';
 const centralViewId=(s:State)=>central&&s.id==='G'?
   Object.entries(centralViews).find(([,v])=>v.name===s.spot&&s.mode===(v===centralViews.layout?'cutaway':'walk'))?.[0]:undefined;
 const comparisonId=(s:State)=>s.id==='G'?
-  Object.entries(comparisonViews).find(([,v])=>v.name===s.spot&&s.mode===(v===parkingAbove?'cutaway':'walk'))?.[0]:undefined;
+  Object.entries(comparisonViews).find(([,v])=>v.name===s.spot&&s.mode===(v===parkingAbove?'cutaway':v===gardenAbove?'house':'walk'))?.[0]:undefined;
 function viewUrl(finish:State,designOnly=false){
   const {rail,chairs,site,tvWall,stairWall,light}=finish;
   const url=new URL(location.href);
@@ -69,15 +73,18 @@ function viewUrl(finish:State,designOnly=false){
   writeEntry(url.searchParams,finish);
   writeHeights(url.searchParams,finish);
   writeStyles(url.searchParams,finish.styles);
+  writeStones(url.searchParams,finish.stones);
   writeFrontDoor(url.searchParams,finish);
   writeEastKitchen(url.searchParams,finish);
   if(switchbackPlan&&finish.openWest)url.searchParams.set('westWall','off');
   else url.searchParams.delete('westWall');
   writeLiving(url.searchParams,finish);
-  writePergola(url.searchParams,finish);
+  writePergola(url.searchParams,finish,selectedPlan.id);
   writeNorthDining(url.searchParams,finish,selectedPlan.id);
   if(mainPlan)writeParking(url.searchParams,finish.parking);
   else url.searchParams.delete('parking');
+  if(mainPlan)writeYard(url.searchParams,finish.yard);
+  else url.searchParams.delete('garden');
   if(selectedPlan.id==='central'&&finish.centralTv)url.searchParams.set('centralTv','on');
   else url.searchParams.delete('centralTv');
   writeTvHeight(url.searchParams,finish.tvHeight);
@@ -128,11 +135,14 @@ function viewUrl(finish:State,designOnly=false){
   }
   return url;
 }
-function choosePlan(id:string,finish:State,openParking=false){
+function choosePlan(id:string,finish:State,open?:'parking'|'garden'){
   const url=viewUrl(finish),nextCentral=isCentralPlan(id);
   url.searchParams.set('plan',id);
   url.searchParams.delete('furniture');
   url.searchParams.delete('parking');
+  url.searchParams.delete('garden');
+  // Each drawing has its own terrace, and its own starting pergola.
+  if((id==='main')!==mainPlan)for(const key of pergolaKeys)url.searchParams.delete(key);
   // Plan editor changes belong to the drawing they were made on.
   url.searchParams.delete('model');
   if(id==='sketch'||sketch||id==='main'||mainPlan){
@@ -165,16 +175,17 @@ function choosePlan(id:string,finish:State,openParking=false){
     url.searchParams.delete('screen');url.searchParams.delete('projector');
     if(url.searchParams.get('view')==='sofa')url.searchParams.delete('view');
   }
-  if(openParking&&id==='main')url.searchParams.set('view','parking');
+  if(open&&id==='main')url.searchParams.set('view',open);
   location.assign(url.href);
 }
 import type { Id,Pt } from './plan';
 import './style.css';
 import './studio.css';
 import './stylesPanel.css';
+import './stonePanel.css';
 
 type Panel='plan'|'help'|'photo'|'site'|'library'|null;
-type RoomPanel='styles'|'kitchen'|'stairs'|'entry'|'pergola'|'living'|'dining'|'parking'|'heights';
+type RoomPanel='styles'|'stone'|'kitchen'|'stairs'|'entry'|'pergola'|'living'|'dining'|'parking'|'garden'|'heights';
 type DesignPanel=RoomPanel|StudioTool|'solar';
 const qualityLabels={standard:'Standard rendering',fast:'Fast rendering',insane:'Insane Reality'};
 function PreparingGraphics({quality}:{quality:Quality}){
@@ -250,7 +261,7 @@ function App(){
     requestAnimationFrame(()=>document.querySelector<HTMLButtonElement>('[aria-controls="styles-options"]')?.focus({preventScroll:true}));
   }
   useEffect(()=>{
-    if((!studio&&designOpen!=='solar'&&designOpen!=='parking'&&designOpen!=='heights'&&designOpen!=='styles')||panel||preparing||(!focused&&!designOpen))return;
+    if((!studio&&designOpen!=='solar'&&designOpen!=='parking'&&designOpen!=='garden'&&designOpen!=='stone'&&designOpen!=='heights'&&designOpen!=='styles')||panel||preparing||(!focused&&!designOpen))return;
     function escape(e:KeyboardEvent){
       if(e.key!=='Escape'||e.defaultPrevented||e.repeat||document.pointerLockElement||tour.current?.state.measuring||tour.current?.state.cabinet)return;
       if(focused)setFocused(false);
@@ -278,6 +289,7 @@ function App(){
         if(active){
           setReady(true);
           if(startComparison===parkingAbove)setDesignOpen('parking');
+          if(startComparison===gardenAbove)setDesignOpen('garden');
         }
       }catch(e){
         if(!active)return;
@@ -322,6 +334,10 @@ function App(){
     if(designOpen===which){setDesignOpen(null);return;}
     if(which==='parking'){
       if(mainPlan)viewWall(parkingAbove.name);
+    }else if(which==='stone'){
+      if(s.mode!=='house'&&!(s.id==='G'&&s.mode==='walk'&&stoneViews.includes(s.spot)))viewWall(south?'South TV & fire':mainPlan||northTv||s.centralTv?'TV & fireplace':'Garden living');
+    }else if(which==='garden'){
+      if(mainPlan&&!(s.id==='G'&&isYardView(s.spot)))viewWall(gardenAbove.name);
     }else if(which==='heights'){
       if(s.mode!=='walk')viewWall('Facing the garden');
     }else if(which==='dining'){
@@ -583,11 +599,13 @@ function App(){
         aria-valuetext={`${cm} cm, ${detail}`} onChange={e=>chooseHeight(e.currentTarget.valueAsNumber)}/>
       <small>{detail}{screenFit(centralHearth.w,cm/100).fire?'':' · TV only'}</small>
     </div>;
-    return <FinishSwitch label="TV wall" view={()=>viewWall(front?'South TV & fire':'TV & fireplace')} value={front?s.southTv:s.tvWall}
+    return <FinishSwitch label="TV wall" view={()=>viewWall(front?'South TV & fire':'TV & fireplace')} value={s.stones[front?'S':'T']?undefined:front?s.southTv:s.tvWall}
       below={height}
       visibility={optional?{label:'TV & fireplace',on:s.centralTv,toggle:()=>chooseFinish({centralTv:!s.centralTv})}:undefined}
       select={tvWall=>chooseFinish(front?{southTv:tvWall}:optional?{tvWall,centralTv:true}:{tvWall})}
-      options={[['original','Original'],['stone','Natural stone','Stone'],['concrete','Exposed concrete','Concrete']]}/>;
+      options={[['original','Original'],['stone','Natural stone','Stone'],['concrete','Exposed concrete','Concrete']]}>
+      <button aria-label="Stone catalogue" title="Choose from the stone catalogue" aria-pressed={!!s.stones[front?'S':'T']} onClick={()=>{if(designOpen!=='stone')toggleDesign('stone');}}>Catalogue</button>
+    </FinishSwitch>;
   }
   const plansButton=<PlansButton library={plans} show={()=>setPanel('library')}/>;
   function joy(e:React.PointerEvent<HTMLDivElement>){
@@ -610,11 +628,13 @@ function App(){
   }
   const rooms=ready&&<>
     {room('styles','Styles','Choose a designer look or change an individual finish',<SwatchBook/>)}
+    {room('stone','Stone','Natural stone for the ground-floor facade and the TV walls · חיפוי אבן',<Mountain/>)}
     {room('kitchen','Kitchen',south?'South kitchen and dining':'Garden kitchen and glazing',<SlidersHorizontal/>)}
     {sideLiving(byId.G)&&room('living','Living','North sofa and armchairs',<Armchair/>)}
     {room('dining','Dining',s.northSeats===8?'North house · eight-place oak table':'North house round oak dining table',<Utensils/>)}
     {room('entry','Entry','North entry: front door, wardrobe and bench',<DoorClosed/>)}
     {room('parking','Parking',mainPlan?'South entrance and parking for both houses':'View parking on 26-20 Main',<CarFront/>)}
+    {room('garden','Garden',mainPlan?'Rear garden: pool position, lawn, deck and planting':'View the garden layouts on 26-20 Main',<Trees/>)}
     {room('stairs','Stairs','Stairs, railings and bedroom bridge',
       <svg className="lucide" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round"><path d="M2 21h6v-5h6v-5h6V6h2M3 14 18 2M5 13v8M17 3v8"/></svg>)}
     {room('heights','Heights','Walking height and view, glazing, gypsum ceiling, LEDs and curtains',<Ruler/>)}
@@ -770,13 +790,16 @@ function App(){
       {studioTool==='site'?surroundings:<>{finishes}<div className="fittingOptions">{fittings}</div></>}
     </StudioPanel>}
     {designOpen==='styles'&&<StylesPanel design={s} select={styles=>chooseFinish({styles})} visit={viewWall} exterior={()=>tour.current?.mode('house')} close={closeStyles}/>}
+    {designOpen==='stone'&&<StonePanel design={s} spot={s.mode==='house'?'exterior':s.mode==='walk'?s.spot:''} select={chooseFinish} visit={viewWall} exterior={()=>tour.current?.mode('house')} close={()=>setDesignOpen(null)}/>}
     {designOpen==='kitchen'&&<KitchenPanel south={south} design={s} select={chooseFinish} visit={viewWall} close={()=>setDesignOpen(null)}/>}
     {designOpen==='heights'&&<HeightsPanel design={s} visit={viewWall} notice={message} close={()=>setDesignOpen(null)}
       select={(change,sliding)=>{const t=tour.current;if(t?.finishes(change))saveView(t.state,sliding);}}/>}
     {designOpen==='entry'&&<EntryPanel design={entrance} select={chooseFinish} visit={viewWall} close={()=>setDesignOpen(null)} door={s.mode==='walk'&&doorViews.includes(s.spot)}/>}
     {designOpen==='parking'&&<ParkingPanel parking={s.parking} spot={comparisonId(s)?s.spot:''} visit={viewWall} close={()=>setDesignOpen(null)}
-      openMain={mainPlan?undefined:()=>{if(plans.canLeave())choosePlan('main',s,true);}}
+      openMain={mainPlan?undefined:()=>{if(plans.canLeave())choosePlan('main',s,'parking');}}
       select={(parking,dragging)=>{const t=tour.current;if(t?.finishes({parking}))saveView(t.state,dragging);}}/>}
+    {designOpen==='garden'&&<GardenPanel design={s} spot={s.id==='G'?s.spot:''} select={chooseFinish} visit={viewWall} cover={()=>toggleDesign('pergola')} close={()=>setDesignOpen(null)}
+      openMain={mainPlan?undefined:()=>{if(plans.canLeave())choosePlan('main',s,'garden');}}/>}
     {designOpen==='living'&&<LivingPanel design={s} select={chooseFinish} visit={viewWall} arrange={()=>arrange('G')} close={()=>setDesignOpen(null)}/>}
     {designOpen==='dining'&&<DiningPanel design={{...s,...northDiningAt(s)}} select={chooseFinish} notice={message} close={()=>setDesignOpen(null)}
       place={to=>{const t=tour.current;if(t){t.placeTable(to);saveView(t.state);}}}

@@ -45,6 +45,8 @@ export function buildPergola(p:Palette,d:PergolaDesign,ceiling:number){
     const hanger=ceiling+.065-clear-beam;
     if(hanger>0)b.box(x,r.y+.022,clear+beam,.065,.044,hanger,frame.m,.003);
   }
+  // A deep terrace needs a purlin halfway between the wall rail and the posts.
+  if(depth>3.5)b.box(mid,(r.y+r.Y)/2,clear+.03,width-.02,.09,slats?beam-.03:beam-.12,frame.m,.004);
   if(slats){
     const size=.07,pitch=size+d.pergolaGap/100,count=1+Math.floor((width-size)/pitch);
     for(let j=0;j<count;j++)
@@ -70,10 +72,13 @@ export function buildPergola(p:Palette,d:PergolaDesign,ceiling:number){
     }
   }
   const group=b.finish('North garden pergola');
+  function open(on:boolean){
+    for(const mesh of group.children)if(mesh instanceof Mesh&&mesh.material===roof.m)mesh.visible=!on;
+  }
   function dispose(){
     group.removeFromParent();
     for(const mesh of group.children)if(mesh instanceof Mesh)mesh.geometry.dispose();
     frame.m.dispose();roof.m.dispose();
   }
-  return {group,colors,dispose};
+  return {group,colors,open,dispose};
 }

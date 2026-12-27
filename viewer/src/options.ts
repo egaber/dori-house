@@ -12,6 +12,8 @@ import { eastDoorAt,eastKitchenView,eastRun,readEastKitchen,worktopSpan,worktopV
 import { readNorthDining } from './northDining';
 import { defaultParking,readParking } from './parking';
 import { readStyles } from './designLibrary';
+import { defaultYard,gardenOverview,readYard } from './yardPlans';
+import { readStones } from './stones';
 import { parkingAbove,parkingApproach,southPorch } from './south';
 import { roofStyle } from './roofFloor';
 import type { RailFinish } from './materials';
@@ -39,17 +41,20 @@ const east=selectedPlan.id==='east';
 export const switchbackPlan=activePlan.id!=='placement'&&!mainPlan;
 export const parkingUnreadable=mainPlan&&readParking(selection.get('parking'))===null;
 export const stylesUnreadable=readStyles(selection)===null;
+export const stonesUnreadable=readStones(selection)===null;
+export const yardUnreadable=mainPlan&&readYard(selection.get('garden'))===null;
 export function designSettings(params:URLSearchParams){
   const doorDesign=readFrontDoor(params);
-  return {...readDesign(params,selectedPlan.id),...readEntry(params),...readHeights(params),...readPergola(params),...doorDesign,
+  return {...readDesign(params,selectedPlan.id),...readEntry(params),...readHeights(params),...readPergola(params,selectedPlan.id),...doorDesign,
     ...readEastKitchen(params,east,doorDesign),openWest:switchbackPlan&&params.get('westWall')==='off',
     ...(central||sketch||mainPlan?defaultLiving:readLiving(params)),...readNorthDining(params,selectedPlan.id),
-    styles:readStyles(params)??{},parking:mainPlan?readParking(params.get('parking'))??defaultParking:defaultParking,
+    styles:readStyles(params)??{},stones:readStones(params)??{},parking:mainPlan?readParking(params.get('parking'))??defaultParking:defaultParking,
+    yard:mainPlan?readYard(params.get('garden'))??defaultYard:defaultYard,
     centralTv:northTv||central&&params.get('centralTv')==='on',tvHeight:central?readTvHeight(params):tvHeightRange.max};
 }
 export const initialDesign=designSettings(selection);
 export const startCentralView=central?Object.entries(centralViews).find(([id])=>id===selection.get('view'))?.[1]:undefined;
-export const comparisonViews={...(mainPlan?{parking:parkingAbove,'parking-entrance':parkingApproach,'south-porch':southPorch}:{}),
+export const comparisonViews={...(mainPlan?{garden:gardenOverview,parking:parkingAbove,'parking-entrance':parkingApproach,'south-porch':southPorch}:{}),
   ...(east?{'east-kitchen':eastKitchenView,'worktop-window':worktopView}:{}),
   ...(sketch?sketchViews:switchbackPlan?{'west-stair':westStairView}:{})};
 export const startComparison=Object.entries(comparisonViews).find(([id])=>id===selection.get('view'))?.[1];

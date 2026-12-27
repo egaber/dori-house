@@ -42,6 +42,8 @@ import type { Reading } from './measure';
 import { cabinetAt,type CabinetPart } from './cabinets';
 import { isGardenIsland,islandLayout,openingsFor,visibleWalls,withFitOut } from './gardenDesign';
 import { garden } from './garden';
+import { buildYard,yardMaterials,type Yard,type YardMaterials } from './yard';
+import { isYardView,yardPlan,type YardId } from './yardPlans';
 import { photographedSite,initialSite,setSiteNight } from './site';
 import { southStreet } from './street';
 import type { SiteMode } from './site';
@@ -49,23 +51,26 @@ import { levels,byId,layouts,bridgeView,officeView,bridgeDeck,roofView,roofFloor
 import { move,standing,tryStep,reachableBench,atOffice,closedOffice,onOfficeThreshold,walkLimits,clearAt,ensureNavigation } from './navigation';
 import type { Pose,BenchSpot } from './navigation';
 import { buildWalker,walkCamera } from './walker';
-import { inside,placedPoint,sillOf } from './plan';
+import { inside,placedPoint,pools,sillOf } from './plan';
 import { defaultNorthDining,northDiningKeys,northTableDiameter,northTableHeight } from './northDining';
 import type { NorthDiningDesign } from './northDining';
 import { clearances,diningObstacles,fits,slide,stepAside,tableView,underTable } from './diningSpace';
 import type { Obstacle } from './diningSpace';
 import type { Id, Pt, Level, Stop } from './plan';
 import { currentEdits,isEmpty } from './structure';
-import { modelUnreadable,parkingUnreadable,stylesUnreadable } from './options';
+import { modelUnreadable,parkingUnreadable,stonesUnreadable,stylesUnreadable,yardUnreadable } from './options';
 import { choose,selected,type Styles } from './designLibrary';
 import { StylePaints } from './styleMaps';
+import { setStone,type StonePicks } from './stones';
 
 export type Mode='walk'|'cutaway'|'house';
 export type Quality='standard'|'fast'|'insane';
 export interface Finishes extends GardenDesign,EntryDesign,HeightDesign,PergolaDesign,LivingDesign,NorthDiningDesign,FrontDoorDesign,CentralDesign,EastKitchenDesign,SwitchbackDesign {
   furniture:Variations;
   styles:Styles;
+  stones:StonePicks;
   parking:Parking;
+  yard:YardId;
   office:OfficeLayout;
   projection:Projection;
   roofFloor:RoofFloor;
@@ -117,6 +122,8 @@ export class Tour {
   readonly terrace:ReturnType<typeof roofFlooring>;
   private landscape:ReturnType<typeof garden>;
   private night:ReturnType<typeof nightLighting>;
+  private yardPaint?:YardMaterials;
+  private yard?:Yard;
   private realSite:T.Group;
   private street:ReturnType<typeof southStreet>;
   private sky:T.Texture;
@@ -171,7 +178,7 @@ export class Tour {
   private wallCache={key:'',walls:[] as ReturnType<typeof visibleWalls>};
   private paints:ReturnType<typeof palette>;
   state:State={...initial};
-  private stylePaints=new StylePaints(this.state.styles);
+  private stylePaints=new StylePaints(this.state.styles,this.state.stones);
 
   constructor(private canvas:HTMLCanvasElement,assets:Assets,private notify:(s:State)=>void,private message:(s:string)=>void,overlay?:HTMLElement){
     this.marks=overlay?new Annotator(overlay):null;
@@ -188,7 +195,8 @@ export class Tour {
     this.walker=buildWalker(p);this.scene.add(this.walker.group);
     this.privacyMaterials=[p.frosted,p.reeded];
     this.terrace=roofFlooring(assets,p);this.terrace.select(this.state.roofFloor);
-    this.night=nightLighting(p,levels,this.sky.image.width,this.state);
+    if(byId.G.main)this.yardPaint=yardMaterials(p);
+    this.night=nightLighting(p,levels,this.sky.image.width,this.state,this.yardPaint&&yardPlan(this.state.yard),this.yardPaint&&Object.values(this.yardPaint));
     const envGenerator=new T.PMREMGenerator(this.renderer);
     this.environment=envGenerator.fromEquirectangular(this.sky);
     this.nightEnvironment=envGenerator.fromEquirectangular(this.night.sky);envGenerator.dispose();
@@ -198,6 +206,8 @@ export class Tour {
     else if(modelUnreadable)this.message('The plan editor changes in this address are damaged. Opened the plan without them.');
     else if(parkingUnreadable)this.message('Invalid parking layout in this address. Opened with the four default cars.');
     else if(stylesUnreadable)this.message('Unknown style selections in this address. Opened without the style overrides.');
+    else if(stonesUnreadable)this.message('Unknown stone in this address. Opened with the original cladding.');
+    else if(yardUnreadable)this.message('Unknown garden layout in this address. Opened with the landscape plan.');
     else if(!initialLight)this.message('Invalid lighting or Israeli local time in this address. Opened with Daylight.');
     this.arrangeModels();
     if(byId.G.cinema){
@@ -212,6 +222,7 @@ export class Tour {
       this.landscape.court.group.add(this.street.parking.group);
     }
     this.scene.add(this.landscape.site,this.landscape.water,this.landscape.boundary,this.landscape.context,this.landscape.neighbours,this.landscape.studio,this.landscape.court.group);
+    this.fitYard();
     this.scene.add(this.night.group);
     this.realSite=photographedSite(assets.sitePhotos);this.scene.add(this.realSite);
     this.scene.add(this.street.group);
@@ -242,6 +253,18 @@ export class Tour {
     else this.visit('G',startSouth?byId.G.stops.indexOf(southLiving):0);
     if(tableConflict)this.message('The saved dining position conflicts with this layout. The table is back at its starting position.');
     this.ready=this.prepareGraphics();
+  }
+  private fitYard(){
+    if(!this.yardPaint)return;
+    this.yard?.dispose();
+    this.yard=buildYard(yardPlan(this.state.yard),this.paints,this.yardPaint,this.street.foliage);
+    separateGlass(this.yard.group);
+    this.scene.add(this.yard.group);this.landscape.water.add(this.yard.water);
+  }
+  private get pools(){
+    if(!this.landscape.water.visible)return [];
+    const rear=this.yardPaint&&yardPlan(this.state.yard).pool;
+    return rear?[...pools,rear.water]:pools;
   }
   private async prepareGraphics(){
     // The room probe draws most of the scene. Let the driver finish compiling
@@ -872,7 +895,7 @@ export class Tour {
     }
   }
   private render(sample:number,moving:boolean){
-    this.reality?.prepare(this.renderer,this.camera,this.landscape.water.visible,moving,sample);
+    this.reality?.prepare(this.renderer,this.camera,this.pools,moving,sample);
     this.lightingPass.render(this.state.light,sample,moving);
   }
   photoSet():PhotoSet{
@@ -998,6 +1021,14 @@ export class Tour {
       if(styles.seating&&change.chairs)styles=choose(styles,'seating','all');
       if(styles!==this.state.styles)change={...change,styles};
     }
+    // Choosing another finish for a wall takes the catalogue stone off that wall.
+    if(!change.stones){
+      let stones=this.state.stones;
+      if(change.tvWall&&stones.T)stones=setStone(stones,['T']);
+      if(change.southTv&&stones.S)stones=setStone(stones,['S']);
+      if(stones.F&&change.styles&&change.styles.exterior?.G!==this.state.styles.exterior?.G)stones=setStone(stones,['F']);
+      if(stones!==this.state.stones)change={...change,stones};
+    }
     // Dining emits absolute plan points. If this layout owns the table, edit
     // its offset instead of moving the original under both layouts.
     const turn=moves(this.state)[northSet];
@@ -1042,12 +1073,12 @@ export class Tour {
     const gardenChanged=wallChanged||westChanged||bankChanged||doorMoved||northChanged||entryChanged||livingChanged||pergolaMoved||changed.some(key=>key==='glazing'||key==='worktopWindow'||key==='stools'||key==='southDining'||key==='southSetback');
     const arranging=changed.includes('furniture'),parkingChanged=changed.includes('parking');
     const checkLayout=arranging||gardenChanged||changed.includes('office');
-    const statureChanged=changed.includes('personHeight');
-    if(checkLayout||parkingChanged||glazingChanged||statureChanged){
+    const statureChanged=changed.includes('personHeight'),yardChanged=changed.includes('yard');
+    if(checkLayout||parkingChanged||glazingChanged||statureChanged||yardChanged){
       const problem=checkLayout&&variationProblem(next,next.furniture);
       if(problem&&!force){this.message(problem);return false;}
       if(arranging)this.stand();
-      const limits=checkLayout||parkingChanged||glazingChanged?walkLimits(next):{...this.limits,stature:next.personHeight/100};
+      const limits=checkLayout||parkingChanged||glazingChanged||yardChanged?walkLimits(next):{...this.limits,stature:next.personHeight/100};
       const {x,y,h}=this.pose;
       if(!arranging&&!this.seatedAt&&next.personHeight>this.state.personHeight&&!tryStep(this.pose,x,y,undefined,limits)){
         this.message('Step clear of the low opening before increasing person height.');return false;
@@ -1070,7 +1101,7 @@ export class Tour {
         return false;
       }
       this.limits=limits;
-      if((arranging||parkingChanged&&!this.seatedAt)&&!clearAt(x,y,h,limits)){
+      if((arranging||parkingChanged&&!this.seatedAt)&&!clearAt(x,y,h,limits)||yardChanged&&this.pose.id==='G'&&!isYardView(this.state.spot)&&!standing(byId.G,x,y,limits)){
         const l=this.rooms[this.pose.id],pos:Pt=[x-l.offset[0],y-l.offset[1]];
         const clear=this.clearStop(l,{name:'Free walk',pos,look:[pos[0]-Math.sin(this.state.yaw),pos[1]+Math.cos(this.state.yaw)],pitch:this.pitch});
         this.pose={x:clear.pos[0]+l.offset[0],y:clear.pos[1]+l.offset[1],id:l.id,h:l.ffl};
@@ -1084,8 +1115,9 @@ export class Tour {
       this.emit();this.drawSoon();return true;
     }
     this.resetCabinets();
+    if(changed.includes('stones')&&!changed.includes('styles')){this.stylePaints.select(this.state.styles,next.stones);this.reality?.invalidate();}
     if(changed.includes('styles')){
-      this.stylePaints.select(next.styles);
+      this.stylePaints.select(next.styles,next.stones);
       for(const model of this.models.values())model.selectStyles(this.state.styles,next);
       this.reality?.invalidate();
     }
@@ -1094,6 +1126,7 @@ export class Tour {
     const previous=this.rooms[this.state.id];
     Object.assign(this.state,change);
     if(parkingChanged)this.street.parking?.update(next.parking);
+    if(yardChanged){this.fitYard();this.night.layout(yardPlan(next.yard));}
     if(parkingChanged||doorMoved||wallChanged||heightChanged||westChanged||glazingChanged||ceilingChanged||changed.some(k=>k==='glazing'||k==='worktopWindow'||k==='office'))this.reality?.invalidate();
     if(ceilingChanged){
       this.models.get('G')!.selectCeiling(next);
@@ -1128,6 +1161,11 @@ export class Tour {
       }
     }
     this.roomLight.invalidate();
+    if(yardChanged&&this.state.id==='G'&&isYardView(this.state.spot)){
+      // Compare layouts from the same named viewpoint, moved clear of the new pool.
+      this.setStop(this.rooms.G,this.rooms.G.stops.find(s=>s.name===this.state.spot)!);
+      this.applyView();return true;
+    }
     if(livingChanged&&changed.some(k=>k==='northSofa'||k==='chairLayout')&&this.state.mode==='walk'&&this.state.spot===livingChairs){
       const stop=previous.stops.find(s=>s.name===livingChairs)!;
       this.setStop(previous,stop);this.applyView();return true;
@@ -1312,6 +1350,12 @@ export class Tour {
     this.landscape.neighbours.visible=m==='walk'&&!real;
     this.street.group.visible=m==='walk'&&real;
     this.landscape.studio.visible=m==='house';
+    if(this.yard){
+      this.yard.group.visible=m!=='cutaway'||id==='G';
+      this.yard.plants.visible=m!=='cutaway';
+      this.yard.selectFoliage(real&&!!this.reality);
+      ground.openPergola(m==='cutaway'||m==='house'&&this.state.spot===gardenAbove.name);
+    }
     if(this.scene.fog instanceof T.FogExp2)this.scene.fog.density=real?.005:.0085;
     this.picker.invalidate();
     this.renderer.shadowMap.needsUpdate=true;this.refreshLighting();
@@ -1346,8 +1390,8 @@ export class Tour {
     this.project();
     if(m==='walk'){this.walkCamera();}
     else{
-      const whole=m==='house',roof=whole&&stop===roofView,canopy=whole&&stop===pergolaAbove;
-      const parking=!whole&&stop===parkingAbove,seating=!whole&&stop?.name===livingAbove,yard=whole&&stop===gardenAbove;
+      const whole=m==='house',roof=whole&&stop===roofView,canopy=whole&&mark===pergolaAbove;
+      const parking=!whole&&stop===parkingAbove,seating=!whole&&stop?.name===livingAbove,yard=whole&&stop!==undefined&&mark===gardenAbove;
       const target=parking||seating||yard?new T.Vector3(stop.look[0],yard?0:.30,-stop.look[1]):canopy?new T.Vector3(6,1.8,-17.8):roof?new T.Vector3(5.47,l.ffl+1.63,-8.32):
         new T.Vector3(whole?7:6.25,whole?3.25:l.ffl+.4,whole?-10:-(l.offset[1]+(l.id==='A'?5.7:8.1)));
       const factor=parking?1:Math.max(1,(canopy?1.22:roof||yard?1.17:1.04)/Math.max(.4,this.camera.aspect));
@@ -1437,7 +1481,7 @@ export class Tour {
     // Three polls the material programs until compileAsync has settled.
     if(this.preparing)await Promise.allSettled([this.ready]);
     this.reality?.dispose();
-    const geometries=new Set<T.BufferGeometry>(),materials=new Set(this.privacyMaterials),textures=new Set(this.terrace.maps.values());
+    const geometries=new Set<T.BufferGeometry>(),materials=new Set([...this.privacyMaterials,...Object.values(this.yardPaint??{})]),textures=new Set(this.terrace.maps.values());
     this.stylePaints.collect(materials,textures);
     this.scene.traverse(obj=>{if(obj instanceof T.Mesh){geometries.add(obj.geometry);for(const m of Array.isArray(obj.material)?obj.material:[obj.material])materials.add(m);}});
     for(const g of geometries)g.dispose();for(const m of materials){for(const v of Object.values(m))if(v instanceof T.Texture)textures.add(v);m.dispose();}

@@ -1,0 +1,91 @@
+@media(min-width:1000px){
+  .app[data-design=open]:has(.stonePanel,.gardenPanel){grid-template-columns:minmax(0,1fr) clamp(360px,28vw,440px)}
+}
+.app .kitchenPanel.stonePanel{display:flex;flex-direction:column;gap:8px;min-width:0;overflow:hidden;padding:8px 12px 0;container-type:inline-size}
+.stonePanel .kitchenTitle{gap:4px}
+.stonePanel .kitchenTitle>div:first-child{display:block;margin-inline-end:auto}
+.stonePanel .kitchenTitle span{display:block;line-height:1.3}
+.stonePanel .kitchenTitle .iconButton{flex:none;min-height:32px;width:32px}
+.stonePanel :is(a,input,select,button,summary):focus-visible{outline:2px solid var(--cp-accent);outline-offset:1px}
+.stoneWalls{display:flex;flex-wrap:wrap;gap:6px}
+.stoneWalls button,.stoneViews button{display:inline-flex;align-items:center;gap:5px;min-height:32px;padding:4px 11px;border:1px solid var(--cp-border);border-radius:99px;background:var(--cp-bg-elevated);color:var(--cp-text-muted);font-size:12.5px;font-weight:600;cursor:pointer}
+.stoneWalls button svg{width:14px;height:14px;opacity:.25}
+.stoneWalls button[aria-pressed=true]{border-color:var(--cp-accent);background:var(--cp-accent-soft);color:var(--cp-text)}
+.stoneWalls button[aria-pressed=true] svg{opacity:1;color:var(--cp-accent)}
+.stoneViews{display:flex;flex-wrap:wrap;gap:6px}
+.stoneViews button{min-height:30px;padding-inline:10px;font-weight:500;font-size:12px}
+.stoneViews button[aria-pressed=true]{border-color:var(--cp-accent);color:var(--cp-accent)}
+.stoneScroll{flex:1;min-height:0;display:flex;flex-direction:column;gap:12px;overflow:auto;overscroll-behavior:contain;padding:10px 3px 18px;border-top:1px solid var(--cp-border);scrollbar-width:thin;scrollbar-color:var(--cp-border) transparent}
+.stoneScroll>*{flex:none}
+.stonePhoto{display:block;overflow:hidden;border-radius:8px;aspect-ratio:4/3}
+.stonePhoto img{display:block;width:100%;height:100%;object-fit:cover}
+.stoneCurrent{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.stonePair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.stonePair>*{display:grid;gap:4px;min-width:0;color:inherit;text-decoration:none}
+.stonePair small{font-size:11.5px;color:var(--cp-text-muted)}
+.stoneThumbs{display:flex;gap:6px;overflow-x:auto;padding:2px;scrollbar-width:thin}
+.stoneThumbs button{flex:none;width:52px;padding:0;border:1px solid transparent;border-radius:7px;background:none;cursor:pointer}
+.stoneThumbs button[aria-pressed=true]{outline:2px solid var(--cp-accent);outline-offset:0}
+.stoneThumbs .stonePhoto{border-radius:6px}
+.stoneName{display:flex;align-items:start;justify-content:space-between;gap:8px}
+.stoneName h3{font-size:16px;line-height:1.3;letter-spacing:-.2px}
+.stoneName h3 bdi{display:block;font-size:13.5px;font-weight:500;color:var(--cp-text-muted)}
+.stoneName button,.stoneEmpty button{flex:none;min-height:30px;padding:3px 10px;border:1px solid var(--cp-border);border-radius:8px;background:none;color:var(--cp-text);font-size:12.5px;cursor:pointer}
+.stoneLinks{display:flex;flex-wrap:wrap;gap:2px 12px}
+.stoneLinks a,.stoneMakers a{display:inline-flex;align-items:center;gap:3px;min-height:26px;color:var(--cp-link);font-size:12.5px;text-decoration:none}
+.stoneLinks a:hover{text-decoration:underline}
+.stonePanel a svg.lucide{width:13px;height:13px;flex:none}
+.stoneOptions{display:grid;grid-template-columns:minmax(0,1fr);gap:5px}
+.stoneOptions .eyebrow{display:flex;justify-content:space-between;gap:8px}
+.stoneOptions .eyebrow b{font-weight:600;letter-spacing:0;text-transform:none;color:var(--cp-text);font-size:12.5px}
+.stoneOptions>div{display:flex;gap:6px;overflow-x:auto;padding:2px 2px 6px;scrollbar-width:thin;scrollbar-color:var(--cp-border) transparent}
+.stoneOptions button{flex:none;display:grid;gap:3px;align-content:start;width:78px;padding:3px 3px 5px;border:1px solid var(--cp-border);border-radius:9px;background:var(--cp-bg-elevated);color:var(--cp-text);font-size:11px;line-height:1.25;text-align:center;cursor:pointer}
+.stoneOptions button .stonePhoto{border-radius:6px}
+.stoneOptions button[aria-pressed=true]{border-color:var(--cp-accent);box-shadow:inset 0 0 0 1px var(--cp-accent)}
+.stoneFilters{position:sticky;top:-10px;z-index:1;display:grid;gap:6px;margin:0 -3px;padding:8px 3px;background:var(--cp-bg-elevated)}
+.stoneFilters>div{display:grid;grid-template-columns:1.15fr 1fr;gap:6px}
+.stoneFilters select,.stoneSearch{min-width:0;min-height:36px;padding:4px 8px;border:1px solid var(--cp-border);border-radius:.625rem;background:var(--cp-surface);color:var(--cp-text);font:inherit;font-size:12.5px}
+.stoneSearch{display:flex;align-items:center;gap:7px}
+.stoneSearch:focus-within{border-color:var(--cp-accent)}
+.stoneSearch svg{width:15px;height:15px;flex:none;color:var(--cp-text-muted)}
+.stoneSearch input{flex:1;min-width:0;border:0;background:none;color:inherit;font:inherit;outline:none!important}
+.stoneSearch span{font-variant-numeric:tabular-nums;color:var(--cp-text-muted)}
+.stoneGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}
+.stoneCard{position:relative;display:flex;flex-direction:column;gap:1px;min-width:0;padding:4px 4px 7px;border:1px solid var(--cp-border);border-radius:11px;background:var(--cp-bg-elevated);color:var(--cp-text);text-align:start;cursor:pointer;content-visibility:auto;contain-intrinsic-size:auto 152px}
+.stoneCard:hover{border-color:var(--cp-accent)}
+.stoneCard[aria-pressed=true]{border-color:var(--cp-accent);box-shadow:inset 0 0 0 1px var(--cp-accent)}
+.stoneCard b{margin-top:4px;padding-inline:3px;font-size:12px;line-height:1.25;font-weight:600;overflow-wrap:anywhere}
+.stoneCard bdi{padding-inline:3px;font-size:12px;line-height:1.3;text-align:start}
+.stoneCard small{margin-top:auto;padding:2px 3px 0;font-size:11px;line-height:1.25;color:var(--cp-text-muted)}
+.stoneCard>svg{display:none;position:absolute;top:9px;inset-inline-end:9px;width:21px;height:21px;padding:3px;border-radius:50%;background:var(--cp-accent);color:var(--cp-accent-fg,#fff);stroke-width:2.5}
+.stoneCard[aria-pressed=true]>svg{display:block}
+.stoneEmpty{display:grid;justify-items:start;gap:5px;padding:13px;border-radius:10px;background:var(--cp-surface-soft);font-size:13px}
+.stoneEmpty p,.stoneMore p,.stoneNote{font-size:12.5px;line-height:1.5;color:var(--cp-text-muted)}
+.stoneMore{font-size:13px}
+.stoneMore summary{min-height:34px;align-content:center;font-weight:600;cursor:pointer}
+.stoneFigures{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:10px 8px;margin-top:8px}
+.stoneFigure{display:grid;align-content:start;gap:1px;min-width:0;color:inherit;text-decoration:none;font-size:12px;line-height:1.35}
+.stoneFigure img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px;margin-bottom:3px;background:var(--cp-surface-soft)}
+.stoneFigure bdi{text-align:start}
+.stoneFigure small{font-size:11px;color:var(--cp-text-muted)}
+.stoneMakers{display:grid;margin-top:4px}
+.stoneMakers a{display:grid;grid-template-columns:1fr auto 34px 15px;gap:8px;min-height:32px;border-bottom:1px solid var(--cp-border);color:var(--cp-text)}
+.stoneMakers bdi{color:var(--cp-text-muted)}
+.stoneMakers span{text-align:end;font-variant-numeric:tabular-nums}
+.stoneOpen{display:inline-flex;align-items:center;gap:4px}
+@media(max-width:850px) and (orientation:portrait){
+  .app:has(.stonePanel,.gardenPanel) .dock{display:none}
+  .app .kitchenPanel:is(.stonePanel,.gardenPanel){height:54dvh;max-height:none}
+  .app .kitchenPanel.stonePanel{gap:5px;padding-top:4px}
+  .stonePanel .kitchenTitle>div:first-child{display:flex;align-items:baseline;gap:8px}
+  .stoneWalls,.stoneViews{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  .stoneWalls button,.stoneViews button{flex:none}
+  .stoneScroll{padding-bottom:calc(14px + env(safe-area-inset-bottom))}
+}
+@media(max-height:520px) and (orientation:landscape){
+  .app:has(.stonePanel,.gardenPanel) .dock{display:none}
+  .app .kitchenPanel.stonePanel{gap:4px;padding:4px 8px 0}
+  .stoneWalls{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  .stoneWalls button{flex:none;min-height:28px}
+  .stoneFilters{position:static}
+}

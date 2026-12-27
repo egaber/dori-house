@@ -6,7 +6,7 @@ import { openingEdits } from './edits';
 import type { LivingDesign } from './living';
 import { movable,moves,northDiningAt,pieceBox,pieceKey,shifted,southTable,withFurniture,type Arrangement } from './furniture';
 import { defaultEntry,defaultHeights,eyeHeight,mainEntry,northEntry } from './homeDesign';
-import { defaultPergola,pergolaLayout,type PergolaDesign } from './pergolaDesign';
+import { pergolaDefaults,pergolaLayout,type PergolaDesign } from './pergolaDesign';
 import type { EntryDesign } from './homeDesign';
 import { frontEntrance,gardenFront,isGardenIsland,permanentWalls,islandSeats,withFitOut,type GroundOptions } from './gardenDesign';
 import { defaultFrontDoor,halfLeafBounds,type FrontDoorDesign } from './frontDoor';
@@ -27,6 +27,7 @@ import { flightLines,railBottom,railTop } from './stairRails';
 import { across,acrossRect,acrossRail,basementTop,basementWell,core,coreWell,corePath,crossCore,flightWidth,groundGuard,innerGuard,spine,switchbackSteps,westGuard,westWallFor,westRimFor } from './switchback';
 import { currentEdits,onStructure,pristineWalls } from './structure';
 import { applyStairEdits,offsetPath,recordStairArgs,registerStairs,stairRecesses,stairRun,type StairArgs,type StairSchedule } from './stairEdits';
+import { defaultYard,yardPlan,yardSolids,type YardId } from './yardPlans';
 
 export const EYE = eyeHeight(defaultHeights.personHeight), RADIUS = .17;
 export interface Step { r: Rect; h: number; n: number; v: Pt; incoming?:Pt; triangle?:[Pt,Pt,Pt] }
@@ -285,7 +286,7 @@ export function floorTiles(l:Level,ceiling=false,drop=0):Tile[] {
   if(!ceiling) {
     put(l.deck,l.id==='B'?'concrete':l.id==='A'?'roofPaving':'pavers');
     if(l.id==='G'){
-      put([rearLawn,...southLawns],'grass');
+      put(rearLawn?[rearLawn,...southLawns]:southLawns,'grass');
       if(!l.main)put([rect(11.97,6.92,15,16.16)],'grass');
       put([...drivePaving,apron],'pavers');
       if(l.sketch)put([approach,landing],'pavers');
@@ -401,7 +402,20 @@ function enclosureLimits(l:Level,d:Arrangement&GroundOptions){
   return bounds;
 }
 const touch=(r:Rect,x:number,y:number,rad:number)=>Math.hypot(x-Math.max(r.x,Math.min(x,r.X)),y-Math.max(r.y,Math.min(y,r.Y)))<rad;
-type WalkDesign=Pick<GardenDesign,'stools'|'glazing'>&Partial<Pick<GardenDesign,'southDining'|'southSetback'>&EntryDesign&PergolaDesign&NorthDiningDesign&LivingDesign>&GroundOptions&Arrangement&{office?:OfficeLayout;parking?:Parking};
+type WalkDesign=Pick<GardenDesign,'stools'|'glazing'>&Partial<Pick<GardenDesign,'southDining'|'southSetback'>&EntryDesign&PergolaDesign&NorthDiningDesign&LivingDesign>&GroundOptions&Arrangement&{office?:OfficeLayout;parking?:Parking;yard?:YardId};
+// The chosen rear pool is cut out of the same paved yard for every layout.
+let yardFloors=new WeakMap<Tile[],Map<YardId,Tile[]>>();
+function gardenFloor(ground:Tile[],id:YardId){
+  let layouts=yardFloors.get(ground);
+  if(!layouts){layouts=new Map();yardFloors.set(ground,layouts);}
+  let floor=layouts.get(id);
+  if(!floor){
+    const {pool}=yardPlan(id);
+    floor=pool?tiles([...ground,{r:pool.water,finish:null}]):ground;
+    layouts.set(id,floor);
+  }
+  return floor;
+}
 const northDefault=defaultNorthDining(selectedPlan.id);
 // Plan editor changes mark the walking data stale; rebuild it on first use.
 let stale=false;
@@ -435,7 +449,7 @@ export function walkLimits({stools,glazing,southDining=sketch||mainPlan?'entry':
     else limits.push({r:wallRect(westPartition,westPartition.lo,westPartition.hi),low:l.ffl,high:l.ffl+l.clear});
   }
   if(choices.pergola){
-    const {posts,clear}=pergolaLayout({...defaultPergola,...choices});
+    const {posts,clear}=pergolaLayout({...pergolaDefaults(l.main?'main':''),...choices});
     for(const r of posts)limits.push({r,low:l.ffl,high:l.ffl+clear});
   }
   const table=southTable(settings);
@@ -457,7 +471,13 @@ export function walkLimits({stools,glazing,southDining=sketch||mainPlan?'entry':
   if(l.main)for(const [index,car] of (choices.parking??defaultParking).entries()){
     if(!car.removed)limits.push({r:carRect(index,car),low:l.ffl,high:l.ffl+car.model.height});
   }
-  return {...circulation[office],garden:limits,benches:seatsFor(entry),stature:(choices.personHeight??defaultHeights.personHeight)/100};
+  const paths={...circulation[office]};
+  if(l.main){
+    const yard=choices.yard??defaultYard;
+    for(const {r,h} of yardSolids(yardPlan(yard)))limits.push({r,low:l.ffl,high:l.ffl+h});
+    paths.floors=new Map(paths.floors).set('G',gardenFloor(paths.floors.get('G')!,yard));
+  }
+  return {...paths,garden:limits,benches:seatsFor(entry),stature:(choices.personHeight??defaultHeights.personHeight)/100};
 }
 let defaultLimits=walkLimits(initialDesign);
 const limitsNow=()=>{ensureNavigation();return defaultLimits;};

@@ -1,3 +1,4 @@
+import { BufferAttribute,Mesh } from 'three';
 import { Batch } from './batch';
 import { random } from './materials';
 import type { Palette } from './materials';
@@ -7,8 +8,8 @@ import { courtyard } from './courtyard';
 import type { Foliage } from './courtyard';
 import { streetPlanting } from './streetPlanting';
 
-type Canopy={leaves:Batch;spray:ReturnType<typeof streetPlanting>['spray']};
-function olive(b:Batch,x:number,y:number,h:number,seed:number,p:Palette,canopy?:Canopy){
+export type Canopy={leaves:Batch;spray:ReturnType<typeof streetPlanting>['spray']};
+export function olive(b:Batch,x:number,y:number,h:number,seed:number,p:Palette,canopy?:Canopy){
   const r=random(seed), S=h/3.5;
   function leaves(batch:Batch,tx:number,ty:number,tz:number){
     for(let q=0;q<31;q++){
@@ -37,17 +38,17 @@ function olive(b:Batch,x:number,y:number,h:number,seed:number,p:Palette,canopy?:
     }
   });
 }
-function grassClump(b:Batch,x:number,y:number,s:number,seed:number,p:Palette){
+export function grassClump(b:Batch,x:number,y:number,s:number,seed:number,p:Palette){
   const r=random(seed);
   for(let j=0;j<27;j++){
     const a=r()*6.28,v=r()*.12*s;b.leaf(x+Math.cos(a)*v,y+Math.sin(a)*v,.035,a,(.13+r()*.27)*s,(.018+r()*.038)*s,(.24+r()*.36)*s,j%3?p.leafLight:p.leaf);
   }
 }
 function swimmingPools(p:Palette){
-  const b=new Batch();
+  const b=new Batch(),basin=new Batch();
   for(const f of pools){
     const x=(f.x+f.X)/2,y=(f.y+f.Y)/2,w=f.X-f.x,d=f.Y-f.y;
-    b.box(x,y,-.158,w,d,.10,p.water);
+    basin.box(x,y,-.158,w,d,.10,p.water);
     for(const edge of [f.y-.075,f.Y+.075])b.box(x,edge,-.12,w+.30,.15,.15,p.stone,.006);
     for(const edge of [f.x-.075,f.X+.075])b.box(edge,y,-.12,.15,d,.15,p.stone,.006);
   }
@@ -57,7 +58,13 @@ function swimmingPools(p:Palette){
     b.cyl(u,Y+.075,.031,.043,.048,.016,p.chrome,24);
   }
   b.box(x+.52,Y-.19,-.029,.50,.062,.022,p.steel,.006);
-  return b.finish('Garden and south pools');
+  const group=b.finish('Garden and south pools'),water=basin.finish('Pool water');
+  // The rear pool brightens the same material over its steps. These basins are one tone.
+  for(const mesh of water.children)if(mesh instanceof Mesh){
+    const {geometry}=mesh;
+    geometry.setAttribute('color',new BufferAttribute(new Float32Array(geometry.attributes.position.count*4).fill(1),4));
+  }
+  return group.add(...water.children);
 }
 export function garden(p:Palette,foliage:Foliage){
   const b=new Batch(),context=new Batch(),studio=new Batch(),boundary=new Batch(),neighbours=new Batch();
@@ -76,19 +83,27 @@ export function garden(p:Palette,foliage:Foliage){
   for(const x of [-.035,w+.035])studio.box(x,cy,-3.22,.07,depth+.12,3.225,p.concrete);
   for(const y of [front-.035,yardEnd+.035])studio.box(cx,y,-3.22,w+.13,.07,3.225,p.concrete);
   studio.box(cx,11,-3.25,200,200,.025,p.roof);
-  for(const x of [-.095,w+.09])boundary.box(x,cy,-.06,.18,depth,1.30,p.plaster);
-  boundary.box(cx,28.18,-.06,w+.36,.18,1.49,p.plaster);boundary.box(cx,28.18,1.43,w+.39,.22,.06,p.stone);
-  for(let j=0;j<5;j++)boundary.box(cx,28.15,1.55+j*.08,w-.02,.058,.040,p.walnut);
+  // Main draws its own garden walls inside the rear plot line; see yard.ts.
+  if(mainPlan)boundary.box(-.095,(front+16.16)/2,-.06,.18,16.16-front,1.30,p.plaster);
+  else{
+    for(const x of [-.095,w+.09])boundary.box(x,cy,-.06,.18,depth,1.30,p.plaster);
+    boundary.box(cx,28.18,-.06,w+.36,.18,1.49,p.plaster);boundary.box(cx,28.18,1.43,w+.39,.22,.06,p.stone);
+    for(let j=0;j<5;j++)boundary.box(cx,28.15,1.55+j*.08,w-.02,.058,.040,p.walnut);
+  }
   for(let j=0;j<3;j++)b.box(5.27,-1.12-j*.72,.006,1.16,.54,.026,p.pavers,.008);
   if(!mainPlan)for(let j=0;j<4;j++)b.box(10.20,.64+j*.67,.006,1.12,.52,.026,p.pavers,.008);
-  for(let j=0;j<4;j++)b.box(10.03,20.78+j*1.41,.006,2.29,.89,.032,p.pavers);
-  if(!mainPlan)for(let j=0;j<5;j++)b.box(14.03,8.3+j*1.61,.011,1.26,.94,.038,p.pavers);
+  if(!mainPlan){
+    for(let j=0;j<4;j++)b.box(10.03,20.78+j*1.41,.006,2.29,.89,.032,p.pavers);
+    for(let j=0;j<5;j++)b.box(14.03,8.3+j*1.61,.011,1.26,.94,.038,p.pavers);
+  }
   for(const [x,y,h,seed] of trees){
     olive(b,x,y,h,seed,p,{leaves,spray});
     b.cyl(x,y,.012,.53,.53,.04,p.stone,36);b.cyl(x,y,.052,.455,.45,.012,p.walnut,36);
   }
-  for(let j=0;j<28;j++)grassClump(b,.46+j*.514,27.68,.73+(j%4)*.11,j+733,p);
-  for(let j=0;j<12;j++)grassClump(b,14.68,16.9+j*.88,1.12-(j%3)*.10,j+5,p);
+  if(!mainPlan){
+    for(let j=0;j<28;j++)grassClump(b,.46+j*.514,27.68,.73+(j%4)*.11,j+733,p);
+    for(let j=0;j<12;j++)grassClump(b,14.68,16.9+j*.88,1.12-(j%3)*.10,j+5,p);
+  }
   for(const [x,y,h,s] of [[-5,33,5.2,103],[6,38,5.65,177],[18,33,5.3,217],[2,-13,4.6,197],[13,-16,5.1,93]])olive(neighbours,x,y,h,s,p);
   for(const [x,y,h,s] of [[17.5,10.7,4.5,367],[19.2,15.4,5.8,291],[16.9,17.7,3.32,913],[-3.3,17.6,4.54,423],[11,31,4.2,516]])
     olive(neighbours,x,y,h,s,p);

@@ -1,5 +1,7 @@
 import { MeshPhysicalMaterial,MeshStandardMaterial,NoColorSpace,type Material,type Texture } from 'three';
 import { random,surface,texture } from './materials';
+import { stoneMaps,type StoneMaps } from './stoneMaps';
+import { describePick,recipeOf,stoneWalls,type StonePick,type StonePicks,type StoneWall } from './stones';
 import { selected,type Category,type Sample,type Scope,type Styles } from './designLibrary';
 
 const unit=(v:number)=>v-Math.floor(v);
@@ -394,13 +396,40 @@ function maps(s:Sample){
 }
 interface Slot {
   base:MeshStandardMaterial;material:MeshStandardMaterial;key:Category;target:Scope;
-  part?:'island'|'insert';sample?:Sample;
+  part?:'island'|'insert';sample?:Sample;stone?:string;
+}
+const stoneKey=(p:StonePick)=>`${p.stone}.${p.finish}.${p.laying}`;
+/** Catalogue stone on a wall whose UVs are metres. Dressing sets the relief and the sheen. */
+function dress(m:MeshStandardMaterial,maps:StoneMaps,strength:number){
+  m.color.set(0xffffff);m.map=maps.map;m.normalMap=maps.normalMap;m.normalScale.setScalar(strength);
+  m.bumpMap=m.roughnessMap=m.metalnessMap=null;m.roughness=maps.roughness;m.metalness=0;
+  if(m instanceof MeshPhysicalMaterial)m.clearcoat=m.sheen=0;
 }
 // Batch groups by material identity. Keep a stable slot per surface and share only its maps.
 export class StylePaints {
   private slots=new Map<string,Slot>();
   private textures=new Map<Sample,ReturnType<typeof maps>>();
-  constructor(public book:Styles){}
+  private quarry=new Map<string,StoneMaps>();
+  private tvStone=new Map<StoneWall,MeshStandardMaterial>();
+  constructor(public book:Styles,public stones:StonePicks={}){}
+  private stoneFor(pick:StonePick){
+    const key=stoneKey(pick);
+    let maps=this.quarry.get(key);
+    if(!maps){maps=stoneMaps(recipeOf(pick));this.quarry.set(key,maps);}
+    return maps;
+  }
+  /** The same stone behind the screen, or undefined when that wall keeps its own finish. */
+  tvWall(wall:'T'|'S'){
+    const pick=this.stones[wall];
+    if(!pick)return;
+    let material=this.tvStone.get(wall);
+    if(!material){material=new MeshStandardMaterial();this.tvStone.set(wall,material);}
+    const maps=this.stoneFor(pick);
+    // Deep dressings are modelled in the wall, so the normal map only adds the fine tooling.
+    dress(material,maps,maps.relief>3.5?.62:1);material.needsUpdate=true;
+    material.name=`TV wall · ${describePick(pick)}`;
+    return {key:stoneKey(pick),material,relief:maps.relief,recess:maps.recess,fine:pick.laying==='ledge'||pick.laying==='bricks'};
+  }
   bind<M extends MeshStandardMaterial>(base:M,key:Category,target:Scope,part?:Slot['part']):M{
     const id=`${base.uuid}:${key}:${target}:${part}`;
     let slot=this.slots.get(id);
@@ -413,6 +442,13 @@ export class StylePaints {
   }
   private apply(slot:Slot){
     const {base,material:m,key,target}=slot;
+    const pick=key==='exterior'&&target==='G'?this.stones.F:undefined,stone=pick&&stoneKey(pick);
+    if(stone!==slot.stone){
+      slot.stone=stone;slot.sample=undefined;
+      m.copy(base);m.needsUpdate=true;
+      if(pick){dress(m,this.stoneFor(pick),1);m.name=`exterior ${target} · ${describePick(pick)}`;}
+    }
+    if(pick)return;
     const option=selected(this.book,key,target);
     const s=slot.part?selected(this.book,'kitchen',target)?.[slot.part]:option?.sample;
     if(s===slot.sample){
@@ -442,8 +478,8 @@ export class StylePaints {
     }
     m.needsUpdate=true;
   }
-  select(book:Styles){
-    this.book=book;
+  select(book:Styles,stones=this.stones){
+    this.book=book;this.stones=stones;
     const live=new Set<Sample>();
     for(const slot of this.slots.values()){
       this.apply(slot);
@@ -452,9 +488,15 @@ export class StylePaints {
     for(const [s,maps] of this.textures)if(!live.has(s)){
       maps.color.dispose();maps.bump.dispose();this.textures.delete(s);
     }
+    const used=new Set(stoneWalls.flatMap(w=>stones[w]?[stoneKey(stones[w])]:[]));
+    for(const [key,maps] of this.quarry)if(!used.has(key)){
+      maps.map.dispose();maps.normalMap.dispose();this.quarry.delete(key);
+    }
   }
   collect(materials:Set<Material>,textures:Set<Texture>){
     for(const slot of this.slots.values()){materials.add(slot.base);materials.add(slot.material);}
     for(const maps of this.textures.values()){textures.add(maps.color);textures.add(maps.bump);}
+    for(const m of this.tvStone.values())materials.add(m);
+    for(const maps of this.quarry.values()){textures.add(maps.map);textures.add(maps.normalMap);}
   }
 }

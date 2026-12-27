@@ -3,6 +3,7 @@ import type { Item,Level,Stop,Wall } from './plan';
 import { stairSide,welcomeWall } from './stairAccess';
 import { southEntry,southFurniture,southKitchen,southLiving,southStops } from './south';
 import { centralSlider } from './centralDesign';
+import { yardStops } from './yardPlans';
 
 // 26-20 Main, registered to the south-west corner of the projecting wing.
 const partyWall=()=>stairSide(H(9.32,.20,6.94,.20),1);
@@ -66,7 +67,7 @@ export function mainGround():Level{
     stops:[
       stop('Garden living',[9.07,11.82],[5.88,14.25],-.16,96,68),southLiving,
       stop('Garden kitchen',[4.47,11.66],[1.24,13.85],-.15,90),southKitchen,
-      stop('In the garden',[9.35,21.74],[6.12,15.65],.055),stop('Enclosed bedroom',[9.13,9.63],[10.95,8.32]),
+      stop('In the garden',[9.35,21.74],[6.12,15.65],.055),...yardStops,stop('Enclosed bedroom',[9.13,9.63],[10.95,8.32]),
       stop('Garden entry closets',[7.39,13.09],[9.22,10.92],-.05,95,72),stop('Welcome bench',[9.04,13.52],[10.72,10.92],-.16,86),
       southEntry,stop('Front door view',[11.33,11.87],[6.29,11.13],-.11),
       stop('Basement stair landing',[6.29,12.22],[6.29,9.87],-.72),

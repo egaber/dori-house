@@ -1,5 +1,6 @@
 import { stop } from './plan';
 import type { Item,Level,Stop } from './plan';
+import { yardStop,type YardId } from './yardPlans';
 import { homeGaps,homeItem,homeLine,isAddedItem } from './structure';
 
 export interface LivingDesign {
@@ -86,7 +87,8 @@ export function livingViews(l:Level){
 }
 
 // These original camera marks are in the path of the rearranged seating.
-export function livingStop(l:Level,s:Stop,d:LivingDesign):Stop{
+export function livingStop(l:Level,s:Stop,d:LivingDesign&{yard?:YardId}):Stop{
+  if(l.main&&l.id==='G')return yardStop(s,d.yard);
   if(!sideLiving(l)||d.northSofa==='plan')return s;
   if(s.name==='Stair profile'&&s.pos[0]===8.30)return {...s,pos:[8,11.78]};
   if(s.name==='Opal floor lamp')return {...s,pos:s.look[0]>6?[8.65,14.56]:[3.54,11.62]};

@@ -170,7 +170,7 @@ export function takeoff(design:Design,f:Factors){
   const showers=have('shower').reduce((q,p)=>{q[p.side]+=(p.i.w+p.i.d)*.75*(p.i.editScale??1);return q;},split());
 
   // Yard. The driveway serves both houses; the side path belongs to the garden house.
-  const built=slabs(G),lawns=[...southLawns,rearLawn],pool=pools[pools.length-1];
+  const built=slabs(G),lawns=[...southLawns,...(rearLawn?[rearLawn]:[])],pool=pools[pools.length-1];
   const covered=[...built,...lawns,...pools,...B.deck.map(r=>world(B,r))],lane=total(area([driveway],covered))/2;
   const paving=area(G.deck.map(r=>clip(r,plot)),[...covered,driveway],[rect(-60,-60,11.89,bayLine)]);
   const garden=southWalls.reduce((sum,r)=>sum+Math.max(r.X-r.x,r.Y-r.y),0);

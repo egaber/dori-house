@@ -1,4 +1,4 @@
-import { Group } from 'three';
+import { Group,Mesh,type MeshStandardMaterial } from 'three';
 import { Batch } from './batch';
 import type { Palette } from './materials';
 import { random } from './materials';
@@ -69,13 +69,17 @@ function originalSurround(b:Batch,w:number,d:number,h:number,hearth:boolean,p:Su
   }
 }
 
-function cladding(b:Batch,w:number,d:number,h:number,stone:boolean,p:SurroundPalette){
+/** A stone from the supplier catalogue, with its real relief in metres. */
+export interface CatalogueStone {key:string;material:MeshStandardMaterial;relief:number;fine:boolean;recess:(x:number,z:number)=>number}
+function cladding(b:Batch,w:number,d:number,h:number,stone:boolean,p:SurroundPalette,pick?:CatalogueStone){
   const half=w/2,opening=mediaSize(w).fire/2,face=-d/2+.056,depth=d/2-face;
-  const mat=stone?p.fieldstone:p.exposedConcrete,fire=screenFit(w,h).fire;
+  const mat=pick?.material??(stone?p.fieldstone:p.exposedConcrete),fire=screenFit(w,h).fire;
+  const depthAt=pick?.recess??p.stoneDepth,pitch=pick?.fine?.0135:.026;
+  if(pick)stone=pick.relief>3.5;
   // Unroll both returns and the front as one surface. Use the same UVs and
   // grid edges above and below the real opening, not three restarted tiles.
   const xs=[-half-depth,-half,-opening,opening,half,half+depth],zs=[0,fireBottom,fireTop,h];
-  const divisions=(length:number)=>stone?Math.ceil(length/.026):1;
+  const divisions=(length:number)=>stone?Math.ceil(length/pitch):1;
   for(let j=0;j<zs.length-1;j++)for(let i=0;i<xs.length-1;i++){
     if(fire&&i===2&&j===1)continue;
     const width=xs[i+1]-xs[i],height=zs[j+1]-zs[j];
@@ -83,7 +87,7 @@ function cladding(b:Batch,w:number,d:number,h:number,stone:boolean,p:SurroundPal
       const s=xs[i]+width*u,z=zs[j]+height*v,x=Math.max(-half,Math.min(half,s));
       const turn=Math.abs(s-x);
       const lip=fire?Math.max(Math.abs(x)-opening,fireBottom-z,z-fireTop,0):h;
-      const recess=stone?Math.min(lip,z,h-z,p.stoneDepth(x,z))*(1-turn/depth):0;
+      const recess=stone?Math.min(lip,z,h-z,depthAt(x,z))*(1-turn/depth):0;
       return [x,face+turn+recess,z];
     },mat,width,height,false,[xs[i],zs[j]]);
   }
@@ -113,8 +117,16 @@ export function buildTvWall(i:Item,h:number,p:SurroundPalette,oakWing=0){
   cladding(b,i.w,i.d,h,false,p);
   const concrete=b.finish('Exposed concrete');
   group.add(original,stone,concrete);
-  function select(finish:TvWall){
-    original.visible=finish==='original';stone.visible=finish==='stone';concrete.visible=finish==='concrete';
+  let quarried:Group|undefined,laid='';
+  function select(finish:TvWall,pick?:CatalogueStone){
+    original.visible=!pick&&finish==='original';stone.visible=!pick&&finish==='stone';concrete.visible=!pick&&finish==='concrete';
+    if(pick&&pick.key!==laid){
+      quarried?.traverse(o=>{if(o instanceof Mesh)o.geometry.dispose();});
+      quarried?.removeFromParent();
+      cladding(b,i.w,i.d,h,true,p,pick);
+      quarried=b.finish('Catalogue stone');group.add(quarried);laid=pick.key;
+    }
+    if(quarried)quarried.visible=!!pick;
   }
   select('original');
   return {group,select};

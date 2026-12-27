@@ -1,4 +1,5 @@
 import { rearWell,rect } from './plan';
+import { mainPlan } from './plans';
 import type { RailFinish } from './materials';
 
 export type PergolaMaterial='aluminum'|'oak';
@@ -8,6 +9,9 @@ export const pergolaRanges={
   pergolaGap:[2,25],pergolaAngle:[0,85],pergolaExtension:[0,100],
 } as const;
 export type PergolaMeasure=keyof typeof pergolaRanges;
+// Main's paved terrace is 5.00 m deep, between the west garden wall and the side lightwell.
+const terraceRanges={...pergolaRanges,pergolaWidth:[240,1169],pergolaDepth:[180,500]} as const;
+export const rangesFor=(plan:string):Record<PergolaMeasure,readonly [number,number]>=>plan==='main'?terraceRanges:pergolaRanges;
 export interface PergolaDesign extends Record<PergolaMeasure,number> {
   pergola:boolean;
   pergolaType:'slats'|'louvers'|'fabric';
@@ -22,18 +26,24 @@ export const defaultPergola:PergolaDesign={
   pergolaFrame:'aluminum',pergolaRoof:'oak',pergolaFrameColor:'black',pergolaRoofColor:'natural',
   pergolaWidth:800,pergolaDepth:320,pergolaHeight:300,pergolaGap:7,pergolaAngle:35,pergolaExtension:100,
 };
+// The supplied garden drawing roofs the whole 11.50 × 5.00 m terrace.
+export const terraceCover:PergolaDesign={...defaultPergola,pergola:true,pergolaAlign:'west',pergolaWidth:1150,pergolaDepth:500};
+export const pergolaDefaults=(plan:string)=>plan==='main'?terraceCover:defaultPergola;
 export const pergolaKeys=Object.keys(defaultPergola) as (keyof PergolaDesign)[];
 export const pergolaPositionKeys=['pergola','pergolaWidth','pergolaDepth','pergolaAlign'] as const;
 
-export function readPergola(params:URLSearchParams):PergolaDesign{
-  const d={...defaultPergola,pergola:params.get('pergola')==='on'};
-  for(const key of Object.keys(pergolaRanges) as PergolaMeasure[]){
-    const value=params.get(key),[min,max]=pergolaRanges[key];
+export function readPergola(params:URLSearchParams,plan=''):PergolaDesign{
+  const main=plan==='main',shown=params.get('pergola');
+  // Links to Main from before the terrace had a cover add one explicitly, with the older starting size.
+  const d=main&&shown!=='on'?{...terraceCover,pergola:shown!=='off'}:{...defaultPergola,pergola:shown==='on'};
+  const ranges=rangesFor(plan);
+  for(const key of Object.keys(ranges) as PergolaMeasure[]){
+    const value=params.get(key),[min,max]=ranges[key];
     if(value&&/^\d+$/.test(value)&&+value>=min&&+value<=max)d[key]=+value;
   }
   const type=params.get('pergolaType'),align=params.get('pergolaAlign');
-  if(type==='louvers'||type==='fabric')d.pergolaType=type;
-  if(align==='west'||align==='east')d.pergolaAlign=align;
+  if(type==='slats'||type==='louvers'||type==='fabric')d.pergolaType=type;
+  if(align==='west'||align==='center'||align==='east')d.pergolaAlign=align;
   for(const key of ['pergolaFrame','pergolaRoof'] as const){
     const value=params.get(key);
     if(value==='aluminum'||value==='oak')d[key]=value;
@@ -45,10 +55,11 @@ export function readPergola(params:URLSearchParams):PergolaDesign{
   }
   return d;
 }
-export function writePergola(params:URLSearchParams,d:PergolaDesign){
+export function writePergola(params:URLSearchParams,d:PergolaDesign,plan=''){
+  const home=pergolaDefaults(plan);
   for(const key of pergolaKeys){
-    if(d[key]===defaultPergola[key])params.delete(key);
-    else params.set(key,key==='pergola'?'on':String(d[key]).replace(/^#/,''));
+    if(d[key]===home[key])params.delete(key);
+    else params.set(key,key==='pergola'?d.pergola?'on':'off':String(d[key]).replace(/^#/,''));
   }
 }
 
@@ -56,8 +67,8 @@ export function writePergola(params:URLSearchParams,d:PergolaDesign){
 // needs feet, on the paving beyond the basement grilles, not across the doors.
 export function pergolaLayout(d:Pick<PergolaDesign,'pergolaWidth'|'pergolaDepth'|'pergolaHeight'|'pergolaAlign'>){
   const width=d.pergolaWidth/100,depth=d.pergolaDepth/100,height=d.pergolaHeight/100;
-  const margin=(pergolaRanges.pergolaWidth[1]-d.pergolaWidth)/100;
-  const x=.04+margin*({west:0,center:.5,east:1}[d.pergolaAlign]),y=rearWell.y;
+  const margin=(rangesFor(mainPlan?'main':'').pergolaWidth[1]-d.pergolaWidth)/100;
+  const x=(mainPlan?.20:.04)+margin*({west:0,center:.5,east:1}[d.pergolaAlign]),y=rearWell.y;
   const bounds=rect(x,y,x+width,y+depth);
   // Keep an open central bay even on the full-width design.
   const bays=width>6?3:1;

@@ -3,7 +3,7 @@ import { daylight,skyOrigin,skyScale } from './daylight';
 import { Reflections } from './reflections';
 import type { State } from './engine';
 import type { Palette } from './materials';
-import type { Level } from './plan';
+import type { Level,Rect } from './plan';
 
 // The directional shadow camera is orthographic: the difference in packed
 // depths is directly proportional to the blocker-to-receiver distance.
@@ -185,10 +185,10 @@ export class Reality {
     for(const [m,restore] of this.originals)if(!live.has(m)){restore();this.originals.delete(m);}
     for(const m of live)this.apply(m);
   }
-  prepare(renderer:T.WebGLRenderer,camera:T.PerspectiveCamera,waterVisible:boolean,moving:boolean,sample:number){
+  prepare(renderer:T.WebGLRenderer,camera:T.PerspectiveCamera,pools:Rect[],moving:boolean,sample:number){
     if(sample===0&&this.field){
       this.uniforms.realitySample.value=-1;
-      this.reflections.render(renderer,this.scene,camera,this.panes,waterVisible,moving);
+      this.reflections.render(renderer,this.scene,camera,this.panes,pools,moving);
     }
     this.uniforms.realitySample.value=moving?-1:sample;
   }

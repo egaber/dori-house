@@ -1,9 +1,9 @@
 import * as T from 'three';
-import { pools } from './plan';
+import type { Rect } from './plan';
 import type { daylight } from './daylight';
 
 const waterHeight=-.058;
-const basins=pools.map(r=>new T.Box3(new T.Vector3(r.x,waterHeight,-r.Y),new T.Vector3(r.X,waterHeight,-r.y)));
+const basin=(r:Rect)=>new T.Box3(new T.Vector3(r.x,waterHeight,-r.Y),new T.Vector3(r.X,waterHeight,-r.y));
 type Panes=ReturnType<typeof daylight>['panes'];
 
 class Reflection {
@@ -54,7 +54,7 @@ export class Reflections {
   readonly water=new Reflection();
   private camera=new T.PerspectiveCamera();
   clear(){this.glass.clear();this.water.clear();}
-  render(r:T.WebGLRenderer,scene:T.Scene,eye:T.PerspectiveCamera,panes:Panes,waterVisible:boolean,moving:boolean){
+  render(r:T.WebGLRenderer,scene:T.Scene,eye:T.PerspectiveCamera,panes:Panes,pools:Rect[],moving:boolean){
     // One plane covers all coplanar leaves even when a sliding panel moves.
     this.clear();
     eye.updateMatrixWorld();
@@ -70,7 +70,7 @@ export class Reflections {
     }
     const previous=r.getRenderTarget();
     try{
-      if(waterVisible&&eye.position.y>waterHeight&&basins.some(b=>frustum.intersectsBox(b)))
+      if(eye.position.y>waterHeight&&pools.some(r=>frustum.intersectsBox(basin(r))))
         this.water.capture(r,scene,eye,this.camera,new T.Plane(new T.Vector3(0,1,0),-waterHeight),moving?320:768);
       if(facade)this.glass.capture(r,scene,eye,this.camera,facade,moving?448:1280);
     }finally{r.setRenderTarget(previous);}

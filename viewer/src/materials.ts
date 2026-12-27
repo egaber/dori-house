@@ -225,6 +225,8 @@ export function palette(assets:Assets,rail:RailFinish='black'){
   const oak=assets.joinery, boards=assets.wood, stone=aggregate('stone'),plaster=aggregate('plaster'),linen=assets.cloth,pave=assets.tile,water=aggregate('water');
   const mat=(color:T.ColorRepresentation,roughness=.75,metalness=0, map?:T.Texture,bump=0)=>new T.MeshStandardMaterial({color,roughness,metalness,...(map?{map,...(bump?{bumpMap:map,bumpScale:bump}:{})}:{})});
   const pavers=mat(0xe1dfd3,.82,0,pave,.018);
+  // Pool meshes carry a colour attribute: the shallow treads are the same water, brighter.
+  const poolWater=mat(0xc9f0e9,.12,.43,water,.042);poolWater.vertexColors=true;
   const glow=new T.MeshStandardMaterial({name:'Warm diffuser',color:0xfff2dd,roughness:.58,emissive:0xffc188,emissiveIntensity:2.4});
   const opal=glow.clone();opal.name='Frosted opal glass';opal.emissiveIntensity=.95;opal.roughness=.28;
   const whiteLinen=new T.MeshPhysicalMaterial({name:'Chalk white washed linen',color:0xf9f8f5,map:assets.flax,normalMap:assets.flaxN,normalScale:new T.Vector2(.52,.52),roughness:.86,sheen:.56,sheenColor:0xfff8ec,sheenRoughness:.88});
@@ -287,7 +289,7 @@ export function palette(assets:Assets,rail:RailFinish='black'){
     rug:mat(0xc5ac87,.98,0,linen,.022),binding:mat(0x9b8669,.95,0,linen),
     ceramic:mat(0xc4a186,.66),chalk:mat(0xe8ddc8,.68),terracotta:mat(0xad6d50,.79),
     leaf:mat(0x596843,.95),leafLight:mat(0x85916c,.97),leafDark:mat(0x3c5338,.93), bark:mat(0x827665,.95,0,oak),
-    grass:mat(0xffffff,.99,0,assets.lawn,.026),water:mat(0xc9f0e9,.12,.43,water,.042),
+    grass:mat(0xffffff,.99,0,assets.lawn,.026),water:poolWater,
     // Window panes are closed solids. Blend only the first interface so two
     // sunlit diffuse faces do not put a white veil across the view.
     windowGlass:new T.MeshPhysicalMaterial({name:'Clear architectural glazing',color:0xa2b8bf,metalness:.66,roughness:.06,ior:1.52,clearcoat:1,clearcoatRoughness:.035,transparent:true,opacity:.063,depthWrite:false}),
