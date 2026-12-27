@@ -285,6 +285,7 @@ function App(){
       try{
         const assets=await loadAssets();if(!active)return;
         tour.current=new Tour(canvas.current!,assets,setS,message,marks.current??undefined);
+        if(import.meta.env.DEV)Object.assign(globalThis,{__tour:tour.current});
         await tour.current.ready;
         if(active){
           setReady(true);
@@ -799,6 +800,7 @@ function App(){
       openMain={mainPlan?undefined:()=>{if(plans.canLeave())choosePlan('main',s,'parking');}}
       select={(parking,dragging)=>{const t=tour.current;if(t?.finishes({parking}))saveView(t.state,dragging);}}/>}
     {designOpen==='garden'&&<GardenPanel design={s} spot={s.id==='G'?s.spot:''} select={chooseFinish} visit={viewWall} cover={()=>toggleDesign('pergola')} close={()=>setDesignOpen(null)}
+      breeze={s.breeze} air={on=>tour.current?.setBreeze(on)}
       openMain={mainPlan?undefined:()=>{if(plans.canLeave())choosePlan('main',s,'garden');}}/>}
     {designOpen==='living'&&<LivingPanel design={s} select={chooseFinish} visit={viewWall} arrange={()=>arrange('G')} close={()=>setDesignOpen(null)}/>}
     {designOpen==='dining'&&<DiningPanel design={{...s,...northDiningAt(s)}} select={chooseFinish} notice={message} close={()=>setDesignOpen(null)}

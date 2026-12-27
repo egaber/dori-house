@@ -3,7 +3,7 @@ import { daylight,skyOrigin,skyScale } from './daylight';
 import { Reflections } from './reflections';
 import type { State } from './engine';
 import type { Palette } from './materials';
-import type { Level,Rect } from './plan';
+import type { Level } from './plan';
 
 // The directional shadow camera is orthographic: the difference in packed
 // depths is directly proportional to the blocker-to-receiver distance.
@@ -108,15 +108,8 @@ float grazing = pow(1.-clamp(abs(dot(nonPerturbedNormal,geometryViewDir)),0.,1.)
 if (abs(dot(mirrorNormal,reflectedPlane.xyz))>.95 && abs(dot(vec4(mirrorWS,1.),reflectedPlane))<.07) {
   vec4 projected = reflectedView * vec4(mirrorWS,1.);
   vec2 uv = projected.xy/projected.w*.5+.5;
-  #ifdef POOL_SURFACE
-    vec2 ripple = sin(mirrorWS.xz*43.+sin(mirrorWS.zx*21.))+sin(mirrorWS.zx*71.+mirrorWS.xz*31.);
-    uv += ripple*vec2(.002,.004) + (normal-nonPerturbedNormal).xy*.035;
-    vec3 water = outgoingLight*vec3(.46,.81,.92);
-    outgoingLight = mix(water,texture2D(reflectedScene,uv).rgb,.055+.90*grazing);
-  #else
-    outgoingLight = texture2D(reflectedScene,uv).rgb;
-    diffuseColor.a = .105+.84*grazing;
-  #endif
+  outgoingLight = texture2D(reflectedScene,uv).rgb;
+  diffuseColor.a = .105+.84*grazing;
 }
 `;
 
@@ -137,7 +130,9 @@ export class Reality {
   }
   private apply(m:T.Material){
     if(!(m instanceof T.MeshStandardMaterial)||this.originals.has(m))return;
-    const pane=m===this.p.windowGlass,pool=m===this.p.water;
+    // Pool water traces its own basin, light and reflections.
+    if(m===this.p.water)return;
+    const pane=m===this.p.windowGlass;
     if(!pane&&(m.transparent||m.alphaTest>0||m===this.p.frosted||m===this.p.reeded))return;
     const compile=m.onBeforeCompile,cacheKey=m.customProgramCacheKey,key=m.customProgramCacheKey();
     this.originals.set(m,()=>{
@@ -145,7 +140,7 @@ export class Reality {
       // Release this variant's cached uniforms as well as its shader.
       m.dispose();
     });
-    m.customProgramCacheKey=()=>`${key}/reality/${pool?'pool':pane?'pane':'solid'}`;
+    m.customProgramCacheKey=()=>`${key}/reality/${pane?'pane':'solid'}`;
     m.onBeforeCompile=(shader,renderer)=>{
       compile.call(m,shader,renderer);
       Object.assign(shader.uniforms,this.uniforms);
@@ -157,10 +152,9 @@ export class Reality {
           .replace('#include <lights_fragment_begin>',mapped?lights:compactLights)
           .replace('#include <aomap_fragment>',`#include <aomap_fragment>\n${skylight}`);
       }
-      if(pool||pane){
-        const source=pool?this.reflections.water:this.reflections.glass;
-        Object.assign(shader.uniforms,source.uniforms);
-        shader.fragmentShader=(pool?'#define POOL_SURFACE\n':'')+mirrorUniforms+shader.fragmentShader
+      if(pane){
+        Object.assign(shader.uniforms,this.reflections.glass.uniforms);
+        shader.fragmentShader=mirrorUniforms+shader.fragmentShader
           .replace('#include <opaque_fragment>',`${reflection}\n#include <opaque_fragment>`);
       }
     };
@@ -185,10 +179,10 @@ export class Reality {
     for(const [m,restore] of this.originals)if(!live.has(m)){restore();this.originals.delete(m);}
     for(const m of live)this.apply(m);
   }
-  prepare(renderer:T.WebGLRenderer,camera:T.PerspectiveCamera,pools:Rect[],moving:boolean,sample:number){
+  prepare(renderer:T.WebGLRenderer,camera:T.PerspectiveCamera,moving:boolean,sample:number){
     if(sample===0&&this.field){
       this.uniforms.realitySample.value=-1;
-      this.reflections.render(renderer,this.scene,camera,this.panes,pools,moving);
+      this.reflections.render(renderer,this.scene,camera,this.panes,moving);
     }
     this.uniforms.realitySample.value=moving?-1:sample;
   }

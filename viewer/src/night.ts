@@ -192,6 +192,7 @@ export function nightLighting(p:Palette,levels:Level[],skyWidth:number,door:Fron
     spill.dispose();spill=gardenIrradiance(current,counter,lights);
     for(const m of receivers)m.lightMap=spill;
   }
+  const lenses=()=>lights.lenses;
   /** Follow a new garden layout with the lanterns, pool lenses and their light on the ground. */
   function layout(next:YardPlan){
     const visible=garden.visible;
@@ -222,5 +223,5 @@ export function nightLighting(p:Palette,levels:Level[],skyWidth:number,door:Fron
     if(!garden.visible||mode==='walk'&&pose.id==='B')return [];
     return mode==='house'?lights.spots:lights.spots.filter(t=>(t.y>10)===(pose.y>10));
   }
-  return {group,sky,update,placeLantern,layout,frontDoor,dispose(){sky.dispose();spill.dispose();}};
+  return {group,sky,update,placeLantern,layout,lenses,frontDoor,dispose(){sky.dispose();spill.dispose();}};
 }

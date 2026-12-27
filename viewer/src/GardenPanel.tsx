@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowUpRight,Check,Eye,EyeOff,Minus,Plus,X } from 'lucide-react';
+import { ArrowUpRight,Check,Eye,EyeOff,Minus,Pause,Plus,Wind,X } from 'lucide-react';
 import drawing from './assets/garden-plan.webp';
 import { gardenAbove } from './levels';
 import { pergolaLayout,type PergolaDesign } from './pergolaDesign';
@@ -9,7 +9,7 @@ import { sunDays,yard as inner,yardFacts,yardPlan,yardPlans,type YardId } from '
 type Design=PergolaDesign&{yard:YardId};
 interface Props {
   design:Design;spot:string;select:(change:Partial<Design>)=>void;visit:(name:string)=>void;
-  cover:()=>void;close:()=>void;openMain?:()=>void;
+  breeze:boolean;air:(on:boolean)=>void;cover:()=>void;close:()=>void;openMain?:()=>void;
 }
 const views=[[gardenAbove.name,'Above'],['Garden terrace','Terrace'],['Garden view','Pool'],['Far end of the garden','Far end']] as const;
 const area=(v:number)=>v<.05?'None':`${v.toFixed(v<10?1:0)} m²`;
@@ -31,7 +31,7 @@ function Comparison({current}:{current:YardId}){
   </table></div>;
 }
 
-export function GardenPanel({design:d,spot,select,visit,cover,close,openMain}:Props){
+export function GardenPanel({design:d,spot,select,visit,breeze,air,cover,close,openMain}:Props){
   const [comparing,setComparing]=useState(false);
   const y=yardPlan(d.yard),facts=yardFacts(d.yard),{width,depth}=pergolaLayout(d);
   return <aside id="garden-options" className="kitchenPanel gardenPanel" aria-label="Garden and pool options">
@@ -79,6 +79,10 @@ export function GardenPanel({design:d,spot,select,visit,cover,close,openMain}:Pr
         <div><b>Terrace cover</b><span>{d.pergola?`${width.toFixed(2)} × ${depth.toFixed(2)} m · ${roof[d.pergolaType]}`:'Hidden'}</span></div>
         <button aria-pressed={d.pergola} onClick={()=>select({pergola:!d.pergola})}>{d.pergola?<><EyeOff/>Hide</>:<><Eye/>Show</>}</button>
         <button onClick={cover}>Edit</button>
+      </div>
+      <div className="yardCover">
+        <div><b>Breeze</b><span>{breeze?'The water moves while it is in view':'Still water'}</span></div>
+        <button aria-label={breeze?'Pause the breeze':'Play the breeze'} aria-pressed={breeze} onClick={()=>air(!breeze)}>{breeze?<><Pause/>Pause</>:<><Wind/>Play</>}</button>
       </div>
       <details className="yardMore" onToggle={e=>setComparing(e.currentTarget.open)}>
         <summary>Compare all six layouts</summary>

@@ -1,4 +1,5 @@
 import * as T from 'three';
+import './leanLights';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { ArchitecturalLight } from './ambient';
 import { separateGlass } from './glassLayer';
@@ -44,6 +45,10 @@ import { isGardenIsland,islandLayout,openingsFor,visibleWalls,withFitOut } from 
 import { garden } from './garden';
 import { buildYard,yardMaterials,type Yard,type YardMaterials } from './yard';
 import { isYardView,yardPlan,type YardId } from './yardPlans';
+import { breeze,Glimpse,initialBreeze,rememberBreeze } from './breeze';
+import { Ripples } from './ripples';
+import { clearWater,poolUniforms,setBasins,setPoolLamps } from './poolWater';
+import { PoolMirror } from './reflections';
 import { photographedSite,initialSite,setSiteNight } from './site';
 import { southStreet } from './street';
 import type { SiteMode } from './site';
@@ -79,7 +84,7 @@ export interface Finishes extends GardenDesign,EntryDesign,HeightDesign,PergolaD
 export interface Room { w:number; d:number; h:number|null }
 interface CabinetPreview { level:Id; label:string; blocked:boolean; opened:number }
 export interface Measuring { measuring:boolean; dimensions:boolean; tape:Reading|null; anchored:boolean; aligned:boolean; tapes:number; room:Room|null; cabinet:CabinetPreview|null }
-export interface State extends Finishes, Measuring { id:Id; mode:Mode; quality:Quality; light:Light; solar:SunPosition|null; zoom:number; minZoom:number; maxZoom:number; x:number; y:number; yaw:number; spot:string; locked:boolean; seated:boolean; canSit:false|'entry'|'garden'|'cinema'; officeOpen:boolean|null; cinemaBusy:boolean }
+export interface State extends Finishes, Measuring { id:Id; mode:Mode; quality:Quality; light:Light; solar:SunPosition|null; zoom:number; minZoom:number; maxZoom:number; x:number; y:number; yaw:number; spot:string; locked:boolean; seated:boolean; canSit:false|'entry'|'garden'|'cinema'; officeOpen:boolean|null; cinemaBusy:boolean; breeze:boolean }
 function lightingState(choice:Lighting){
   return typeof choice==='string'?{light:choice,solar:null}:{light:choice.sky,solar:choice};
 }
@@ -87,7 +92,7 @@ const noMeasure:Measuring={measuring:false,dimensions:false,tape:null,anchored:f
 export const initial:State={...initialDesign,...noMeasure,...lightingState(initialLight??'day'),id:'G',mode:'walk',quality:'standard',rail:initialRail,chairs:initialChairs,site:initialSite,
   stairs:initialStairs,railing:initialRailing,office:initialOffice,roofFloor:initialRoofFloor,
   projection:initialProjection,cinemaBusy:false,furniture:emptyVariations(),
-  tvWall:initialTvWall,southTv:initialSouthTv,stairWall:initialStairWall,zoom:100,minZoom:50,maxZoom:200,x:11.19,y:11.75,yaw:0,spot:'Garden living',locked:false,seated:false,canSit:false,officeOpen:null};
+  tvWall:initialTvWall,southTv:initialSouthTv,stairWall:initialStairWall,zoom:100,minZoom:50,maxZoom:200,x:11.19,y:11.75,yaw:0,spot:'Garden living',locked:false,seated:false,canSit:false,officeOpen:null,breeze:initialBreeze()};
 const params=new URLSearchParams(typeof window==='undefined'?'':window.location.search);
 const furnitureParam=params.get('furniture');
 const loaded=furnitureParam?readFurniture(furnitureParam,selectedPlan.id,initial):initial.furniture;
@@ -122,6 +127,12 @@ export class Tour {
   readonly terrace:ReturnType<typeof roofFlooring>;
   private landscape:ReturnType<typeof garden>;
   private night:ReturnType<typeof nightLighting>;
+  private ripples?:Ripples;
+  private pool=poolUniforms();
+  private poolMirror=new PoolMirror();
+  private mirrorAge=0;
+  private glimpse=new Glimpse();
+  private engaged=false;
   private yardPaint?:YardMaterials;
   private yard?:Yard;
   private realSite:T.Group;
@@ -222,7 +233,12 @@ export class Tour {
       this.landscape.court.group.add(this.street.parking.group);
     }
     this.scene.add(this.landscape.site,this.landscape.water,this.landscape.boundary,this.landscape.context,this.landscape.neighbours,this.landscape.studio,this.landscape.court.group);
+    if(Ripples.supported(this.renderer))this.ripples=new Ripples(breeze.strength);
+    clearWater(p.water,this.pool);
+    this.pool.sunMatrix.value=this.sun.shadow.matrix;
+    if(this.ripples){this.pool.ripples.value=this.ripples.slopes;this.pool.caustics.value=this.ripples.caustics;}
     this.fitYard();
+    this.ripples?.update(this.renderer,breeze.time.value);
     this.scene.add(this.night.group);
     this.realSite=photographedSite(assets.sitePhotos);this.scene.add(this.realSite);
     this.scene.add(this.street.group);
@@ -255,11 +271,19 @@ export class Tour {
     this.ready=this.prepareGraphics();
   }
   private fitYard(){
-    if(!this.yardPaint)return;
-    this.yard?.dispose();
-    this.yard=buildYard(yardPlan(this.state.yard),this.paints,this.yardPaint,this.street.foliage);
-    separateGlass(this.yard.group);
-    this.scene.add(this.yard.group);this.landscape.water.add(this.yard.water);
+    if(this.yardPaint){
+      this.yard?.dispose();
+      this.yard=buildYard(yardPlan(this.state.yard),this.paints,this.yardPaint,this.street.foliage);
+      separateGlass(this.yard.group);
+      this.scene.add(this.yard.group);this.landscape.water.add(this.yard.water);
+    }
+    this.fitBasins();
+  }
+  private fitBasins(){
+    const [front]=pools.slice(-1),rear=this.yardPaint?yardPlan(this.state.yard).pool:pools.length>1?{water:pools[0],steps:[]}:undefined;
+    setBasins(this.pool,front,rear);
+    setPoolLamps(this.pool,this.night.lenses());
+    this.glimpse.watch(this.landscape.water,m=>m.material===this.paints.water);
   }
   private get pools(){
     if(!this.landscape.water.visible)return [];
@@ -895,7 +919,16 @@ export class Tour {
     }
   }
   private render(sample:number,moving:boolean){
-    this.reality?.prepare(this.renderer,this.camera,this.pools,moving,sample);
+    // Reflections in still water keep up with the camera; ripples alone need them less often.
+    const wet=this.pools,fast=this.fast||this.motion==='preview';
+    if(sample===0&&(moving||this.dirty||++this.mirrorAge>3)){
+      this.mirrorAge=0;
+      if(wet.length&&!fast)this.poolMirror.render(this.renderer,this.scene,this.camera,wet,moving&&!this.reality?512:768);
+      else this.poolMirror.clear();
+      this.pool.mirrorScene.value=this.poolMirror.texture;this.pool.mirrorView.value.copy(this.poolMirror.view);
+      this.pool.mirrorReady.value=this.poolMirror.texture?1:0;
+    }
+    this.reality?.prepare(this.renderer,this.camera,moving,sample);
     this.lightingPass.render(this.state.light,sample,moving);
   }
   photoSet():PhotoSet{
@@ -1126,7 +1159,7 @@ export class Tour {
     const previous=this.rooms[this.state.id];
     Object.assign(this.state,change);
     if(parkingChanged)this.street.parking?.update(next.parking);
-    if(yardChanged){this.fitYard();this.night.layout(yardPlan(next.yard));}
+    if(yardChanged){this.night.layout(yardPlan(next.yard));this.fitYard();}
     if(parkingChanged||doorMoved||wallChanged||heightChanged||westChanged||glazingChanged||ceilingChanged||changed.some(k=>k==='glazing'||k==='worktopWindow'||k==='office'))this.reality?.invalidate();
     if(ceilingChanged){
       this.models.get('G')!.selectCeiling(next);
@@ -1252,6 +1285,7 @@ export class Tour {
     const cove=ranked.find(s=>s.source==='perimeter');
     const washes=ranked.filter(s=>s.source!=='perimeter'||s===cove);
     const trees=this.night.update(night,this.state.mode,this.pose,this.seatHeight);
+    this.pool.lampPower.value=night&&this.state.mode!=='cutaway'?1:0;
     this.lamps.forEach((v,i)=>{
       const tree=trees[i];
       if(tree){
@@ -1416,8 +1450,27 @@ export class Tour {
   private drawSoon(){if(!this.alive)return;this.dirty=true;if(!this.raf)this.raf=requestAnimationFrame(this.tick);}
   private drawMotion(){this.looking=!!this.reality;this.drawSoon();}
   private markSoon(){if(!this.alive)return;this.overlayDirty=true;if(!this.raf)this.raf=requestAnimationFrame(this.tick);}
+  /** Leaves, grass and water keep moving only while the visitor can see them. */
+  setBreeze(on:boolean){
+    if(this.state.breeze===on)return;
+    this.state.breeze=on;rememberBreeze(on);
+    this.emit();this.drawSoon();
+  }
+  private airing(now:number){
+    if(!this.state.breeze||this.disabled||document.hidden)return false;
+    const {seen,waiting}=this.glimpse.poll(now);
+    return seen||waiting;
+  }
+  private air(dt:number){
+    // Keep the clock small, so the shaders' sines stay exact during a long visit.
+    breeze.time.value=(breeze.time.value+dt)%7200;
+    if(this.pools.length)this.ripples?.update(this.renderer,breeze.time.value);
+  }
   private tick=(now:number)=>{
     this.raf=0;if(this.preparing)return;
+    const airing=this.airing(now),idle=!this.dirty&&!this.overlayDirty&&!this.looking&&!this.engaged&&!this.refinement;
+    // About thirty frames a second are enough for leaves and water when nothing else moves.
+    if(airing&&idle&&now-this.time<30){this.raf=requestAnimationFrame(this.tick);return;}
     const dt=Math.min(.085,Math.max(.008,(now-this.time)/1000));this.time=now;
     this.advanceCinema(now);
     let active=this.advanceCabinet(dt)||this.state.cinemaBusy||this.looking;this.looking=false;
@@ -1454,7 +1507,9 @@ export class Tour {
       if(this.walker.advance(this.walker.group.visible?travel:0,dt))active=true;
       if((this.dirty||active||!this.refinement)&&(now-this.announceTime>74||!active)){this.emit();this.announceTime=now;}
     }
-    if(this.dirty||active){
+    if(this.dirty||active||airing){
+      if(airing)this.air(dt);
+      this.glimpse.look(this.state.breeze?this.camera:undefined);
       // Ignore time spent idle. If walking is slow, keep a consistent preview
       // until the viewer stops instead of switching quality every other frame.
       const wasPreview=this.motion==='preview';
@@ -1465,15 +1520,16 @@ export class Tour {
       if(!this.fast&&preview!==wasPreview)this.resize();
       if(this.fast||preview&&!this.reality)this.renderer.render(this.scene,this.camera);
       else this.render(0,active);
-      this.refinement=!active&&this.lightingPass.samples>1?1:0;
+      this.refinement=!active&&!airing&&this.lightingPass.samples>1?1:0;
+      this.glimpse.look(undefined);
     }else if(this.refinement){
       this.render(this.refinement,false);
       if(++this.refinement>=this.lightingPass.samples)this.refinement=0;
     }
     if(this.dirty||active||this.overlayDirty){this.overlayDirty=false;this.annotate();}
-    this.dirty=false;
+    this.dirty=false;this.engaged=active;
     if(active)this.drawSoon();
-    else if(this.refinement&&!this.raf)this.raf=requestAnimationFrame(this.tick);
+    else if((this.refinement||this.state.breeze&&this.airing(now))&&!this.raf)this.raf=requestAnimationFrame(this.tick);
   };
   async dispose(){
     window.clearTimeout(this.finishRefresh);window.clearTimeout(this.publishTimer);this.picker.dispose();
@@ -1485,7 +1541,7 @@ export class Tour {
     this.stylePaints.collect(materials,textures);
     this.scene.traverse(obj=>{if(obj instanceof T.Mesh){geometries.add(obj.geometry);for(const m of Array.isArray(obj.material)?obj.material:[obj.material])materials.add(m);}});
     for(const g of geometries)g.dispose();for(const m of materials){for(const v of Object.values(m))if(v instanceof T.Texture)textures.add(v);m.dispose();}
-    for(const t of textures)t.dispose();this.sky.dispose();this.siteSky.dispose();this.night.dispose();this.environment.dispose();this.nightEnvironment.dispose();
+    for(const t of textures)t.dispose();this.sky.dispose();this.siteSky.dispose();this.night.dispose();this.ripples?.dispose();this.poolMirror.dispose();this.environment.dispose();this.nightEnvironment.dispose();
     this.sun.shadow.dispose();this.roomLight.dispose();this.lightingPass.dispose();this.renderer.dispose();
   }
 }

@@ -1,12 +1,12 @@
 import * as T from 'three';
 import type { Rect } from './plan';
 import type { daylight } from './daylight';
+import { waterHeight } from './poolWater';
 
-const waterHeight=-.058;
 const basin=(r:Rect)=>new T.Box3(new T.Vector3(r.x,waterHeight,-r.Y),new T.Vector3(r.X,waterHeight,-r.y));
 type Panes=ReturnType<typeof daylight>['panes'];
 
-class Reflection {
+export class Reflection {
   private target=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType});
   readonly uniforms={
     reflectedScene:new T.Uniform<T.Texture|null>(null),
@@ -49,12 +49,30 @@ class Reflection {
   dispose(){this.target.dispose();}
 }
 
+/** One mirror image of the garden for both pools, which share a water level. */
+export class PoolMirror {
+  private image=new Reflection();
+  private camera=new T.PerspectiveCamera();
+  render(r:T.WebGLRenderer,scene:T.Scene,eye:T.PerspectiveCamera,pools:Rect[],edge:number){
+    this.image.clear();
+    if(eye.position.y<=waterHeight)return;
+    eye.updateMatrixWorld();
+    const frustum=new T.Frustum().setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(eye.projectionMatrix,eye.matrixWorldInverse));
+    if(!pools.some(p=>frustum.intersectsBox(basin(p))))return;
+    const previous=r.getRenderTarget();
+    try{this.image.capture(r,scene,eye,this.camera,new T.Plane(new T.Vector3(0,1,0),-waterHeight),edge);}
+    finally{r.setRenderTarget(previous);}
+  }
+  clear(){this.image.clear();}
+  get texture(){return this.image.uniforms.reflectedScene.value;}
+  get view(){return this.image.uniforms.reflectedView.value;}
+  dispose(){this.image.dispose();}
+}
 export class Reflections {
   readonly glass=new Reflection();
-  readonly water=new Reflection();
   private camera=new T.PerspectiveCamera();
-  clear(){this.glass.clear();this.water.clear();}
-  render(r:T.WebGLRenderer,scene:T.Scene,eye:T.PerspectiveCamera,panes:Panes,pools:Rect[],moving:boolean){
+  clear(){this.glass.clear();}
+  render(r:T.WebGLRenderer,scene:T.Scene,eye:T.PerspectiveCamera,panes:Panes,moving:boolean){
     // One plane covers all coplanar leaves even when a sliding panel moves.
     this.clear();
     eye.updateMatrixWorld();
@@ -70,10 +88,8 @@ export class Reflections {
     }
     const previous=r.getRenderTarget();
     try{
-      if(eye.position.y>waterHeight&&pools.some(r=>frustum.intersectsBox(basin(r))))
-        this.water.capture(r,scene,eye,this.camera,new T.Plane(new T.Vector3(0,1,0),-waterHeight),moving?320:768);
       if(facade)this.glass.capture(r,scene,eye,this.camera,facade,moving?448:1280);
     }finally{r.setRenderTarget(previous);}
   }
-  dispose(){this.glass.dispose();this.water.dispose();}
+  dispose(){this.glass.dispose();}
 }
