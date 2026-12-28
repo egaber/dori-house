@@ -90,15 +90,18 @@ export function garden(p:Palette,foliage:Foliage){
     boundary.box(cx,28.18,-.06,w+.36,.18,1.49,p.plaster);boundary.box(cx,28.18,1.43,w+.39,.22,.06,p.stone);
     for(let j=0;j<5;j++)boundary.box(cx,28.15,1.55+j*.08,w-.02,.058,.040,p.walnut);
   }
-  for(let j=0;j<3;j++)b.box(5.27,-1.12-j*.72,.006,1.16,.54,.026,p.pavers,.008);
+  if(!mainPlan)for(let j=0;j<3;j++)b.box(5.27,-1.12-j*.72,.006,1.16,.54,.026,p.pavers,.008);
   if(!mainPlan)for(let j=0;j<4;j++)b.box(10.20,.64+j*.67,.006,1.12,.52,.026,p.pavers,.008);
   if(!mainPlan){
     for(let j=0;j<4;j++)b.box(10.03,20.78+j*1.41,.006,2.29,.89,.032,p.pavers);
     for(let j=0;j<5;j++)b.box(14.03,8.3+j*1.61,.011,1.26,.94,.038,p.pavers);
   }
+  // The nursery grows Main's front olive; see frontGarden.ts.
   for(const [x,y,h,seed] of trees){
+    b.cyl(x,y,.012,.53,.53,.04,p.stone,36);
+    if(mainPlan)continue;
     olive(b,x,y,h,seed,p,{leaves,spray});
-    b.cyl(x,y,.012,.53,.53,.04,p.stone,36);b.cyl(x,y,.052,.455,.45,.012,p.walnut,36);
+    b.cyl(x,y,.052,.455,.45,.012,p.walnut,36);
   }
   if(!mainPlan){
     for(let j=0;j<28;j++)grassClump(b,.46+j*.514,27.68,.73+(j%4)*.11,j+733,p);

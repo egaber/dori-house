@@ -739,7 +739,7 @@ async function checkSolarTouch(p){
       await reachableButton(p,'Sun & shadow');await tap(next==='Classic'?'Winter':'Summer');await tap('Above');
       assert.equal(await p.inputValue('#viewpoint'),'Garden from above');
       if(output)await p.screenshot({path:join(output,`solar-${await p.locator('main').getAttribute('data-appearance')}-${width}.png`)});
-      await tap('Garden');assert.equal(await p.inputValue('#viewpoint'),'North pergola');
+      await panel.getByRole('button',{name:'Garden',exact:true}).tap();assert.equal(await p.inputValue('#viewpoint'),'North pergola');
       await tap('Close sun and shadow options');await tap(`Switch to ${next}`);
       assert.equal(await button(p,'Sun & shadow').getAttribute('aria-pressed'),'true');
       assert.equal(setting(p,'sunDate'),next==='Classic'?'2026-12-21':'2026-06-21');

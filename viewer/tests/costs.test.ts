@@ -132,3 +132,18 @@ test('exports open safely in a spreadsheet',()=>{
   assert.ok(full.includes('סה״כ כולל מע״מ')&&!tender.includes('סה״כ כולל מע״מ')&&!tender.includes('אדריכל'));
   assert.equal(plus(split(1,2),split(3,4)).S,6);
 });
+
+test('the rear garden and a chosen facade stone are priced from the design',()=>{
+  const none=estimate({...design,yard:'lawn'},defaultCosts),yard=base.takeoff.yard,qty=(e:typeof base,key:string)=>row(e,key).qty;
+  assert.deepEqual([yard.pools.N?.w.toFixed(2),yard.pools.N?.d.toFixed(2)],['6.60','3.10'],'water of the drawn pool');
+  assert.equal(none.takeoff.yard.pools.N,undefined);
+  assert.ok(qty(base,'poolSkin').N>qty(base,'poolSkin').S&&qty(none,'poolSkin').N===0,'each house pays for its own pool');
+  assert.deepEqual([qty(base,'poolKit').N,qty(none,'poolKit').N],[1,0]);
+  assert.ok(qty(none,'garden').N>qty(base,'garden').N&&qty(base,'garden').N>40&&qty(base,'gardenDeck').N>3);
+  assert.ok(none.totals.gross<base.totals.gross-100000,'a garden without a pool costs less');
+  const gold={stone:'jerusalem-gold',finish:'rock',laying:'courses'} as const,clad=estimate({...design,stones:{F:gold}},defaultCosts);
+  close(total(qty(clad,'stone')),total(base.takeoff.facade.G),1e-6,'the whole ground floor');
+  assert.match(row(clad,'stone').title,/Jerusalem Gold/);
+  // Both walls of the front pool's house keep the share in the specification without a choice.
+  assert.ok(total(qty(base,'stone'))<total(qty(clad,'stone')));
+});

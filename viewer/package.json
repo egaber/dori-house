@@ -12,7 +12,8 @@
     "test:plan-editor": "node tests/planEditor.mjs",
     "test:costs": "node tests/costs.mjs",
     "test:photo": "node tests/photo.mjs",
-    "test:site": "node tests/site.mjs"
+    "test:site": "node tests/site.mjs",
+    "test:garden": "node tests/garden.mjs"
   },
   "dependencies": {
     "lucide-react": "0.468.0",

@@ -2,13 +2,12 @@ import * as T from 'three';
 import { glow,glowLight } from './glow';
 import { wind,windUniforms } from './foliage';
 import { random } from './materials';
-import { groundAt,yardGrounds,type YardPlan } from './yardPlans';
+import type { Rect } from './plan';
 
 /** Side of one tuft of turf in metres, and the size of the photographed turf below it. */
-const tuft=.16,turfSize=1.6,bladesInTuft=52;
-export const lawnTop=-.014;
+const tuft=.16,turfSize=1.6,bladesInTuft=96;
 /** The same tuft drawn with fewer blades and simpler outlines farther away. */
-const rings=[{until:3.1,share:1,segments:2},{until:6.6,share:.42,segments:1},{until:13,share:.17,segments:1}] as const;
+const rings=[{until:2.7,share:1,segments:2},{until:6.2,share:.36,segments:1},{until:13,share:.12,segments:1}] as const;
 
 // Ground photographs repeat every metre or two. Mix each with a turned, larger copy of
 // itself and let slow stains drift across, so that no pattern can be picked out.
@@ -35,7 +34,7 @@ function tufts(share:number,segments:1|2){
   const r=random(731),n=Math.round(bladesInTuft*share),blade:number[]=[],form:number[]=[],pos:number[]=[],index:number[]=[];
   for(let i=0;i<n;i++){
     // The first blades are the same in every ring, so a tuft thins out without moving.
-    const at=[(r()-.5)*tuft*1.12,(r()-.5)*tuft*1.12,r()*6.283,(i+.5)/bladesInTuft],shape=[.022+.026*r()**1.4,.15+.75*r(),.1+.75*r(),r()],base=pos.length/3;
+    const at=[(r()-.5)*tuft*1.12,(r()-.5)*tuft*1.12,r()*6.283,(i+.5)/bladesInTuft],shape=[.016+.024*r()**1.5,.15+.85*r(),.1+.85*r(),r()],base=pos.length/3;
     const outline=segments===2?[[-1,0],[1,0],[-.82,.55],[.82,.55],[0,1]]:[[-1,0],[1,0],[0,1]];
     for(const [x,t] of outline){pos.push(x,t,0);blade.push(...at);form.push(...shape);}
     index.push(...(segments===2?[0,1,3,0,3,2,2,3,4]:[0,1,2]).map(v=>v+base));
@@ -65,19 +64,21 @@ function bladeMaterial(turf:T.Texture){
       vec3 root = vec3(tuftAt.x+offset.x,tuftAt.y,tuftAt.z+offset.y);
       vec3 across = vec3(cos(yaw),0.,sin(yaw)), ahead = vec3(-across.z,0.,across.x);
       float away = distance(root,cameraPosition);
-      float density = clamp(pow(3./max(away,.1),1.45),.05,1.);
-      float shown = smoothstep(density,density*.84,blade.w)*smoothstep(13.,10.5,away);
+      float density = clamp(pow(2.7/max(away,.1),1.55),.04,1.);
+      float shown = (1.-smoothstep(density*.84,density,blade.w))*(1.-smoothstep(10.5,13.,away));
       float t = position.y, tall = bladeForm.x*shown*(.78+.5*fract(tuftAt.w*17.3));
       vec3 lawn = textureLod(turf,vec2(root.x,-root.z)/${turfSize.toFixed(2)},4.5).rgb;
       vec3 objectNormal = normalize(vec3(0.,1.,0.)*.95+ahead*(bladeForm.y-.35)*.5+across*position.x*.28);
     `).replace('#include <begin_vertex>',/* glsl */`
       float gust = breezeGust(root.xz)*breezeStrength;
       float lean = bladeForm.y*t+bladeForm.z*t*t;
-      vec3 transformed = root+across*position.x*.0021*pow(density,-.72)*(1.-.45*t)*step(.001,shown)
+      vec3 transformed = root+across*position.x*.0019*pow(density,-.70)*(1.-.45*t)*step(.001,shown)
         +vec3(0.,1.,0.)*tall*t*(1.-.32*bladeForm.z*t)+ahead*tall*lean
         +vec3(1.,0.,.4)*tall*t*t*gust*(.22*sin(breezeTime*3.1+root.x*4.1-root.z*2.7)+.10*sin(breezeTime*7.7+bladeForm.w*40.));
       float dry = step(.93,bladeForm.w);
-      vBlade = vec4(lawn*mix(vec3(.86+.5*bladeForm.w),vec3(1.65,1.35,.95),dry),t);
+      float kind = fract(bladeForm.w*7.13);
+      vec3 shade = (.80+.62*bladeForm.w)*mix(vec3(.80,1.06,.72),vec3(1.16,1.02,.86),kind);
+      vBlade = vec4(lawn*mix(shade,vec3(1.85,1.50,1.10),dry),t);
       vRoot = root;
     `);
     s.fragmentShader=s.fragmentShader.replace('#include <common>',/* glsl */`#include <common>
@@ -86,8 +87,8 @@ function bladeMaterial(turf:T.Texture){
       uniform sampler2D glowMap;
       uniform float glowPower;
     `).replace('#include <map_fragment>',/* glsl */`
-      // Mown turf is dark at the roots and catches the light at the tips.
-      diffuseColor.rgb = vBlade.rgb*mix(.34,1.45,vBlade.w*vBlade.w*.45+vBlade.w*.55);
+      // Mown turf is darker at the roots and catches the light at the tips.
+      diffuseColor.rgb = vBlade.rgb*mix(.72,1.50,vBlade.w);
     `).replace('#include <normal_fragment_begin>',`
       float faceDirection = 1.;
       vec3 normal = normalize(vNormal);
@@ -99,7 +100,7 @@ function bladeMaterial(turf:T.Texture){
         reflectedLight.directDiffuse += directLight.color*diffuseColor.rgb*vec3(1.5,1.3,.5)*RECIPROCAL_PI*vBlade.w*(.18+1.1*behind);
       #endif
       ${glowLight('vRoot')}
-    `).replace('#include <aomap_fragment>','reflectedLight.indirectDiffuse *= mix(.45,1.,vBlade.w);\nreflectedLight.indirectSpecular *= .6*vBlade.w;');
+    `).replace('#include <aomap_fragment>','reflectedLight.indirectDiffuse *= mix(.72,1.,vBlade.w);\nreflectedLight.indirectSpecular *= .6*vBlade.w;');
   };
   m.customProgramCacheKey=()=>'blades of grass';
   return m;
@@ -123,13 +124,13 @@ function bakeBlades(g:T.InstancedBufferGeometry,at:Float32Array,tuftsShown:numbe
 }
 
 export interface Lawn {group:T.Group;tend(eye:T.Vector3,budget:number):void;dispose():void}
-export function growLawn(y:YardPlan,turf:T.Texture):Lawn{
+/** Blades of grass wherever `mown` says so inside the given areas. */
+export function growLawn(areas:readonly Rect[],mown:(x:number,y:number)=>boolean,level:number,turf:T.Texture):Lawn{
   const group=new T.Group(),material=bladeMaterial(turf),r=random(5303),at:number[]=[];
   group.name='Mown grass';
-  const lawn=(u:number,v:number)=>groundAt(y,u,v)==='lawn';
-  for(const g of yardGrounds)for(let v=g.y+tuft/2;v<g.Y;v+=tuft)for(let u=g.x+tuft/2;u<g.X;u+=tuft){
+  for(const g of areas)for(let v=g.y+tuft/2;v<g.Y;v+=tuft)for(let u=g.x+tuft/2;u<g.X;u+=tuft){
     const e=tuft*.34;
-    if(lawn(u,v)&&lawn(u-e,v)&&lawn(u+e,v)&&lawn(u,v-e)&&lawn(u,v+e))at.push(u,lawnTop,-v,r());
+    if(mown(u,v)&&mown(u-e,v)&&mown(u+e,v)&&mown(u,v-e)&&mown(u,v+e))at.push(u,level,-v,r());
   }
   const all=Float32Array.from(at),count=all.length/4,meshes=rings.map(({share,segments})=>{
     const g=tufts(share,segments),buffer=new T.InstancedBufferAttribute(new Float32Array(all.length),4);

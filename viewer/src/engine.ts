@@ -12,7 +12,7 @@ import { dimensions,png } from './photograph';
 import type { PhotoSet } from './photograph';
 import type { Assets } from './assets';
 import { palette,railColor } from './materials';
-import type { RailFinish } from './materials';
+import type { Palette,RailFinish } from './materials';
 import type { ArmchairStyle } from './seating';
 import { initialRail,initialStairs,initialRailing,initialOffice,initialChairs,initialTvWall,initialSouthTv,initialStairWall,initialDesign,initialLight,startSouth } from './options';
 import { initialProjection,initialRoofFloor,startCinemaSeat,startCentralView,startComparison,startTerrace } from './options';
@@ -47,6 +47,7 @@ import { buildYard,yardMaterials,type Yard,type YardMaterials } from './yard';
 import { isYardView,yardPlan,type YardId } from './yardPlans';
 import { breeze,Glimpse,initialBreeze,rememberBreeze } from './breeze';
 import { Nursery } from './foliage';
+import { frontGarden,type FrontGarden } from './frontGarden';
 import { Ripples } from './ripples';
 import { clearWater,poolUniforms,setBasins,setPoolLamps } from './poolWater';
 import { PoolMirror } from './reflections';
@@ -138,6 +139,7 @@ export class Tour {
   private yardPaint?:YardMaterials;
   private nursery?:Nursery;
   private yard?:Yard;
+  private front?:FrontGarden;
   private realSite:T.Group;
   private street:ReturnType<typeof southStreet>;
   private sky:T.Texture;
@@ -218,7 +220,7 @@ export class Tour {
     this.environment=envGenerator.fromEquirectangular(this.sky);
     this.nightEnvironment=envGenerator.fromEquirectangular(this.night.sky);envGenerator.dispose();
     this.stairRail=p.stairRail;
-    for(const l of levels){const model=buildLevel(l,p,this.state.chairs,this.state,this.stylePaints);this.scene.add(model.group);this.models.set(l.id,model);}
+    for(const l of levels){const model=buildLevel(l,this.groundPaints(l.id),this.state.chairs,this.state,this.stylePaints);this.scene.add(model.group);this.models.set(l.id,model);}
     if(!loaded)this.message('The edits do not fit this plan. Opened the original furniture and windows.');
     else if(modelUnreadable)this.message('The plan editor changes in this address are damaged. Opened the plan without them.');
     else if(parkingUnreadable)this.message('Invalid parking layout in this address. Opened with the four default cars.');
@@ -233,7 +235,11 @@ export class Tour {
     }
     this.steps=buildStairs(p,this.stylePaints);for(const q of this.steps)this.scene.add(q.full.group,q.cut.group);
     this.street=southStreet(p,assets);
-    this.landscape=garden(p,this.street.foliage);
+    this.landscape=garden(this.groundPaints('G'),this.street.foliage);
+    if(this.yardPaint&&this.nursery){
+      this.front=frontGarden(this.yardPaint,this.nursery);
+      separateGlass(this.front.group);this.landscape.site.add(this.front.group);
+    }
     if(this.street.parking){
       this.street.parking.update(this.state.parking);
       this.landscape.court.group.add(this.street.parking.group);
@@ -276,6 +282,12 @@ export class Tour {
     if(tableConflict)this.message('The saved dining position conflicts with this layout. The table is back at its starting position.');
     this.ready=this.prepareGraphics();
   }
+  /** Main's lawn and outdoor paving are the photographed ones of the rear garden. */
+  private groundPaints(id:Id):Palette{
+    const {yardPaint:m,paints:p}=this;
+    return m&&id==='G'?{...p,grass:m.lawn,pavers:m.tile}:p;
+  }
+  private get gardens(){return [this.yard,this.front].flatMap(g=>g?[g]:[]);}
   private fitYard(){
     if(this.yardPaint&&this.nursery){
       this.yard?.dispose();
@@ -290,8 +302,7 @@ export class Tour {
     setBasins(this.pool,front,rear);
     setPoolLamps(this.pool,this.night.lenses());
     this.glimpse.watch(this.landscape.water,m=>m.material===this.paints.water);
-    for(const t of this.yard?.trees??[])this.glimpse.watch(t.leaves);
-    if(this.yard)for(const m of [this.yard.lawn.group,...this.yard.beds])this.glimpse.watch(m);
+    for(const {trees,lawn,beds} of this.gardens)for(const m of [...trees.map(t=>t.leaves),lawn.group,...beds])this.glimpse.watch(m);
   }
   private get pools(){
     if(!this.landscape.water.visible)return [];
@@ -438,7 +449,7 @@ export class Tour {
     for(const model of this.models.values()){this.scene.remove(model.group);old.push(model.group);}
     for(const q of this.steps){this.scene.remove(q.full.group,q.cut.group);old.push(q.full.group,q.cut.group);}
     this.models.clear();
-    for(const l of levels){const model=buildLevel(l,p,this.state.chairs,this.state,this.stylePaints);this.scene.add(model.group);this.models.set(l.id,model);}
+    for(const l of levels){const model=buildLevel(l,this.groundPaints(l.id),this.state.chairs,this.state,this.stylePaints);this.scene.add(model.group);this.models.set(l.id,model);}
     this.attachCinema();
     this.steps=buildStairs(p,this.stylePaints);for(const q of this.steps)this.scene.add(q.full.group,q.cut.group);
     separateGlass(this.scene);
@@ -926,18 +937,22 @@ export class Tour {
       throw e;
     }
   }
-  private indoors(){return [...this.models.values()].map(m=>m.furniture).concat(this.steps.flatMap(s=>[s.full.group,s.cut.group]),this.yard?.lawn.group??[]);}
+  private indoors(){return [...this.models.values()].map(m=>m.furniture).concat(this.steps.flatMap(s=>[s.full.group,s.cut.group]),this.gardens.map(g=>g.lawn.group));}
   // Nearby trees show every leaf. Distant ones draw fewer, slightly larger leaves.
   private tendTrees(){
     const eye=this.camera.position,budget=this.fast?.34:1;
-    for(const t of this.yard?.trees??[])t.detail(Math.hypot(eye.x-t.group.position.x,Math.max(0,eye.y-2.6),eye.z-t.group.position.z),budget);
-    this.yard?.lawn.tend(eye,this.fast?.55:1);
+    for(const {trees,lawn} of this.gardens){
+      for(const t of trees)t.detail(Math.hypot(eye.x-t.group.position.x,Math.max(0,eye.y-2.6),eye.z-t.group.position.z),budget);
+      lawn.tend(eye,this.fast?.55:1);
+    }
   }
   private render(sample:number,moving:boolean){
     // Reflections in still water keep up with the camera; ripples alone need them less often.
     const wet=this.pools,fast=this.fast||this.motion==='preview';
     if(sample===0&&(++this.mirrorAge>(moving?1:3)||!moving&&this.dirty)){
       this.mirrorAge=0;
+      // The water is also drawn into its own mirror image, which it cannot read at the same time.
+      this.pool.mirrorScene.value=null;this.pool.mirrorReady.value=0;
       if(wet.length&&!fast)this.poolMirror.render(this.renderer,this.scene,this.camera,wet,moving&&!this.reality?512:768,this.indoors());
       else this.poolMirror.clear();
       this.pool.mirrorScene.value=this.poolMirror.texture;this.pool.mirrorView.value.copy(this.poolMirror.view);

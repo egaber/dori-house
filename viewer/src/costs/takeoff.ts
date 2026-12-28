@@ -9,6 +9,7 @@ import { withFurniture,type Arrangement } from '../furniture';
 import { vault } from '../roof';
 import { driveway } from '../parking';
 import { southWalls } from '../south';
+import { yardFacts,yardGrounds,yardPlan } from '../yardPlans';
 import type { Factors } from './assumptions';
 import { area,bayLine,clip,covers,cuts,frontHouse,grow,outline,partyLine,plus,sideAt,size,split,times,total,world,type Side,type Split } from './geometry';
 
@@ -17,6 +18,7 @@ export type Element='basementOuter'|'basementInner'|'wells'|'safe'|'ground'|'fir
 export interface Opening {level:Id;side:Side;id:string;kind:'vitrine'|'window'|'small'|'safe';w:number;h:number;sill:number}
 export interface Door {level:Id;side:Side;leaf:DoorKind;w:number;h:number}
 interface Concrete {volume:Split;form:Split;oneSided:Split}
+export interface Basin {w:number;d:number}
 const concrete=():Concrete=>({volume:split(),form:split(),oneSided:split()});
 
 // Wall colours on 26-20 Main: 20 cm and 25-30 cm are concrete, 22 cm is block, 10 cm is a partition.
@@ -170,8 +172,10 @@ export function takeoff(design:Design,f:Factors){
   const showers=have('shower').reduce((q,p)=>{q[p.side]+=(p.i.w+p.i.d)*.75*(p.i.editScale??1);return q;},split());
 
   // Yard. The driveway serves both houses; the side path belongs to the garden house.
+  // Main's rear garden follows the layout chosen in the Garden panel.
+  const rear=mainPlan?yardPlan(design.yard):undefined,facts=rear&&yardFacts(rear.id),basin=(r:Rect):Basin=>({w:r.X-r.x,d:r.Y-r.y});
   const built=slabs(G),lawns=[...southLawns,...(rearLawn?[rearLawn]:[])],pool=pools[pools.length-1];
-  const covered=[...built,...lawns,...pools,...B.deck.map(r=>world(B,r))],lane=total(area([driveway],covered))/2;
+  const covered=[...built,...lawns,...pools,...(rear?yardGrounds:[]),...B.deck.map(r=>world(B,r))],lane=total(area([driveway],covered))/2;
   const paving=area(G.deck.map(r=>clip(r,plot)),[...covered,driveway],[rect(-60,-60,11.89,bayLine)]);
   const garden=southWalls.reduce((sum,r)=>sum+Math.max(r.X-r.x,r.Y-r.y),0);
 
@@ -188,7 +192,8 @@ export function takeoff(design:Design,f:Factors){
     fittings:{toilet:number('toilet'),vanity:number('vanity'),vanityWidth:width('vanity'),shower:number('shower'),showerGlass:showers,
       kitchen:width('kitchen'),fridge:number('fridge'),fridgeWidth:width('fridge'),island:number('island'),islandWidth:width('island'),
       closet:width('closet','entryCloset'),media:number('media')},
-    yard:{lawn:area(lawns),parking:split(lane,lane),paving,pool:{w:pool.X-pool.x,d:pool.Y-pool.y},streetWall:garden,
+    yard:{green:plus(area(lawns),split(facts?facts.lawn+facts.planting:0)),parking:split(lane,lane),paving:plus(paving,split(facts?.paving??0)),deck:split(facts?.deck??0),
+      pools:{N:rear?.pool&&basin(rear.pool.water),S:basin(pool)} as {N?:Basin;S:Basin},streetWall:garden,
       fence:split(site.plotWidth+site.yardEnd-16.16,0),oldWall:split(site.yardEnd-bayLine,0),trees:3},
   };
 }

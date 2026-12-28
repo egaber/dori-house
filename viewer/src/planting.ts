@@ -3,17 +3,17 @@ import type { HerbKind } from './plants';
 import type { SpeciesId } from './foliage';
 import { groundAt,yard,yardGrounds,type YardPlan,type YardTree } from './yardPlans';
 
-/** What grows between the paving, in plan metres. Tall plants stand at the walls, low ones at the edges. */
+/** What grows in a garden, in plan metres. Tall plants stand at the walls, low ones at the edges. */
 export interface Shrub {id:SpeciesId;x:number;y:number;h:number;r:number;turn:number}
 /** A plant trained on a garden wall. `turn` points it into the garden. */
 export interface Climber {id:SpeciesId;x:number;y:number;turn:number;width:number;height:number}
 export interface Clump {kind:HerbKind;x:number;y:number;size:number;turn:number;hue:number;stretch:number;level?:number}
 /** Leaves of one picture that have dropped under the trees. */
 export interface Litter {picture:string;length:number;tint:[number,number,number];spots:Omit<Clump,'kind'>[]}
-export interface Planting {shrubs:Shrub[];climbers:Climber[];clumps:Clump[];litter:Litter[]}
+export interface Planting {trees:Shrub[];shrubs:Shrub[];climbers:Climber[];clumps:Clump[];litter:Litter[]}
 
 const kinds:Record<YardTree['crown'],SpeciesId[]>={light:['feather','citrus','myrtle'],broad:['shade'],olive:['olive'],screen:['column']};
-export const speciesAt=(y:YardPlan,i:number)=>{const choice=kinds[y.trees[i].crown];return choice[i%choice.length];};
+const speciesAt=(y:YardPlan,i:number)=>{const choice=kinds[y.trees[i].crown];return choice[i%choice.length];};
 
 function drift(seed:number){
   const h=(i:number,j:number)=>{const v=Math.sin(i*127.1+j*311.7+seed*17.3)*43758.5453;return v-Math.floor(v);},s=(t:number)=>t*t*(3-2*t);
@@ -75,7 +75,8 @@ export function plantingFor(y:YardPlan):Planting{
   grow((s,n)=>s.shade?(n>.45?'vinca':'mondo'):n>.60?'gazania':n>.36?'mondo':'vinca');
   clumps.push(...boxed(y,r));
   const climbers=climbersFor(y,r);
-  return {shrubs,climbers,clumps,litter:litterFor(y,climbers,r)};
+  const trees=y.trees.map((t,i):Shrub=>({id:speciesAt(y,i),x:t.x,y:t.y,h:t.h,r:t.r*(t.crown==='screen'?1.15:1.25),turn:i*2.4+t.x}));
+  return {trees,shrubs,climbers,clumps,litter:litterFor(y,climbers,r)};
 }
 
 /** Raised planters and the bowl on the terrace table. */

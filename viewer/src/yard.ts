@@ -11,8 +11,8 @@ import type { Pt,Rect } from './plan';
 import { counterStool } from './seating';
 import { deckBoards,poolRim,stonePaving } from './paving';
 import type { Nursery } from './foliage';
-import { plantingFor,speciesAt } from './planting';
-import { barCounter,yardGrounds,yardWallHeight,type Fitting,type PoolStep,type YardPlan } from './yardPlans';
+import { plantingFor,type Planting } from './planting';
+import { barCounter,groundAt,yardGrounds,yardWallHeight,type Fitting,type PoolStep,type YardPlan } from './yardPlans';
 
 export function yardMaterials(p:Palette,{ground:scans,stone}:GardenScans){
   const limestone={tones:[0xc6bcab,0xb9ae9b,0xd2cabb,0xb1a692],mortar:0x958b7a,contrast:.50,stain:.28} as const;
@@ -231,28 +231,27 @@ function fittings(y:YardPlan,p:Palette,m:YardMaterials){
   return b.finish('Garden furniture');
 }
 
-function planting(y:YardPlan,nursery:Nursery){
-  const group=new Group(),plan=plantingFor(y);
+/** Puts a planting scheme in the ground. */
+export function plant({trees,shrubs,climbers,clumps,litter}:Planting,nursery:Nursery){
+  const group=new Group(),all=[...trees,...shrubs].map(s=>nursery.tree(s.id,s.x,s.y,s.h,s.r,s.turn));
   group.name='Garden plants';
-  const all=y.trees.map((t,i)=>nursery.tree(speciesAt(y,i),t.x,t.y,t.h,t.r*(t.crown==='screen'?1.15:1.25),i*2.4+t.x));
-  for(const s of plan.shrubs)all.push(nursery.tree(s.id,s.x,s.y,s.h,s.r,s.turn));
-  for(const c of plan.climbers)all.push(nursery.place(c.id,new Vector3(c.x,-.04,-c.y),new Vector3(c.width,c.height,1),c.turn));
-  for(const t of all)group.add(t.group);
-  const beds=[...new Set(plan.clumps.map(c=>c.kind))].map(kind=>nursery.bed(kind,plan.clumps.filter(c=>c.kind===kind)));
-  for(const {picture,length,tint,spots} of plan.litter)for(const v of [0,1])beds.push(nursery.litter(picture,v,length,tint,spots.filter((_,i)=>i%2===v)));
-  group.add(...beds);
-  return {group,all,beds};
+  for(const c of climbers)all.push(nursery.place(c.id,new Vector3(c.x,-.04,-c.y),new Vector3(c.width,c.height,1),c.turn));
+  const beds=[...new Set(clumps.map(c=>c.kind))].map(kind=>nursery.bed(kind,clumps.filter(c=>c.kind===kind)));
+  for(const {picture,length,tint,spots} of litter)for(const v of [0,1])beds.push(nursery.litter(picture,v,length,tint,spots.filter((_,i)=>i%2===v)));
+  group.add(...all.map(t=>t.group),...beds);
+  return {group,trees:all,beds,dispose(){
+    for(const t of all)t.dispose();
+    for(const m of beds){m.geometry.dispose();m.material.dispose();m.customDepthMaterial?.dispose();}
+  }};
 }
 
 export function buildYard(y:YardPlan,p:Palette,m:YardMaterials,nursery:Nursery){
-  const grown=planting(y,nursery),lawn=growLawn(y,m.lawn.map!),group=new Group(),water=pool(y,p,m);
-  grown.group.add(lawn.group);
+  const plants=plant(plantingFor(y),nursery),lawn=growLawn(yardGrounds,(u,v)=>groundAt(y,u,v)==='lawn',-.014,m.lawn.map!),group=new Group(),water=pool(y,p,m);
   group.name=`Rear garden · ${y.name}`;
-  group.add(ground(y,p,m),walls(p,m),fittings(y,p,m),grown.group);
-  return {id:y.id,group,water,plants:grown.group,trees:grown.all,beds:grown.beds,lawn,dispose(){
-    for(const t of grown.all)t.dispose();
-    for(const m of grown.beds){(m.material as MeshStandardMaterial).dispose();m.customDepthMaterial?.dispose();}
-    lawn.dispose();
+  plants.group.add(lawn.group);
+  group.add(ground(y,p,m),walls(p,m),fittings(y,p,m),plants.group);
+  return {id:y.id,group,water,plants:plants.group,trees:plants.trees,beds:plants.beds,lawn,dispose(){
+    plants.dispose();lawn.dispose();
     for(const root of [group,water]){
       root.removeFromParent();
       root.traverse(o=>{if(o instanceof Mesh)o.geometry.dispose();});

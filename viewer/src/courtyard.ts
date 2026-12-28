@@ -1,11 +1,11 @@
-import { MathUtils } from 'three';
+import { Group,MathUtils } from 'three';
 import { Batch } from './batch';
 import { random } from './materials';
 import type { Palette } from './materials';
 import type { Rect } from './plan';
 import { bins,driveGate,foyer,gardenGate,poolBed,southBeds,southWalls } from './south';
 import { mainPlan } from './plans';
-import { bays,bayLength,bayWidth,driveway } from './parking';
+import { bays,bayLength,bayWidth } from './parking';
 import { streetPlanting } from './streetPlanting';
 import type { StreetMaterials } from './streetMaterials';
 
@@ -135,10 +135,6 @@ function entrance(b:Batch,p:Palette){
     const length=inner&&x<foyer.X?2.58:bayLength;
     b.box(edge,y-bayLength/2+length/2,0,.05,length,.005,p.travertine);
   }
-  const leaves=new Batch(),r=random(36);
-  for(let j=0;j<26;j++)for(let i=0;i<7;i++)
-    leaves.leaf(driveway.x-.59+(r()-.5)*.26,-4.60+j*.176,0,r()*6.28,.12+r()*.11,.048,.12+r()*.24,i%2?p.leaf:p.leafLight);
-  return leaves.finish('South planted strip');
 }
 
 export function courtyard(p:Palette,foliage:Foliage){
@@ -153,7 +149,8 @@ export function courtyard(p:Palette,foliage:Foliage){
     b.block(bed,.01,.105,p.travertine);
     b.box(middle(bed),(bed.y+bed.Y)/2,.115,bed.X-bed.x-.048,bed.Y-bed.y-.048,.006,p.walnut);
   }
-  const gate=mainPlan?undefined:gates(b,p),plants=mainPlan?entrance(b,p):planting(p,foliage);
+  const gate=mainPlan?undefined:gates(b,p),plants=mainPlan?new Group():planting(p,foliage);
+  if(mainPlan)entrance(b,p);
   const group=b.finish(mainPlan?'South entry and parking':'South garden walls and gates');
   group.add(plants);
   if(gate)group.add(gate);

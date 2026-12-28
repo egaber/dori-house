@@ -57,6 +57,32 @@ Representative manufacturer dimensions in metres (links open the specifications)
 
 These are scaled study models, not manufacturer CAD. Movement limits keep the body within its lane, clear of the path and the other car. They do not allow for extended mirrors, open doors or turning manoeuvres.
 
+### Garden · pool positions and planting
+
+Open **Garden** on 26-20 Main, or use `?view=garden`. The first card is traced from the [supplied garden drawing](./viewer/src/assets/garden-plan.webp). The other five are proposals inside the same walls.
+
+| Layout | Link | Pool |
+|---|---|---|
+| Landscape plan (default) | `?view=garden` | 7.00 × 3.50 m including the edge |
+| Lap pool | `?view=garden&garden=lane` | 11.00 × 2.90 m along the rear wall |
+| Terrace pool | `?view=garden&garden=terrace` | Beside the covered terrace |
+| Side pool | `?view=garden&garden=east` | Along the east wall |
+| Plunge pool | `?view=garden&garden=compact` | 4.50 × 3.00 m in a timber deck |
+| Open lawn | `?view=garden&garden=lawn` | None |
+
+- **Compare all six layouts** lists the areas, the distance from the glass to the water and the hours of direct sun in June, March and December. Sun hours include the shade of this house, not of neighbours, trees or the pergola.
+- **Breeze** moves the leaves, grass and water while they are in view. It starts paused when the device asks for reduced motion, and the choice is remembered in this browser.
+- Trees, shrubs, climbers and flowers follow each layout. Species are suggestions, not a planting plan. The garden wall heights are assumptions.
+- The drawing uses the 16 December ground floor, with a second grate and an outside basement stair. The model keeps the 18 December house. No levels are given, so paving, deck and pool edge are flush at ±0.00.
+
+Check pool setbacks, fencing, structure and drainage with the architect and the pool engineer.
+
+### Stone · facade and TV wall cladding
+
+Open **Stone** to choose from **248 stones** by ten suppliers for the **ground-floor facade**, the **garden TV wall** behind it and the **front TV wall**. Search in Hebrew or English, or filter by type and supplier. Each stone has its own finishes and layings, and links to the supplier's page.
+
+The photographs load from the suppliers' sites, so they need an internet connection. They are not copied into this file. The 3D surface is generated from the stone's colours, grain and finish, and works offline. It is an approximation: ask for a sample before ordering. A choice is saved in the address, for example `?stone=FT.jerusalem-gold.rock.courses`, and in **My plans**.
+
 ### Heights · walking view, glazing and ceiling
 
 Open **Heights** on the Studio shelf or in the Classic toolbar. In **Walk**, you stay on the same floor and in the same spot. Choose **Garden view** to face the ground-floor glazing from inside. Opening Heights from Cutaway or Exterior takes you to that view.
@@ -129,7 +155,7 @@ Choose **Costs** beside **Plan editor**, or open the walkthrough with [`#costs`]
 - **תוכנית עבודה** lists every month with its tasks, crew and costs. **גאנט** runs from design to moving in. Change the start date, crew or duration of any stage.
 - **מחירון והנחות** holds all prices with their market range and source, and the engineering assumptions.
 
-Quantities are measured from the current model, including plan editor changes, and can be shown for both houses or one. Edits stay in this browser under the current drawing. The file button exports an Excel-readable bill, a version without prices for contractors, and a JSON backup.
+Quantities are measured from the current model, including plan editor changes, the chosen garden layout and its pool, and can be shown for both houses or one. A facade stone from the Stone panel is priced over the whole ground floor at the average stone price, not as a quote for that stone. Edits stay in this browser under the current drawing. The file button exports an Excel-readable bill, a version without prices for contractors, and a JSON backup.
 
 Prices were collected in December 2026 and are not quotes. The sheets have no structural or soil plans, so slab thicknesses, steel, shoring and foundations are editable assumptions. The drawing marks one protected room, in the garden house. Its light inner wall is priced as concrete, and a second room for the front house is an optional row.
 
@@ -297,11 +323,11 @@ Choose **Viewpoint → Roof flooring** or click **Roof flooring ↗** on level *
 
 ### North garden pergola
 
-Open **Pergola → Add pergola** to shade the paving outside the garden doors. **Garden** looks back across the lawn on Main or the rear pool on older layouts. **Above** lets you orbit over the roof, and **Inside** shows the view through the glass. **Hide** removes the pergola and its walking barriers but keeps your settings. **Reset** restores the centered 8.00 × 3.20 × 3.00 m design. The house starts without a pergola.
+Open **Pergola → Add pergola** to shade the paving outside the garden doors. **Garden** looks back across the lawn on Main or the rear pool on older layouts. **Above** lets you orbit over the roof, and **Inside** shows the view through the glass. **Hide** removes the pergola and its walking barriers but keeps your settings. **Reset** restores the starting design. On Main that is the 11.50 × 5.00 m terrace cover from the garden drawing. The other layouts start without a pergola, and **Add pergola** places a centered 8.00 × 3.20 × 3.00 m one.
 
 - **Roof:** choose fixed **Slats** (2–25 cm gap), **Louvers** (0° closed to 85° open), or **Fabric** (0–100% extension).
 - **Materials:** choose oak or aluminum separately for the frame and the rigid roof. The retractable roof is woven fabric. Choose natural, black, white or a custom color for each surface.
-- **Size:** drag or type the width (240–1189 cm), depth (180–320 cm) and roof height above the paving (250–320 cm). Align the roof west, center or east along the facade. The area is the full footprint, not a calculation of shade. Clear height is measured under the beams.
+- **Size:** drag or type the width (240–1189 cm), depth (180–320 cm, up to 500 cm on Main) and roof height above the paving (250–320 cm). Align the roof west, center or east along the facade. The area is the full footprint, not a calculation of shade. Clear height is measured under the beams.
 
 The interactive ground-floor plan shows the outline and posts. The selection appears in **Save image** and **Photo** and travels between plans in the URL, for example `?pergola=on&pergolaType=louvers&pergolaAngle=55&pergolaWidth=720`. The wall-side hangers and posts are illustrative, not a structural design. The original drawings are unchanged.
 
@@ -414,7 +440,7 @@ Standard is the default. Use the aperture button, **? → Insane Reality**, or o
 
 Try **Garden living** in **Golden hour**, then switch to **Night** and look at the glass. The renderer estimates how much sky each room can see through the current openings. Sun shadows soften with distance from the object casting them. Fabric and other surfaces vary in roughness, and nearby surfaces exchange a little reflected light. The camera meters the HDR image and spreads bright highlights slightly. **Real site** also uses foliage from the site photographs on the garden trees.
 
-This mode needs hardware-accelerated WebGL 2 with floating-point render targets (`EXT_color_buffer_float`). The first use can take several seconds while the GPU prepares shaders. During movement it reduces reflection detail and skips the most expensive shading. Stop moving and the viewer combines five slightly offset samples, then stops drawing. **Save image** and the initial **Photo** snapshot use all five samples at 1920 pixels on the long edge. **Refine lighting** is a separate path tracer.
+This mode needs hardware-accelerated WebGL 2 with floating-point render targets (`EXT_color_buffer_float`). The first use can take several seconds while the GPU prepares shaders. During movement it reduces reflection detail and skips the most expensive shading. Stop moving and the viewer combines five slightly offset samples, then stops drawing. In the garden this happens only while **Breeze** is paused. **Save image** and the initial **Photo** snapshot use all five samples at 1920 pixels on the long edge. **Refine lighting** is a separate path tracer.
 
 The live view is an approximation: the short-range light bounce only sees what's on screen, the pool and one dominant plane of clear glazing get live mirrored views, and the photographed boundaries can look flat from above. Technique references: [Filament's material and camera models](https://google.github.io/filament/main/filament.html), [NVIDIA's soft shadows](https://download.nvidia.com/developer/presentations/2005/SIGGRAPH/PCSS.pdf), [screen-space indirect lighting](https://arxiv.org/abs/2301.11376), and Three.js [reflections](https://threejs.org/docs/pages/Reflector.html) and [sample accumulation](https://threejs.org/docs/pages/TAARenderPass.html).
 
@@ -476,6 +502,7 @@ npm run test:plan-editor
 npm run test:costs
 npm run test:photo
 npm run test:site
+npm run test:garden
 ```
 
 `dev` is a local development server; it is **not** required to open the delivery. `build` type-checks and publishes the standalone HTML one directory above `viewer`. The browser smoke test uses Playwright Chromium or locally installed Chrome; set `CHROME_PATH` to an installed Chromium/Edge executable if necessary. Set `DORI_SCREENSHOTS` to an output directory to keep its screenshots.
@@ -490,6 +517,8 @@ Run `npm run test:browser -- --solar` to compare seasonal and hourly shadows off
 
 Run `npm run test:browser -- --parking` to check the offline driveway views, car controls, floor plan, saved designs, switching drawings and touch layout.
 
+Run `npm run test:garden` for the six gardens, the breeze, the pool by day and night, the stone facade, links and phone layout.
+
 Run `npm run test:browser -- --heights` to compare eye levels, third-person walking, glazing clearance, measured ceilings, perimeter lighting and curtains. It also checks reload, reset and touch controls in both interfaces.
 
 - [`plans.ts`](./viewer/src/plans.ts): plan IDs, drawing indices and the default selection.
@@ -500,6 +529,11 @@ Run `npm run test:browser -- --heights` to compare eye levels, third-person walk
 - [`HeightsPanel.tsx`](./viewer/src/HeightsPanel.tsx), [`homeDesign.ts`](./viewer/src/homeDesign.ts) and [`walker.ts`](./viewer/src/walker.ts): height controls, visitor scale, walking animation and follow camera.
 - [`gardenDesign.ts`](./viewer/src/gardenDesign.ts), [`ceiling.ts`](./viewer/src/ceiling.ts), [`homeGeometry.ts`](./viewer/src/homeGeometry.ts) and [`fixtures.ts`](./viewer/src/fixtures.ts): glazing presets, stepped ceilings, wall recesses, concealed curtains and lighting.
 - [`parking.ts`](./viewer/src/parking.ts), [`ParkingPanel.tsx`](./viewer/src/ParkingPanel.tsx) and [`street.ts`](./viewer/src/street.ts): Main driveway geometry, vehicle sizes, placement constraints, controls and 3D cars.
+- [`yardPlans.ts`](./viewer/src/yardPlans.ts), [`yard.ts`](./viewer/src/yard.ts), [`GardenPanel.tsx`](./viewer/src/GardenPanel.tsx) and [`YardMarks.tsx`](./viewer/src/YardMarks.tsx): the six rear gardens, their areas and sun hours, 3D construction, controls and plan drawings. [`frontGarden.ts`](./viewer/src/frontGarden.ts) plants Main's front courtyard.
+- [`planting.ts`](./viewer/src/planting.ts), [`plants.ts`](./viewer/src/plants.ts), [`foliage.ts`](./viewer/src/foliage.ts) and [`lawn.ts`](./viewer/src/lawn.ts): what grows where, the packed plant geometry, leaf shading and wind, and grass. [`paving.ts`](./viewer/src/paving.ts) lays stone and decking in the shader.
+- [`ripples.ts`](./viewer/src/ripples.ts), [`poolWater.ts`](./viewer/src/poolWater.ts) and [`breeze.ts`](./viewer/src/breeze.ts): waves, light patterns, refraction to the pool floor, and the shared wind clock.
+- [`tools/plants`](./viewer/tools/plants): rebuilds the garden assets from the original scans (`python tools/plants/build.py`, about 330 MB of downloads into a cache outside the repository). It needs numpy, scipy and Pillow, and `npm install --no-save meshoptimizer@0.24.0`.
+- [`stones.ts`](./viewer/src/stones.ts), [`stoneCatalogue.ts`](./viewer/src/stoneCatalogue.ts), [`stoneMaps.ts`](./viewer/src/stoneMaps.ts) and [`StonePanel.tsx`](./viewer/src/StonePanel.tsx): suppliers, stones, generated surfaces and controls.
 - [`solar.ts`](./viewer/src/solar.ts) and [`SolarPanel.tsx`](./viewer/src/SolarPanel.tsx): sun position, Israeli civil time, garden orientation and interactive shadow controls.
 - [`daylight.ts`](./viewer/src/daylight.ts), [`reality.ts`](./viewer/src/reality.ts), [`reflections.ts`](./viewer/src/reflections.ts) and [`realityFilm.ts`](./viewer/src/realityFilm.ts): sky visibility, enhanced materials and shadows, mirrored views and HDR image processing.
 - [`stairAccess.ts`](./viewer/src/stairAccess.ts) and [`navigation.ts`](./viewer/src/navigation.ts): Main's six measured stair schedules, slab cuts, walking surfaces, stair elevations and collisions.
@@ -543,5 +577,9 @@ after pushing changes that should appear on the website.
 **Styles** uses original procedural finishes and drawings. Studio looks are interpretations for this floor plan, not verified product specifications, replicas or an exhaustive archive. The viewer links to public examples and supplier galleries without embedding their photos or videos. Planted walls, mesh cladding and glass blocks use surface relief, not individual plants or openings through the wall.
 
 The wall finishes use Poly Haven's CC0 [Stone Wall](https://polyhaven.com/a/stone_wall) and [Wood Textured Concrete](https://polyhaven.com/a/wood_textured_concrete). The stone uses colour-graded diffuse, occlusion, normal and depth data. The concrete uses the scan turned horizontally, with board seams and form-tie impressions added. The maps are embedded locally.
+
+The garden uses CC0 plant scans from Poly Haven, reduced and recoloured: [Island Tree 01](https://polyhaven.com/a/island_tree_01), [Island Tree 02](https://polyhaven.com/a/island_tree_02), [Tree Small 02](https://polyhaven.com/a/tree_small_02), [Gazania](https://polyhaven.com/a/flower_gazania), [Periwinkle](https://polyhaven.com/a/periwinkle_plant), [Fern 02](https://polyhaven.com/a/fern_02) and [Anthurium](https://polyhaven.com/a/anthurium_botany_01). Its bark, stone and deck use [Bark Willow 02](https://polyhaven.com/a/bark_willow_02), [Rock 08](https://polyhaven.com/a/rock_08), [Rock 2](https://polyhaven.com/a/rock_2) and [Teak Veneer](https://polyhaven.com/a/teak_veneer). Leaves, turf and mulch come from ambientCG, also [CC0](https://docs.ambientcg.com/license/): LeafSet 001, 003, 013, 024 and 029, Grass 004 and Ground 048. The other trees, shrubs and climbers are grown by [`grow.py`](./viewer/tools/plants/grow.py), and several flowers are composed from pieces of these photographs.
+
+Stone photographs belong to the suppliers named in the Stone panel and are shown from their own sites.
 
 The furniture is modeled for this walkthrough. Surface scans and the panorama are public domain under [Poly Haven's CC0 asset license](https://polyhaven.com/license): [Kloppenheim 06](https://polyhaven.com/a/kloppenheim_06), [Wood Floor](https://polyhaven.com/a/wood_floor), [Wood Table 001](https://polyhaven.com/a/wood_table_001), [Marble 01](https://polyhaven.com/a/marble_01), [Marble Rock 01](https://polyhaven.com/a/marble_rock_01), [Rough Linen](https://polyhaven.com/a/rough_linen), [Aerial Grass Rock](https://polyhaven.com/a/aerial_grass_rock), and [Wool Boucle](https://polyhaven.com/a/wool_boucle). Textures are resized or colour-graded for the interior palette. No source-plan imagery is uploaded to an asset service. Runtime software license notices are included in the standalone file.

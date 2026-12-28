@@ -4,7 +4,8 @@ import { plus,split,times,total,type Split } from './geometry';
 import type { PriceKey } from './prices';
 import type { WorkId } from './schedule';
 import { slot,type Grades,type SpecId,type Use } from './specs';
-import type { Design,Element,Takeoff } from './takeoff';
+import type { Basin,Design,Element,Takeoff } from './takeoff';
+import { stoneById } from '../stones';
 
 export type Section='shell'|'finish'|'soft';
 export interface Part {key:PriceKey;n:Split}
@@ -79,7 +80,9 @@ export function bill(t:Takeoff,f:Factors,grades:Grades,design:Design,time:Time){
   add('demolish','הריסת מבנה קיים','מ״ר',along(one,150),'clear','בתמונות המגרש אין בית. להפעיל אם נשאר מבנה',[['demolish',1]],{optional:true,extra:[{key:'cutoff',n:one}]});
 
   chapter='01';
-  const dig=total(t.dig),back=total(t.backfill),haul=Math.max(0,dig-back)*f.swell,poolDig=yard.pool.w*yard.pool.d*(f.poolDepth+.45)*1.6+14;
+  const dig=total(t.dig),back=total(t.backfill),haul=Math.max(0,dig-back)*f.swell,
+    perPool=(value:(p:Basin)=>number)=>split(yard.pools.N?value(yard.pools.N):0,value(yard.pools.S)),
+    poolDig=perPool(p=>p.w*p.d*(f.poolDepth+.45)*1.6+14),poolSizes=[yard.pools.S,yard.pools.N].flatMap(p=>p?[`${n(p.w)}×${n(p.d)}`]:[]).join(' ועוד '),several=!!yard.pools.N;
   add('dig','חפירת מרתף','מ״ק',t.dig,'dig',`${n(total(t.pitArea))} מ״ר × ${n(t.depth,2)} מ׳ עומק, ועוד ${f.slope}% לרמפה ולשיפועים`,[['dig',1]]);
   add('haul','הובלת עפר והטמנה','מ״ק',along(t.dig,haul),'dig',`(${n(dig,0)} חפירה − ${n(back,0)} למילוי) × ${f.swell} תפיחה, ${f.soilTruck} מ״ק במשאית`,[['soilDump',1]],{extra:[{key:'soilTrip',n:along(t.dig,Math.ceil(haul/f.soilTruck))}]});
   add('underpin','חפירה במקטעים ליד הבית השכן','מ׳',t.neighbour,'dig','אורך הצד המערבי של המרתף',[['underpin',1]],{note:'למרתף השכן יש רצפה במפלס דומה. תוכנית הביסוס שלו קובעת אם צריך חיזוק'});
@@ -87,7 +90,7 @@ export function bill(t:Takeoff,f:Factors,grades:Grades,design:Design,time:Time){
   add('subbase','מצע סוג א׳ מהודק','מ״ק',times(t.raft,f.subbase*1.15),'base',`${n(total(t.raft))} מ״ר × ${f.subbase} מ׳ × 1.15`,[['base',1],['compact',1]],{extra:[{key:'soilTest',n:along(one,2)}]});
   add('backfill','מילוי חוזר סביב המרתף','מ״ק',t.backfill,'backfill','נפח החפירה פחות נפח המרתף',[['fill',1]],{extra:[{key:'soilTest',n:along(one,3)}]});
   add('termite','הדברת טרמיטים','מ״ר',t.raft,'lean','שטח הרפסודה',[['termite',1]]);
-  add('poolDig','חפירת בריכה וחדר מכונות','מ״ק',split(0,poolDig),'poolShell','נפח הבריכה, הקירות ומרווח עבודה',[['dig',1.6],['soilDump',f.swell]],{extra:[{key:'soilTrip',n:split(0,Math.ceil(poolDig*f.swell/f.soilTruck))}]});
+  add('poolDig',several?'חפירת שתי בריכות וחדרי מכונות':'חפירת בריכה וחדר מכונות','מ״ק',poolDig,'poolShell','נפח הבריכה, הקירות ומרווח עבודה',[['dig',1.6],['soilDump',f.swell]],{extra:[{key:'soilTrip',n:split(Math.ceil(poolDig.N*f.swell/f.soilTruck),Math.ceil(poolDig.S*f.swell/f.soilTruck))}]});
 
   chapter='23';
   const piles=split(...([t.shoring.N,t.shoring.S].map(v=>Math.ceil(v/f.pileEvery)) as [number,number])),pileArea=Math.PI*.25**2;
@@ -134,8 +137,9 @@ export function bill(t:Takeoff,f:Factors,grades:Grades,design:Design,time:Time){
   const belts=plus(t.blockRun.G,t.blockRun.F,t.blockRun.A);
   cast('belts','חגורות ומשקופים בקירות בלוקים',times(belts,f.belt),'blocks',`${n(total(belts))} מ׳ × ${n(f.belt*1e4,0)} סמ״ר`,1,f.kgBelt,'חגורות',beamForms(times(belts,.4)));
   cast('stairs','מדרגות בטון',stairs.volume,'gslab',`${stairs.flights.length} מהלכים, ${stairs.flights.reduce((k,s)=>k+s.risers,0)} רומים ברוחב ${n(stairs.width*100,0)} ס״מ`,0,f.kgStair,'תקרת קומת קרקע ומדרגות',[{key:'formStairWork',n:stairs.form}]);
-  const {w:pw,d:pd}=yard.pool,ring=2*(pw+pd)+1,poolSkin=pw*pd+2*(pw+pd)*f.poolDepth,poolVolume=(pw+.5)*(pd+.5)*.25+ring*(f.poolDepth+.15)*.25+7;
-  cast('pool','בריכה וחדר מכונות',split(0,poolVolume),'poolShell',`${pw}×${n(pd)} מ׳, רצפה וקירות 25 ס״מ, ועוד 7 מ״ק לחדר מכונות`,2,f.kgPool,'בריכה',[{key:'formWall',n:split(0,ring*f.poolDepth*1.5+30)},{key:'formWallWork',n:split(0,ring*f.poolDepth*1.5+30)}],{extra:[{key:'seal',n:split(0,poolVolume)}]});
+  const ring=(p:Basin)=>2*(p.w+p.d)+1,poolSkin=perPool(p=>p.w*p.d+2*(p.w+p.d)*f.poolDepth),poolForms=perPool(p=>ring(p)*f.poolDepth*1.5+30);
+  const poolVolume=perPool(p=>(p.w+.5)*(p.d+.5)*.25+ring(p)*(f.poolDepth+.15)*.25+7),basins=perPool(()=>1);
+  cast('pool',several?'שתי בריכות וחדרי מכונות':'בריכה וחדר מכונות',poolVolume,'poolShell',`${poolSizes} מ׳, רצפה וקירות 25 ס״מ, ועוד 7 מ״ק לכל חדר מכונות`,2*total(basins),f.kgPool,'בריכה',[{key:'formWall',n:poolForms},{key:'formWallWork',n:poolForms}],{extra:[{key:'seal',n:poolVolume}]});
 
   chapter='59';
   const safeVolume=plus(e.safe.volume,split(t.safe.area*f.safeSlab));
@@ -225,7 +229,10 @@ export function bill(t:Takeoff,f:Factors,grades:Grades,design:Design,time:Time){
   const front=plus(t.facade.G,t.facade.F,t.facade.A);
   add('facade','חזיתות: טיח, בידוד וגמר','מ״ר',front,'facade','קירות החוץ פחות פתחים',pick('facade','wall').slice(0,2),{spec:'facade',extra:[{key:'scaffold',n:times(front,1.25)}]});
   add('render','שליכט לחזיתות ולתקרות חוץ','מ״ר',plus(front,t.overhang),'render','כולל תחתית החלק התלוי מעל הכניסה',pick('facade','wall').slice(2),{spec:'facade',extra:[{key:'plasterOut',n:t.overhang}]});
-  add('stone','חיפוי אבן בחזית','מ״ר',times(front,pick('facade','stone')[0][1]),'render','אחוז מהחזית לפי המפרט',[['stone',1]],{spec:'facade'});
+  // A stone chosen in the Stone panel covers the whole ground floor instead of the share in the specification.
+  const cladding=design.stones?.F&&stoneById(design.stones.F.stone);
+  add('stone',cladding?`חיפוי אבן בקומת הקרקע · ${cladding.name}`:'חיפוי אבן בחזית','מ״ר',cladding?t.facade.G:times(front,pick('facade','stone')[0][1]),'render',
+    cladding?'חזית קומת הקרקע פחות פתחים, לפי הבחירה בפאנל האבן. מחיר ממוצע, לא הצעה לאבן הזאת':'אחוז מהחזית לפי המפרט',[['stone',1]],cladding?{}:{spec:'facade'});
   add('wellRender','טיח וצבע בחצרות האנגליות','מ״ר',t.wellFace,'render','קירות החצרות',[['plasterOut',.7],['renderLow',1]]);
 
   chapter='05';
@@ -298,17 +305,18 @@ export function bill(t:Takeoff,f:Factors,grades:Grades,design:Design,time:Time){
   add('gates','פשפשים, אינטרקום ונישת אשפה','יח׳',houses,'fences','כניסה לכל בית',[['gate',1]],{extra:[{key:'bins',n:one}]});
   chapter='40';
   add('parking','ארבע חניות ושביל הכניסה','מ״ר',yard.parking,'paving','שטח החניה במודל',pick('yard','park'),{spec:'yard'});
-  add('paving','שבילים ומשטחי חוץ','מ״ר',yard.paving,'paving','המגרש פחות בית, דשא, בריכה וחניות',pick('yard','pave'),{spec:'yard'});
+  add('paving','שבילים ומשטחי חוץ','מ״ר',yard.paving,'paving','המגרש פחות בית, צמחייה, דק, בריכות וחניות',pick('yard','pave'),{spec:'yard'});
+  add('gardenDeck','דק עץ בגינה','מ״ר',yard.deck,'paving','לפי פריסת הגינה שנבחרה',[['deckTileHigh',1]]);
   const shade=split(design.pergolaWidth*design.pergolaDepth/1e4);
   add('pergola','פרגולה בגינה הצפונית','מ״ר',shade,'paving','המידות מפאנל Pergola',[['pergola',1]],design.pergola?{}:{optional:true});
   add('outKitchen','מטבח חוץ','קומפ׳',split(0,1),'paving','בחצר הדרומית, לפי המודל',[['outKitchen',1]]);
   chapter='41';
-  add('garden','גינון, השקיה ותאורה','מ״ר',yard.lawn,'garden','שטח הדשא והערוגות במודל',pick('garden','m2'),{spec:'garden'});
+  add('garden','גינון, השקיה ותאורה','מ״ר',yard.green,'garden','שטח הדשא והערוגות במודל',pick('garden','m2'),{spec:'garden'});
   chapter='60';
-  add('poolSkin','איטום וחיפוי בריכה','מ״ר',split(0,poolSkin),'poolFinish',`רצפה וקירות בעומק ממוצע ${n(f.poolDepth)} מ׳`,pick('pool','skin'),{spec:'pool'});
-  add('poolKit','ציוד בריכה','קומפ׳',split(0,1),'poolFinish','משאבה, סינון ותאורה',pick('pool','kit'),{spec:'pool'});
-  add('poolFence','גדר בטיחות לבריכה','מ׳',split(0,ring-4),'poolFinish','היקף הבריכה פחות החומה',[['poolFence',1]]);
-  add('poolCover','כיסוי חשמלי לבריכה','קומפ׳',split(0,1),'poolFinish','במקום גדר',[['poolCover',1]],{optional:true});
+  add('poolSkin','איטום וחיפוי בריכה','מ״ר',poolSkin,'poolFinish',`רצפה וקירות בעומק ממוצע ${n(f.poolDepth)} מ׳`,pick('pool','skin'),{spec:'pool'});
+  add('poolKit','ציוד בריכה','קומפ׳',basins,'poolFinish','משאבה, סינון ותאורה',pick('pool','kit'),{spec:'pool'});
+  add('poolFence','גדר בטיחות לבריכה','מ׳',split(yard.pools.N?ring(yard.pools.N):0,ring(yard.pools.S)-4),'poolFinish',several?'היקף הבריכות, בחזית פחות החומה':'היקף הבריכה פחות החומה',[['poolFence',1]]);
+  add('poolCover','כיסוי חשמלי לבריכה','קומפ׳',basins,'poolFinish','במקום גדר',[['poolCover',1]],{optional:true});
   chapter='17';
   add('lift','מעלית ביתית','יח׳',split(1),'fixtures','לא מצוירת בתוכנית. דורשת פיר מראש בשלד',[['lift',1]],{optional:true});
 

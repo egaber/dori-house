@@ -73,7 +73,30 @@ html[data-theme=dark] .app[data-appearance=studio]{
   .app[data-appearance=classic] .topActions .iconButton{width:30px}
   .app[data-appearance=classic] .lightTools .copyImage span{display:none}
 }
-@media(max-width:560px){
+@media(max-width:620px){
+  .app[data-appearance=classic] .topActions .kitchenButton span{display:none}
+  .app[data-appearance=classic] .topActions .kitchenButton svg{display:block}
+  /* Every design button keeps its place in one row by sharing the width. */
+  .app[data-appearance=classic] .topActions :is(.planButton,.iconButton){flex:1 1 0;width:auto;min-width:0;padding-inline:0}
+  .app[data-appearance=classic] .topActions :is(.planButton,.iconButton) svg{width:16px;height:16px;flex:none}
+  .app[data-appearance=classic] .topActions .appearance{flex:none}
+}
+@media(min-width:561px) and (max-width:620px){
+  .app[data-appearance=classic] .mast .modes button{padding-inline:4px;font-size:12px}
+}
+@media(min-width:1701px) and (max-width:2320px){
+  .app[data-appearance=classic] .mast .topActions .kitchenButton svg{display:none}
+}
+@media(min-width:1501px) and (max-width:1700px){
+  .app[data-appearance=classic] .mast .topActions .planButton{padding-inline:6px}
+}
+@media(min-width:1111px) and (max-width:1180px){
+  .app[data-appearance=classic] .dock>.wallChoices .seg button::before{display:none}
+}
+@media(min-width:1025px) and (max-width:1500px){
+  /* Ten design buttons do not fit as text beside the drawing modes. */
+  .app[data-appearance=classic] .mast .topActions{gap:4px}
+  .app[data-appearance=classic] .mast .topActions .planButton{padding-inline:6px}
   .app[data-appearance=classic] .topActions .kitchenButton span{display:none}
   .app[data-appearance=classic] .topActions .kitchenButton svg{display:block}
 }
@@ -81,6 +104,8 @@ html[data-theme=dark] .app[data-appearance=studio]{
   .app[data-appearance=classic] .topActions{gap:0}
   .app[data-appearance=classic] .appearance{padding-inline:3px}
   .app[data-appearance=classic] .topActions .planButton{padding-inline:2px}
+  .app[data-appearance=classic] .mast .modes{min-width:0;padding-inline:1px;gap:0}
+  .app[data-appearance=classic] .mast .modes button{flex:auto;padding-inline:2px;font-size:10px;letter-spacing:-.01em}
   .app[data-appearance=classic] .lightTools button{padding-inline:4px;min-width:29px}
 }
 @media(max-height:700px) and (max-width:620px),(max-height:350px) and (max-width:940px){

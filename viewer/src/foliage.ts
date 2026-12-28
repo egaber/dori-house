@@ -49,6 +49,8 @@ vec3 leafReach = leafTurn*leafOffset.xyz*leafScale;
 float restless = leafOffset.w*3.7+dot(leafWorld.xyz,vec3(7.1,5.3,6.7));
 float gusty = breezeGust(leafWorld.xz);
 float leafHeight = leafWorld.y-modelMatrix[3].y;
+// Leaves brushing the visitor's face step aside.
+leafReach *= smoothstep(.22,.75,distance(leafWorld.xyz,cameraPosition));
 leafWorld.xyz += leafReach+breezeSway(leafWorld.xyz,leafHeight);
 leafWorld.xyz += breezeStrength*length(leafReach)*(leafTurn*normal*sin(breezeTime*(6.+2.4*leafOffset.w)+restless)*(.05+.20*gusty*gusty)
   +vec3(.5,.1,.3)*sin(breezeTime*2.3+restless*.4)*.12*gusty);
