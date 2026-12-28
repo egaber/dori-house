@@ -9,7 +9,7 @@ export type Ground='flag'|'slab'|'deck'|'lawn'|'bed';
 export interface Patch {kind:Ground;shape:Pt[]}
 export interface PoolStep {r:Rect;depth:number}
 export interface YardPool {outer:Rect;water:Rect;steps:PoolStep[]}
-export type Crown='light'|'broad'|'olive'|'screen';
+export type Crown='light'|'broad'|'olive'|'screen'|'willow';
 export interface YardTree {x:number;y:number;h:number;r:number;crown:Crown}
 export type YardPiece='bar'|'stool'|'dining'|'chair'|'sofa'|'armchair'|'coffee'|'sunbed'|'lounge'|'side'|'shower'|'planter'|'bench'|'firepit';
 export interface Fitting {k:YardPiece;x:number;y:number;w:number;d:number;a:number;h:number}
@@ -110,7 +110,7 @@ const fromAbove=(pos:Pt):Pick<Record<YardViewName,YardView>,'Pergola from above'
 
 const plan:YardPlan={
   id:'plan',name:'Landscape plan',he:'תוכנית הגינה שצורפה',
-  note:'The supplied drawing: covered terrace in natural stone, a 7.00 × 3.50 m pool, timber deck, three sunbeds and an east lawn.',
+  note:'The supplied drawing: covered terrace in natural stone, a 7.00 × 3.50 m pool, timber deck, three sunbeds and an east lawn, with a weeping willow in the middle.',
   pros:['The pool keeps its distance from the living room','Sunbeds, deck and shower are beside the water'],
   cons:['The lawn is a narrow strip along the east side'],
   pool:{outer:rect(1.00,23.48,8.00,26.98),water:rect(1.20,23.68,7.80,26.78),steps:[
@@ -126,7 +126,7 @@ const plan:YardPlan={
     patch('slab',12.20,26.86,13.20,27.86),patch('deck',.50,26.76,3.50,27.86),
     ...steppingStones,...sidePath,
   ],
-  trees:[tree(2.00,21.90,1.30,3.7),tree(9.25,26.95,1.35,4.4),tree(9.92,22.30,1.55,4.1,'broad'),
+  trees:[tree(2.00,21.90,1.30,3.7),tree(9.25,26.95,1.35,4.4),tree(9.95,22.70,1.85,5.4,'willow'),
     tree(4.60,27.56,.75,3.3,'screen'),tree(6.20,27.56,.75,3.5,'screen'),tree(8.00,27.56,.75,3.3,'screen'),
     tree(13.45,27.42,1.0,3.3,'olive'),...eastTrees],
   fittings:[...terraceSet,lounge(1.05,27.33,14),lounge(2.92,27.33,-14),
@@ -270,7 +270,7 @@ const compact:YardPlan={
 
 const lawn:YardPlan={
   id:'lawn',name:'Open lawn',he:'מדשאה ללא בריכה',
-  note:'No rear pool. One lawn for the whole garden, two olives and a sitting corner. The front house keeps its own pool.',
+  note:'No rear pool. One lawn for the whole garden, a weeping willow in the middle, an olive and a sitting corner. The front house keeps its own pool.',
   pros:['The most lawn and the lowest building cost','A pool can still be added later'],
   cons:['No water in the garden house','More irrigation than paving or planting'],
   patches:[
@@ -279,7 +279,7 @@ const lawn:YardPlan={
     ...paving,...[21.33,21.93,22.53].map(y=>patch('slab',5.05,y,7.75,y+.46)),
     patch('deck',.50,24.90,3.90,27.40),...steppingStones,...sidePath,
   ],
-  trees:[tree(1.85,21.75,1.25,3.7,'olive'),tree(7.35,25.10,1.65,4.4,'olive'),tree(5.0,27.5,.95,3.6),tree(10.2,27.45,1.15,4.2,'broad'),tree(12.9,27.5,.95,3.6),...eastTrees],
+  trees:[tree(1.85,21.75,1.25,3.7,'olive'),tree(7.35,25.10,1.90,5.5,'willow'),tree(5.0,27.5,.95,3.6),tree(10.2,27.45,1.15,4.2,'broad'),tree(12.9,27.5,.95,3.6),...eastTrees],
   fittings:[...terraceSet,lounge(1.25,26.62,28),lounge(3.05,26.62,-28),side(2.15,26.72),fit('bench',2.15,25.32,1.50,.42,.44,180)],
   lights:[[.70,21.5],[3.3,21.40],[.35,25.6],[4.15,27.5],[7.7,27.5],[11.6,27.5],[14.55,19.7],[14.55,23.4],[14.5,26.3],[14.05,16.62],[14.98,14.5]],
   views:{...terraceViews,...fromAbove([9.2,23.6]),

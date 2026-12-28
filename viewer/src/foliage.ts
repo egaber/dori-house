@@ -162,7 +162,8 @@ export function swaying<M extends T.Material>(m:M,key:string){
 }
 
 export type BarkMaps=Record<'olive'|'shade'|'feather'|'plain',{map:T.Texture;normalMap:T.Texture}>;
-export interface Species {crown:CrownKind;leaf:string;size?:number;bark:keyof BarkMaps;look:LeafLook;bloom?:{picture:string;look:LeafLook};fruit?:number}
+/** `least` is the smallest share of leaves drawn from afar. Few long withies cannot be thinned as much as a crown of small leaves. */
+export interface Species {crown:CrownKind;leaf:string;size?:number;bark:keyof BarkMaps;look:LeafLook;bloom?:{picture:string;look:LeafLook};fruit?:number;least?:number}
 const petal=(r:number,g:number,b:number):LeafLook=>({through:[r,g,b],pale:0,gloss:.7});
 export const species={
   olive:{crown:'olive',leaf:'olivetwig',bark:'olive',look:{through:[.72,.78,.42],pale:.40,gloss:.66}},
@@ -171,6 +172,7 @@ export const species={
   citrus:{crown:'citrus',leaf:'laurel',bark:'plain',look:{through:[2.2,1.8,.5],pale:.10,gloss:.54},fruit:34},
   myrtle:{crown:'myrtle',leaf:'birch',bark:'plain',look:{through:[2.1,1.7,.55],pale:.10,gloss:.60},bloom:{picture:'crape',look:petal(1.1,.9,1)}},
   column:{crown:'column',leaf:'laurel',size:.92,bark:'plain',look:{through:[1.7,1.5,.6],pale:.10,gloss:.58}},
+  willow:{crown:'willow',leaf:'willow',bark:'plain',look:{through:[1.9,1.8,.6],pale:.26,gloss:.62},least:.5},
   pittosporum:{crown:'shrub',leaf:'laurel',bark:'plain',look:{through:[2.1,1.7,.5],pale:.10,gloss:.55}},
   plumbago:{crown:'shrub',leaf:'birch',bark:'plain',look:{through:[2.1,1.7,.5],pale:.10,gloss:.62},bloom:{picture:'plumbago',look:petal(.9,.95,1.1)}},
   ivy:{crown:'climber',leaf:'ivy',bark:'plain',look:{through:[1.9,1.6,.6],pale:.10,gloss:.58}},
@@ -245,7 +247,7 @@ export class Nursery {
     return this.lemons=g;
   }
   place(id:SpeciesId,at:T.Vector3,scale:T.Vector3,turn:number):Tree{
-    const s:Species=species[id],group=new T.Group(),leaves=this.foliage(id,this.plants.leaves(s.crown,s.leaf,s.size),s.look);
+    const s:Species=species[id],group=new T.Group(),leaves=this.foliage(id,this.plants.leaves(s.crown,s.leaf,s.size),s.look,s.least);
     const wood=new T.Mesh(this.plants.wood(s.crown),this.wood(s.bark)),all=[leaves];
     wood.name=`Trunk and branches, ${id}`;wood.castShadow=wood.receiveShadow=true;wood.customDepthMaterial=this.woodShadow;
     if(s.bloom)all.push(this.foliage(`${id} in flower`,this.plants.leaves(s.crown,s.bloom.picture,1,true),s.bloom.look,.45));

@@ -71,6 +71,18 @@ def olivetwig(seed):
     for s in (-1,0,1): stamp(S,p[r.integers(3)].resize((52,230)),349,205,s*24+r.uniform(-8,8))
     return crop(arr(S))
 put('olivetwig',[olivetwig(11),olivetwig(12),olivetwig(13)],300)
+# Withy of a weeping willow: narrow leaves, one side and then the other, all swept toward the tip
+def withy(seed,green):
+    r=np.random.default_rng(seed);S=Image.new('RGBA',(1500,2700));p=[fit(slim(tone(clean(s13[i],9,.90),h,.42),.46),470) for i,h in zip((1,2,3),green)];q=[fit(slim(tone(clean(s13[i],9,.90),0x94a37a,.3),.46),470) for i in (1,2)]
+    bend=r.uniform(-30,30);at=lambda y:750+bend*math.sin((2080-y)/1480*math.pi)+6*math.sin(y/90+seed)
+    d=ImageDraw.Draw(S);d.line([(at(y),y) for y in range(2090,640,-20)],fill=(142,138,72,255),width=10)
+    for i in range(27):
+        y=2070-i*54+r.uniform(-14,14);s=1 if i%2 else -1;z=(1-.011*i)*r.uniform(.78,1.10);a=(q if r.uniform()<.15 else p);a=a[r.integers(len(a))]
+        stamp(S,a.resize((max(8,int(a.width*z*r.uniform(.85,1.15))),int(470*z))),at(y)+s*3,y,s*r.uniform(7,33))
+    for s in (-1,1): stamp(S,p[1].resize((int(p[1].width*.66),320)),at(660),668,s*r.uniform(3,12))
+    return crop(arr(S))
+put('willow',[withy(21,(0x5f7d33,0x6c8a3b,0x54702d)),withy(22,(0x6a873a,0x789543,0x5d7933)),withy(23,(0x526e2c,0x5f7b33,0x486227)),withy(24,(0x7b9340,0x8aa04c,0x6b8438))],340)
+
 # Long blades: strap leaves of agapanthus and thin ornamental grass
 def strap(h,mid,w=64,l=900,seed=1):
     r=np.random.default_rng(seed);x=np.linspace(-1,1,w);y=np.linspace(1,0,l)[:,None];c=lin(h)*(1+.10*nd.gaussian_filter1d(r.normal(0,1,w),1.2)[None,:,None]*1.6+.05*nd.gaussian_filter(r.normal(0,1,(l,w)),(40,.7))[...,None]*4)

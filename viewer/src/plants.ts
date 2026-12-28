@@ -6,7 +6,7 @@ import { random } from './materials';
  * `assets/plants.bin` holds every leaf as petiole, direction, roll and length, and every
  * branch as a centre line. They become plain vertex buffers here, once per species.
  */
-export type CrownKind='olive'|'shade'|'feather'|'citrus'|'myrtle'|'column'|'shrub'|'climber'|'bougain';
+export type CrownKind='olive'|'shade'|'feather'|'citrus'|'myrtle'|'column'|'shrub'|'climber'|'bougain'|'willow';
 export type HerbKind='agapanthus'|'lavender'|'fountain'|'mondo'|'gazania'|'vinca'|'fern'|'arum';
 type Triple=[number,number,number];
 interface TwigHeader {n:number;rings:number;lo:Triple;hi:Triple;count:number;c:number;r:number}

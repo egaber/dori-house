@@ -14,6 +14,7 @@
 .yardTree.olive circle{fill:#8c9f78;fill-opacity:.5}
 .yardTree.broad circle{fill:#2f7a4c;fill-opacity:.46}
 .yardTree.screen circle{fill:#3c6d3a;fill-opacity:.62}
+.yardTree.willow circle{fill:#86a63c;fill-opacity:.55;stroke:#6b8730}
 .yardTree circle.yardTrunk{fill:#4b3b2a;fill-opacity:1;stroke:none}
 .yardWall{fill:#6f6a61}
 .yardGrate{fill:#6c7478;fill-opacity:.55;stroke:#4c5357;stroke-width:.03}

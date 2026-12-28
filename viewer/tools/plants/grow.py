@@ -137,6 +137,44 @@ def plumbago():
     c=shrub();c['bloom']=flowers(c,120,11,.026,61,spread=.045,low=.18,near=.35);print('  flowers',len(c['bloom']['p']));return c
 def bloomer():
     c=myrtle();c['bloom']=heads(c,230,.19,71,near=.55);print('  heads',len(c['bloom']['p'])//2);return c
-MAKE=dict(citrus=citrus,myrtle=bloomer,column=column,shrub=plumbago,climber=climber,bougain=bougain)
+def bole(limbs,seed,tile=.62):
+    """Trunk and main limbs with ridged bark, buttressed where they leave the ground"""
+    r=np.random.default_rng(seed);P=[];U=[];F=[];n=0
+    for c,rad in limbs:
+        k=np.r_[0,np.cumsum(np.linalg.norm(np.diff(c,axis=0),axis=1))];m=max(4,int(np.ceil(k[-1]/.13)));t=np.linspace(0,k[-1],m+1);C=np.stack([np.interp(t,k,c[:,i]) for i in range(3)],1);R=np.interp(t,k,rad)
+        for _ in range(3): C[1:-1]=(C[:-2]+2*C[1:-1]+C[2:])/4
+        A=unit(np.gradient(C,axis=0));q=16 if rad[0]>.09 else 9 if rad[0]>.05 else 6;turns=2 if rad[0]>.09 else 1;s=unit(np.cross(A[0],[.31,.2,.93]));f=np.arange(q+1)/q*2*np.pi;ph=r.uniform(0,6.28,3)
+        for i in range(m+1):
+            s=unit(s-A[i]*(s@A[i]));o=np.cross(A[i],s);y=C[i,1];ridge=1+.055*np.sin(5*f+ph[0]+1.3*t[i])+.035*np.sin(9*f+ph[1]-2.1*t[i])
+            foot=np.exp(-max(0,y-.10)/.17)*(rad[0]>.09);w=R[i]*(ridge+foot*(.42+.30*np.maximum(0,np.sin(3*f+ph[2]))))
+            P.append(C[i]+(s*np.cos(f)[:,None]+o*np.sin(f)[:,None])*w[:,None]);U.append(np.stack([f/(2*np.pi)*turns,np.full(q+1,t[i]/tile)],1))
+            if i:
+                a=n+(i-1)*(q+1)+np.arange(q);b=a+q+1;F+=[np.stack([a,b,a+1],1),np.stack([a+1,b,b+1],1)]
+        n+=(m+1)*(q+1)
+    P,U,F=map(np.concatenate,(P,U,F));g=np.cross(P[F[:,1]]-P[F[:,0]],P[F[:,2]]-P[F[:,0]]);N=np.zeros_like(P);np.add.at(N,F.reshape(-1),np.repeat(g,3,0))
+    # both edges of the bark's seam share a normal
+    _,j=np.unique(np.round(P*5000).astype(np.int64),axis=0,return_inverse=True);j=j.reshape(-1);M=np.zeros((j.max()+1,3));np.add.at(M,j,N);return P,unit(M[j]),U,F
+def withies(T,D,W,n,seed,hem,ds=.05):
+    """Threads that leave a twig, arch over and hang down to a wavy hem"""
+    r=np.random.default_rng(seed);i=r.choice(len(T),n,p=W/W.sum());p=T[i]+r.normal(0,.05,(n,3));out=unit(p*[1,0,1]+r.normal(0,.35,(n,3))*[1,0,1]);v=unit(D[i]*.45+out*.60+UP*r.uniform(.0,.55,(n,1))+r.normal(0,.12,(n,3)))
+    low=np.minimum(hem(p+out*.35),p[:,1]-.35);low=low+(p[:,1]-low)*r.uniform(0,1,n)**2.4*.62;L=np.full(n,np.inf);X=[p.copy()];drift=unit(r.normal(0,1,(n,3))*[1,0,1])*r.uniform(0,.045,(n,1));k=r.uniform(4.2,7.5,(n,1))
+    for j in range(110):
+        v=unit(v-UP*ds*k+drift*ds*6);p=p+v*ds;X.append(p.copy());L=np.where((p[:,1]<low)&~np.isfinite(L),(j+1)*ds,L)
+        if np.isfinite(L).all(): break
+    return np.stack(X,1),np.minimum(L,(len(X)-1)*ds),r
+def willow():
+    f,b=ellipsoid((0,2.95,0),(2.25,2.30,2.25),.20,33,.80,floor=2.35);A=inside(2600,f,b,81);P,V,par=colonise(A,[((0,0,0),(.10,1,.05),1.45)],D=.10,reach=1.5,kill=.34,seed=84,lift=.20,wander=.17)
+    R,w,kids=thickness(par,.0085,2.05,1.25);R*=.172/R[np.argmin(np.abs(P[:,1]-1.0)+np.hypot(P[:,0],P[:,2]))];R=np.clip(R,.006,.21);C=chains(P,par,R,w);thick=[(a,b) for a,b,_ in C if b.mean()>.021];thin=[(a,b) for a,b,_ in C if b.mean()<=.021]
+    young=np.flatnonzero((w<=14)&(P[:,1]>2.5));T=P[young];near=np.array([len(q) for q in cKDTree(T).query_ball_point(T,.42)]);rim=np.clip(np.hypot(T[:,0],T[:,2])/2.1,.25,1)+.5*np.clip((T[:,1]-3.6)/1.4,0,1)
+    hem=lambda q:1.22+.46*noise(q*[1,0,1],1.5,87)+.85*np.clip(1-np.hypot(q[:,0],q[:,2])/1.7,0,1)
+    X,L,r=withies(T,V[young],rim/near,980,88,hem);s=.118;o=[]
+    for j in range(len(X)):
+        d=np.arange(r.uniform(.0,s),L[j],s);d=d+r.uniform(-.02,.02,len(d));d=np.clip(d,0,L[j]);k=np.minimum((d/.05).astype(int),len(X[j])-2);t=(d/.05-k)[:,None];p=X[j,k]*(1-t)+X[j,k+1]*t;y=unit(X[j,np.minimum(k+3,len(X[j])-1)]-X[j,k]+1e-6)
+        y=unit(y+r.normal(0,.13,y.shape));x=unit(np.cross(y,r.normal(0,1,y.shape)));l=.262*np.clip(r.normal(1,.13,len(d)),.7,1.25)*np.where(L[j]-d<.22,.78,1);o.append((p,x,y,np.cross(x,y),l))
+    p,x,y,z,l=[np.concatenate(v) for v in zip(*o)];f=(z*unit(p*[1,0,1])).sum(1)<0;x[f]*=-1;z[f]*=-1
+    ao=occlusion(p+y*l[:,None]*.5,l*l*.115,cell=.17,k=.55);out=dict(p=p,x=x,y=y,z=z,l=l,ao=ao,trunk=bole(thick,89),tubes=thin)
+    print('willow','nodes',len(P),'withies',len(X),'length',np.percentile(L,[5,50,95]).round(2),'sprigs',len(p),'ao',np.percentile(ao,[5,50,95]).round(2),'height',p[:,1].max().round(2),'radius',np.percentile(np.hypot(p[:,0],p[:,2]),[50,98]).round(2),'hem',np.percentile(p[:,1]-l,[1,10]).round(2),'limbs',len(thick),'trunk',len(out['trunk'][0]),'verts',len(out['trunk'][3]),'tris','twigs',len(thin),flush=True)
+    return out
+MAKE=dict(citrus=citrus,myrtle=bloomer,column=column,shrub=plumbago,climber=climber,bougain=bougain,willow=willow)
 if __name__=='__main__':
     for n in sys.argv[1:] or MAKE: pickle.dump(MAKE[n](),open(f'work/{n}.crown','wb'))

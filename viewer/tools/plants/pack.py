@@ -87,7 +87,7 @@ def main():
     LEAVES.pop('olive')   # drawn as whole twigs
     A,rects=atlas(LEAVES);print('atlas',A.shape,save_atlas(A,'plant-leaves.webp'),'KB')
     o=Out();J=dict(size=[A.shape[1],A.shape[0]],atlas=rects,crowns={},herbs={})
-    for n in ('olive','shade','feather','citrus','myrtle','column','shrub','climber','bougain'):
+    for n in ('olive','shade','feather','citrus','myrtle','column','shrub','climber','bougain','willow'):
         a=len(o.b);J['crowns'][n]=crown(o,pickle.load(open(f'work/{n}.crown','rb')));print(n,(len(o.b)-a)//1024,'KB raw')
     for n in ('agapanthus','lavender','fountain','mondo','gazania','vinca','fern','arum'):
         a=len(o.b);J['herbs'][n]=herb(o,pickle.load(open(f'work/{n}.herb','rb')),rects,J['size']);print(n,(len(o.b)-a)//1024,'KB raw')

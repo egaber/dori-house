@@ -59,7 +59,7 @@ These are scaled study models, not manufacturer CAD. Movement limits keep the bo
 
 ### Garden · pool positions and planting
 
-Open **Garden** on 26-20 Main, or use `?view=garden`. The first card is traced from the [supplied garden drawing](./viewer/src/assets/garden-plan.webp). The other five are proposals inside the same walls.
+Open **Garden** on 26-20 Main, or use `?view=garden`. The first card is traced from the [supplied garden drawing](./viewer/src/assets/garden-plan.webp). The other five are proposals inside the same walls. A weeping willow stands in the middle of **Landscape plan** and **Open lawn**.
 
 | Layout | Link | Pool |
 |---|---|---|
@@ -578,7 +578,7 @@ after pushing changes that should appear on the website.
 
 The wall finishes use Poly Haven's CC0 [Stone Wall](https://polyhaven.com/a/stone_wall) and [Wood Textured Concrete](https://polyhaven.com/a/wood_textured_concrete). The stone uses colour-graded diffuse, occlusion, normal and depth data. The concrete uses the scan turned horizontally, with board seams and form-tie impressions added. The maps are embedded locally.
 
-The garden uses CC0 plant scans from Poly Haven, reduced and recoloured: [Island Tree 01](https://polyhaven.com/a/island_tree_01), [Island Tree 02](https://polyhaven.com/a/island_tree_02), [Tree Small 02](https://polyhaven.com/a/tree_small_02), [Gazania](https://polyhaven.com/a/flower_gazania), [Periwinkle](https://polyhaven.com/a/periwinkle_plant), [Fern 02](https://polyhaven.com/a/fern_02) and [Anthurium](https://polyhaven.com/a/anthurium_botany_01). Its bark, stone and deck use [Bark Willow 02](https://polyhaven.com/a/bark_willow_02), [Rock 08](https://polyhaven.com/a/rock_08), [Rock 2](https://polyhaven.com/a/rock_2) and [Teak Veneer](https://polyhaven.com/a/teak_veneer). Leaves, turf and mulch come from ambientCG, also [CC0](https://docs.ambientcg.com/license/): LeafSet 001, 003, 013, 024 and 029, Grass 004 and Ground 048. The other trees, shrubs and climbers are grown by [`grow.py`](./viewer/tools/plants/grow.py), and several flowers are composed from pieces of these photographs.
+The garden uses CC0 plant scans from Poly Haven, reduced and recoloured: [Island Tree 01](https://polyhaven.com/a/island_tree_01), [Island Tree 02](https://polyhaven.com/a/island_tree_02), [Tree Small 02](https://polyhaven.com/a/tree_small_02), [Gazania](https://polyhaven.com/a/flower_gazania), [Periwinkle](https://polyhaven.com/a/periwinkle_plant), [Fern 02](https://polyhaven.com/a/fern_02) and [Anthurium](https://polyhaven.com/a/anthurium_botany_01). Its bark, stone and deck use [Bark Willow 02](https://polyhaven.com/a/bark_willow_02), [Rock 08](https://polyhaven.com/a/rock_08), [Rock 2](https://polyhaven.com/a/rock_2) and [Teak Veneer](https://polyhaven.com/a/teak_veneer). Leaves, turf and mulch come from ambientCG, also [CC0](https://docs.ambientcg.com/license/): LeafSet 001, 003, 013, 024 and 029, Grass 004 and Ground 048. The other trees, including the weeping willow, the shrubs and the climbers are grown by [`grow.py`](./viewer/tools/plants/grow.py), and several flowers and the willow’s twigs are composed from pieces of these photographs.
 
 Stone photographs belong to the suppliers named in the Stone panel and are shown from their own sites.
 

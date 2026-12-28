@@ -40,7 +40,7 @@ export function YardMarks({plan,fittings=true}:{plan:YardPlan;fittings?:boolean}
     {fittings&&<>
       <rect {...box(barCounter.back)} className="yardPiece"/>
       {plan.fittings.map((f,i)=><FittingMark key={i} f={f}/>)}
-      {plan.trees.map((t,i)=><g key={i} className={`yardTree ${t.crown}`}><title>{t.crown==='screen'?'Evergreen screen':'Tree'}</title>
+      {plan.trees.map((t,i)=><g key={i} className={`yardTree ${t.crown}`}><title>{t.crown==='screen'?'Evergreen screen':t.crown==='willow'?'Weeping willow':'Tree'}</title>
         <circle cx={t.x} cy={t.y} r={t.r}/><circle cx={t.x} cy={t.y} r=".07" className="yardTrunk"/></g>)}
     </>}
     <path className="yardWall" d={`M0 ${yard.y}H${yard.x}V${yard.Y}H${yard.X}V${yardGrounds[2].y}H15.40V28.06H0Z`}/>

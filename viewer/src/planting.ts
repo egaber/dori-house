@@ -12,7 +12,7 @@ export interface Clump {kind:HerbKind;x:number;y:number;size:number;turn:number;
 export interface Litter {picture:string;length:number;tint:[number,number,number];spots:Omit<Clump,'kind'>[]}
 export interface Planting {trees:Shrub[];shrubs:Shrub[];climbers:Climber[];clumps:Clump[];litter:Litter[]}
 
-const kinds:Record<YardTree['crown'],SpeciesId[]>={light:['feather','citrus','myrtle'],broad:['shade'],olive:['olive'],screen:['column']};
+const kinds:Record<YardTree['crown'],SpeciesId[]>={light:['feather','citrus','myrtle'],broad:['shade'],olive:['olive'],screen:['column'],willow:['willow']};
 const speciesAt=(y:YardPlan,i:number)=>{const choice=kinds[y.trees[i].crown];return choice[i%choice.length];};
 
 function drift(seed:number){
@@ -98,7 +98,7 @@ const tops={flag:.004,slab:.004,coping:.018,deck:.023,lawn:.012,bed:-.040};
 function litterFor(y:YardPlan,climbers:Climber[],r:()=>number):Litter[]{
   const drop:Partial<Record<SpeciesId,[string,number,[number,number,number]]>>={
     shade:['laurel',.078,[1.9,1.25,.55]],citrus:['laurel',.082,[2.1,1.6,.5]],feather:['leaflet',.055,[2.2,1.7,.5]],myrtle:['birch',.058,[2.2,1.1,.5]],
-    bougainvillea:['bract',.034,[1,1,1]],
+    bougainvillea:['bract',.034,[1,1,1]],willow:['strap',.085,[2.0,1.5,.45]],
   };
   const out=new Map<string,Litter>();
   const scatter=(id:SpeciesId,x:number,v:number,reach:number,count:number)=>{
