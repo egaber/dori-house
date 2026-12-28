@@ -15,7 +15,7 @@ export function png(canvas:HTMLCanvasElement):Promise<Blob>{
 interface PhotoSet {scene:T.Scene;camera:T.PerspectiveCamera;sky:T.Texture;night:boolean;exposure:number;interior:boolean}
 function photographSet(s:PhotoSet){
   const scene=new T.Scene(),glass=Object.assign(new T.MeshPhysicalMaterial({color:0xfdfffe,transmission:1,roughness:.012,ior:1.52,thickness:0,side:T.DoubleSide}),{castShadow:false});
-  const finishes=new Map<T.Material,T.Material>();
+  const finishes=new Map<T.Material,T.Material>(),baked:T.BufferGeometry[]=[];
   scene.background=s.scene.background;scene.environment=s.sky;scene.backgroundRotation.copy(s.scene.backgroundRotation);
   scene.environmentRotation.copy(s.scene.environmentRotation);scene.backgroundIntensity=s.scene.backgroundIntensity;
   scene.environmentIntensity=s.night?s.scene.environmentIntensity:s.interior?1.52:1.04;s.scene.updateMatrixWorld(true);
@@ -32,6 +32,8 @@ function photographSet(s:PhotoSet){
         }
         if(finish instanceof T.MeshStandardMaterial){
           finish.envMap=null;
+          // The tracer knows no light passing through a leaf. Brighter leaves stand in for it.
+          if(o.userData.bake&&finish.map)finish.color.multiplyScalar(1.7);
           // The path tracer has no light-map channel. Retain the small garden lights'
           // diffuse footprint in the traced materials without changing the live scene.
           if(s.night&&finish.lightMap&&finish.lightMapIntensity>0){
@@ -41,8 +43,10 @@ function photographSet(s:PhotoSet){
         }
         finishes.set(o.material,finish!);
       }
-      const m=new T.Mesh(o.geometry,finish);
-      m.matrix.copy(o.matrixWorld);m.matrixAutoUpdate=false;scene.add(m);
+      const bake=o.userData.bake as (()=>T.BufferGeometry)|undefined,m=new T.Mesh(bake?.()??o.geometry,finish);
+      if(bake)baked.push(m.geometry);
+      else m.matrix.copy(o.matrixWorld);
+      m.matrixAutoUpdate=false;scene.add(m);
     }else if(o instanceof T.DirectionalLight&&o.intensity>0){
       // A finite solar disk produces distance-dependent penumbrae, unlike a point sun.
       const dir=o.position.clone().sub(o.target.position).normalize(),dist=70,radius=.63;
@@ -59,7 +63,7 @@ function photographSet(s:PhotoSet){
       lamp.intensity=o.intensity/(Math.PI*.14**2);lamp.position.copy(o.position);lamp.lookAt(o.target.position);scene.add(lamp);
     }
   });
-  return {scene,dispose:()=>{for(const m of new Set([glass,...finishes.values()]))m.dispose();}};
+  return {scene,dispose:()=>{for(const m of new Set([glass,...finishes.values()]))m.dispose();for(const g of baked)g.dispose();}};
 }
 export interface PhotoProgress {samples:number;target:number;stage:string}
 export async function refinePhoto(set:PhotoSet,canvas:HTMLCanvasElement,format:Format,signal:AbortSignal,progress:(p:PhotoProgress)=>void):Promise<number>{

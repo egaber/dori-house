@@ -1,39 +1,20 @@
-import { CanvasTexture,DoubleSide,Float32BufferAttribute,Group,Mesh,MeshStandardMaterial,RepeatWrapping,SRGBColorSpace,BufferGeometry } from 'three';
+import { DoubleSide,Float32BufferAttribute,Group,Mesh,MeshStandardMaterial,BufferGeometry,Vector3 } from 'three';
 import { cushion } from './atelier';
 import { Batch,type M } from './batch';
-import type { Foliage } from './courtyard';
-import { grassClump,olive } from './garden';
-import { random,surface,type Palette } from './materials';
+import type { GroundScans } from './assets';
+import { growLawn,untiled } from './lawn';
+import { random,type Palette } from './materials';
 import { tiles } from './navigation';
 import { gardenSeat,gardenTable } from './patio';
 import { rect } from './plan';
 import type { Pt,Rect } from './plan';
 import { counterStool } from './seating';
 import { stoneMaps } from './stoneMaps';
-import { streetPlanting } from './streetPlanting';
-import { barCounter,groundAt,yard,yardGrounds,yardWallHeight,type Fitting,type PoolStep,type YardPlan,type YardTree } from './yardPlans';
+import type { Nursery,SpeciesId } from './foliage';
+import { plantingFor } from './planting';
+import { barCounter,yardGrounds,yardWallHeight,type Fitting,type PoolStep,type YardPlan,type YardTree } from './yardPlans';
 
-// Mown turf drawn blade by blade. Strokes wrap, so neighbouring tiles meet.
-function turf(){
-  const n=1024,{c,g}=surface(n),r=random(2207),tau=Math.PI*2;
-  g.fillStyle='#4f6b2f';g.fillRect(0,0,n,n);
-  const shades=['#5c7d35','#6b8f3e','#48662a','#7ba048','#8bab57','#3d5824','#a0b468'];
-  for(let i=0;i<52000;i++){
-    const x=r()*n,y=r()*n,a=-Math.PI/2+(r()-.5)*2.3,len=9+r()*17,bend=(r()-.5)*7;
-    const patch=Math.sin(tau*x/n+1.1*Math.sin(tau*2*y/n))+Math.sin(tau*2*y/n+Math.sin(tau*x/n));
-    g.strokeStyle=shades[Math.min(6,Math.floor(Math.max(0,r()*5.4+patch*.55+.4)))];
-    g.globalAlpha=.42+.5*r();g.lineWidth=.8+r()*1.1;
-    for(const dx of x>n-30?[0,-n]:x<30?[0,n]:[0])for(const dy of y<30?[0,n]:y>n-30?[0,-n]:[0]){
-      const X=x+dx,Y=y+dy;
-      g.beginPath();g.moveTo(X,Y);g.quadraticCurveTo(X+Math.cos(a)*len*.5+bend,Y+Math.sin(a)*len*.5,X+Math.cos(a)*len,Y+Math.sin(a)*len);g.stroke();
-    }
-  }
-  g.globalAlpha=1;
-  const map=new CanvasTexture(c);
-  map.colorSpace=SRGBColorSpace;map.wrapS=map.wrapT=RepeatWrapping;map.repeat.setScalar(1/1.9);map.anisotropy=8;
-  return map;
-}
-export function yardMaterials(p:Palette){
+export function yardMaterials(p:Palette,scans:GroundScans){
   const paving=stoneMaps({tones:[0xb3aa9b,0xa49b8d,0xc2baab,0x968d80],grain:'plain',finish:'cleft',laying:'wild',module:.62,width:4,seed:23,mortar:0xa39a8b});
   const flag=new MeshStandardMaterial({name:'Irregular natural stone paving',map:paving.map,normalMap:paving.normalMap,roughness:.90});
   flag.normalScale.setScalar(.8);
@@ -42,14 +23,13 @@ export function yardMaterials(p:Palette){
   const one=stoneMaps({...limestone,width:1.8,single:true},512),laid=stoneMaps({...limestone,mortar:0x9a9080},768);
   const slab=new MeshStandardMaterial({name:'Sandblasted limestone slabs',map:one.map,normalMap:one.normalMap,roughness:.86});
   const tile=new MeshStandardMaterial({name:'Sandblasted limestone tiles',map:laid.map,normalMap:laid.normalMap,roughness:.86});
-  const grass=turf(),lawn=new MeshStandardMaterial({name:'Mown lawn',map:grass,bumpMap:grass,bumpScale:.03,roughness:1});
-  const deck=p.stairOak.clone();deck.name='Garden deck boards';deck.color.set(0xc4ab92);deck.roughness=.78;
-  const bed=p.grass.clone();bed.name='Planted ground cover';bed.color.set(0xb9c79b);
+  const lawn=untiled(new MeshStandardMaterial({name:'Mown lawn',map:scans.grass,normalMap:scans.grassN,roughness:.95}));
+  const deck=p.stairOak.clone();deck.name='Garden deck boards';deck.color.set(0xa3a7a2);deck.roughness=.80;
+  const bed=untiled(new MeshStandardMaterial({name:'Bark mulch',map:scans.soil,normalMap:scans.soilN,roughness:.97}),.12);
   const teak=p.brushedOak.clone();teak.name='Outdoor teak';teak.color.set(0xdcc7ab);teak.roughness=.72;
   const steel=p.steel.clone();steel.name='Brushed grill steel';steel.color.set(0xb9bab7);steel.roughness=.33;
   const weave=p.throwFlax.clone();weave.name='Outdoor rope weave';weave.color.set(0x9a8d7b);weave.side=DoubleSide;
-  const trunk=new MeshStandardMaterial({name:'Garden tree bark',color:0x7f7567,roughness:.96});
-  return {flag,slab,tile,lawn,deck,bed,teak,steel,weave,trunk};
+  return {flag,slab,tile,lawn,deck,bed,teak,steel,weave};
 }
 export type YardMaterials=ReturnType<typeof yardMaterials>;
 
@@ -254,93 +234,31 @@ function fittings(y:YardPlan,p:Palette,m:YardMaterials){
   return b.finish('Garden furniture');
 }
 
-type Planting=ReturnType<typeof streetPlanting>;
-// A light, multi-stem garden tree. Sprays fill an open crown inside the drawn radius.
-function crownTree(b:Batch,{x,y,h,r:reach,crown}:YardTree,bark:M,{spray}:Planting,r:()=>number){
-  const dense=crown==='broad',base=h*(dense?.38:.39),rise=h-base,stems=dense?2:3,tau=Math.PI*2;
-  const tips:[number,number,number][]=[];
-  for(let i=0;i<stems;i++){
-    const a=tau*i/stems+r()*1.2,lean=.10+.10*r(),X=x+Math.cos(a)*lean,Y=y+Math.sin(a)*lean,top=base*(.86+.24*r());
-    b.rod(x+Math.cos(a)*.05,y+Math.sin(a)*.05,0,X,Y,top,.052*h/4,bark,.034*h/4,9);
-    for(let k=0;k<4;k++){
-      const c=a+(k-1.5)*1.05+r()*.4,q=reach*(.38+.34*r()),z=base+rise*(.18+.52*r());
-      const u=X+Math.cos(c)*q*.8,v=Y+Math.sin(c)*q*.8;
-      b.rod(X,Y,top,u,v,z,.024*h/4,bark,.011*h/4,6);tips.push([u,v,z]);
-    }
-  }
-  const count=dense?36:38,size=reach*(dense?1.02:.86);
-  for(let i=0;i<count;i++){
-    // Golden-angle shells keep the crown even, without a flat rim.
-    const t=(i+.5)/count,a=i*2.4+r()*.5,level=t*2-1,radius=Math.sqrt(Math.max(.05,1-level*level*.82))*reach*(.34+.52*Math.sqrt(r()));
-    const u=x+Math.cos(a)*radius,v=y+Math.sin(a)*radius,z=base+rise*(.12+.74*t);
-    if(i%4===0){const [X,Y,Z]=tips[i%tips.length];b.rod(X,Y,Z,u,v,z,.008,bark,.003,4);}
-    spray(u,v,z+(dense?(r()-.4)*.35:0),size*(.70+.55*r()),size*(.58+.46*r()),a+Math.PI/2+(r()-.5)*1.1,dense?i%3>0:i%5===0,.9);
-  }
-}
-// Long arching blades for the broad-leaved clumps in the beds.
-function broadClump(b:Batch,x:number,y:number,s:number,p:Palette,r:()=>number){
-  const count=7+Math.floor(r()*3);
-  for(let i=0;i<count;i++){
-    const a=i*2.4+r()*.6,len=(.42+.26*r())*s,rise=(.44+.34*r())*s,half=(.055+.035*r())*s,c=Math.cos(a),d=Math.sin(a),m=[p.leafDark,p.leaf,p.leafLight][i%3];
-    const at=(u:number,v:number):[number,number,number]=>{
-      const bow=Math.sin(Math.PI*Math.min(1,u*1.02)),w=(v-.5)*2*half*bow**.7,X=.06*s+len*u,Z=rise*(1.55*u-.72*u*u)+Math.abs(w)*.5;
-      return [x+c*X-d*w,y+d*X+c*w,-.03+Z];
-    };
-    b.surface(5,2,at,m);b.surface(5,2,at,m,1,1,true);
-  }
-}
-/** Everything that is not paved, mown, decked or wet is planted, lower toward the edges. */
-export function plantingSpots(y:YardPlan){
-  const r=random(9000+y.id.length*31+y.id.charCodeAt(0)),spots:{x:number;y:number;room:number;q:number}[]=[],pitch=.40;
-  const bed=(u:number,v:number)=>groundAt(y,u,v)==='bed';
-  for(const g of yardGrounds)for(let v=g.y+pitch/2;v<g.Y;v+=pitch)for(let u=g.x+pitch/2;u<g.X;u+=pitch){
-    const X=u+(r()-.5)*.26,Y=v+(r()-.5)*.26,q=r();
-    if(!bed(X,Y))continue;
-    let room=0;
-    for(const d of [.16,.28,.42,.58]){
-      const free=[0,1,2,3,4,5,6,7].every(k=>{
-        const a=k*Math.PI/4,U=X+Math.cos(a)*d,V=Y+Math.sin(a)*d;
-        // A wall behind a plant is not a path in front of it.
-        return U<yard.x||U>yard.X||V>yard.Y||bed(U,V);
-      });
-      if(!free)break;
-      room=d;
-    }
-    if(room&&!y.trees.some(t=>Math.hypot(t.x-X,t.y-Y)<(t.crown==='screen'?.40:.24))&&!y.fittings.some(f=>Math.hypot(f.x-X,f.y-Y)<.62&&f.k==='shower'))spots.push({x:X,y:Y,room,q});
-  }
-  return spots;
-}
-function planting(y:YardPlan,p:Palette,m:YardMaterials,foliage:Foliage){
-  const b=new Batch(),plain=new Batch(),photo=new Batch(),r=random(4117);
-  const materials={...foliage,trunk:m.trunk,bark:m.trunk,leaf:p.leaf,leafDark:p.leafDark};
-  const plants=streetPlanting(b,materials),olives=streetPlanting(photo,materials);
-  const wood={...p,bark:m.trunk};
-  y.trees.forEach((t,i)=>{
-    if(t.crown==='olive')olive(b,t.x,t.y,t.h,300+i*17,wood,{leaves:plain,spray:olives.spray});
-    else if(t.crown==='screen')plants.shrub(t.x,t.y,-.03,t.r*1.62,t.h);
-    else crownTree(b,t,m.trunk,plants,r);
+const kinds:Record<YardTree['crown'],SpeciesId[]>={light:['feather','citrus','myrtle'],broad:['shade'],olive:['olive'],screen:['column']};
+function planting(y:YardPlan,nursery:Nursery){
+  const group=new Group(),plan=plantingFor(y);
+  group.name='Garden plants';
+  const all=y.trees.map((t,i)=>{
+    const choice=kinds[t.crown];
+    return nursery.tree(choice[i%choice.length],t.x,t.y,t.h,t.r*(t.crown==='screen'?1.15:1.25),i*2.4+t.x);
   });
-  plantingSpots(y).forEach(({x,y:v,room,q},i)=>{
-    if(room<.2){if(q<.62)grassClump(b,x,v,.42+.22*q,700+i,p);}
-    else if(room<.4){
-      if(q<.38)plants.thicket(x,v,-.04,.46+.2*q,.30+.24*q);
-      else if(q<.66)grassClump(b,x,v,.72+.4*q,700+i,p);
-      else if(q<.86)broadClump(b,x,v,.55+.25*q,p,r);
-    }else if(q<.46)plants.thicket(x,v,-.04,.62+.5*q,.50+.75*q);
-    else if(q<.72)broadClump(b,x,v,.86+.5*q,p,r);
-    else grassClump(b,x,v,.95+.45*q,700+i,p);
-  });
-  const group=b.finish('Garden planting'),leaves=plain.finish('Olive leaves'),crowns=photo.finish('Olive sprays');
-  group.add(leaves,crowns);
-  return {group,select(detailed:boolean){leaves.visible=!detailed;crowns.visible=detailed;}};
+  for(const s of plan.shrubs)all.push(nursery.tree(s.id,s.x,s.y,s.h,s.r,s.turn));
+  for(const c of plan.climbers)all.push(nursery.place(c.id,new Vector3(c.x,-.04,-c.y),new Vector3(c.width,c.height,1),c.turn));
+  for(const t of all)group.add(t.group);
+  const beds=[...new Set(plan.clumps.map(c=>c.kind))].map(kind=>nursery.bed(kind,plan.clumps.filter(c=>c.kind===kind)));
+  group.add(...beds);
+  return {group,all,beds};
 }
 
-export function buildYard(y:YardPlan,p:Palette,m:YardMaterials,foliage:Foliage){
-  const group=new Group(),plants=planting(y,p,m,foliage),water=pool(y,p,m);
+export function buildYard(y:YardPlan,p:Palette,m:YardMaterials,nursery:Nursery){
+  const grown=planting(y,nursery),lawn=growLawn(y,m.lawn.map!),group=new Group(),water=pool(y,p,m);
+  grown.group.add(lawn.group);
   group.name=`Rear garden · ${y.name}`;
-  group.add(ground(y,p,m),walls(p,m),fittings(y,p,m),plants.group);
-  plants.select(false);
-  return {id:y.id,group,water,plants:plants.group,selectFoliage:plants.select,dispose(){
+  group.add(ground(y,p,m),walls(p,m),fittings(y,p,m),grown.group);
+  return {id:y.id,group,water,plants:grown.group,trees:grown.all,beds:grown.beds,lawn,dispose(){
+    for(const t of grown.all)t.dispose();
+    for(const m of grown.beds){(m.material as MeshStandardMaterial).dispose();m.customDepthMaterial?.dispose();}
+    lawn.dispose();
     for(const root of [group,water]){
       root.removeFromParent();
       root.traverse(o=>{if(o instanceof Mesh)o.geometry.dispose();});

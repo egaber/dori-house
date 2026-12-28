@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { glow } from './glow';
 import { Batch } from './batch';
 import { random } from './materials';
 import type { Palette } from './materials';
@@ -178,6 +179,7 @@ export function nightLighting(p:Palette,levels:Level[],skyWidth:number,door:Fron
   group.add(...fills);
   const receivers=[p.grass,p.pavers,p.water,...ground3d];
   for(const m of receivers)m.lightMap=spill;
+  glow.glowMap.value=spill;
   const same=(a:typeof patioTable,b:typeof patioTable)=>a.x===b.x&&a.y===b.y&&a.a===b.a&&a.editScale===b.editScale&&a.deleted===b.deleted;
   function placeLantern(table:typeof patioTable,kitchen=outdoorKitchen){
     if(same(current,table)&&same(counter,kitchen))return;
@@ -189,7 +191,7 @@ export function nightLighting(p:Palette,levels:Level[],skyWidth:number,door:Fron
     respill();
   }
   function respill(){
-    spill.dispose();spill=gardenIrradiance(current,counter,lights);
+    spill.dispose();spill=gardenIrradiance(current,counter,lights);glow.glowMap.value=spill;
     for(const m of receivers)m.lightMap=spill;
   }
   const lenses=()=>lights.lenses;
@@ -205,6 +207,7 @@ export function nightLighting(p:Palette,levels:Level[],skyWidth:number,door:Fron
   function update(enabled:boolean,mode:Mode,pose:Pose,eyeHeight:number){
     garden.visible=enabled&&mode!=='cutaway';
     for(const m of receivers)m.lightMapIntensity=garden.visible?6:0;
+    glow.glowPower.value=garden.visible?6:0;
     p.water.emissive.set(garden.visible?0x075372:0x000000);
 
     const eye=new T.Vector3(pose.x,pose.h+eyeHeight,-pose.y);

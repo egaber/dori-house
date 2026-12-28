@@ -56,7 +56,8 @@ export function furnitureTags(items:Item[],room?:Rect):Tag[]{
 
 export interface Hit { point:T.Vector3; corners:T.Vector3[]; object:T.Object3D }
 function usable(m:T.Mesh){
-  if(m.userData.walker)return false;
+  // Leaves and grass are placed by their shaders, so their own vertices are not where they appear.
+  if(m.userData.walker||m.userData.bake)return false;
   const list=Array.isArray(m.material)?m.material:[m.material];
   // The additive glow below a light is not a surface to measure.
   return !!m.geometry.getAttribute('position')&&list.some(q=>q.visible&&q.colorWrite!==false&&

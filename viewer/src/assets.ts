@@ -21,6 +21,15 @@ import concreteN from './assets/board-concrete-normal.webp';
 import siteSkyUrl from './assets/site/sky.webp';
 import hedge from './assets/site/leaves-5.webp';
 import crown from './assets/site/leaves-7.webp';
+import plantUrl from './assets/plants.bin?url';
+import plantLeaves from './assets/plant-leaves.webp';
+import turf from './assets/turf.webp';
+import turfN from './assets/turf-normal.webp';
+import mulch from './assets/mulch.webp';
+import mulchN from './assets/mulch-normal.webp';
+import { mainPlan } from './plans';
+import { unpack } from './plants';
+import type { BarkMaps } from './foliage';
 const boundaryUrls=import.meta.glob<string>('./assets/site/boundary-[158].webp',{eager:true,import:'default'});
 
 async function scan(url:string,metres:number,normal=false) {
@@ -29,7 +38,24 @@ async function scan(url:string,metres:number,normal=false) {
   if(!normal)t.colorSpace=T.SRGBColorSpace;
   return t;
 }
+const barkUrls=import.meta.glob<string>('./assets/bark-*.webp',{eager:true,import:'default'});
+// The rear garden belongs to 26-20 Main. The other drawings do not need its plants.
+async function loadPlants(){
+  const picture=async(url:string,repeat=false,colour=true)=>{
+    const t=await new T.TextureLoader().loadAsync(url);
+    t.flipY=false;t.anisotropy=4;
+    if(repeat)t.wrapS=t.wrapT=T.RepeatWrapping;
+    if(colour)t.colorSpace=T.SRGBColorSpace;
+    return t;
+  };
+  const bark=async(name:string)=>({map:await picture(barkUrls[`./assets/bark-${name}.webp`],true),
+    normalMap:await picture(barkUrls[`./assets/bark-${name}-normal.webp`],true,false)});
+  const [library,leaves,olive,shade,feather,plain,grass,grassN,soil,soilN]=await Promise.all([unpack(plantUrl),picture(plantLeaves),
+    bark('olive'),bark('shade'),bark('feather'),bark('plain'),scan(turf,1.6),scan(turfN,1.6,true),scan(mulch,1.5),scan(mulchN,1.5,true)]);
+  return {library,leaves,bark:{olive,shade,feather,plain} satisfies BarkMaps,ground:{grass,grassN,soil,soilN}};
+}
 export async function loadAssets(){
+  const plants=mainPlan?loadPlants():undefined;
   const sitePhotos:Record<number,T.Texture>={};
   await Promise.all(Object.entries(boundaryUrls).map(async([path,url])=>{
     const key=Number(/boundary-(\d+)\.webp$/.exec(path)![1]);
@@ -46,6 +72,7 @@ export async function loadAssets(){
   ]);
   sky.mapping=T.EquirectangularReflectionMapping;
   siteSky.mapping=T.EquirectangularReflectionMapping;siteSky.colorSpace=T.SRGBColorSpace;
-  return {sky,wood,woodN,joinery,tile,lawn,cloth,flax,flaxN,woodR,honedStone,stoneR,sitePhotos,siteSky,rock,rockN,depth,cast,castN,hedgeLeaves,treeLeaves};
+  return {sky,wood,woodN,joinery,tile,lawn,cloth,flax,flaxN,woodR,honedStone,stoneR,sitePhotos,siteSky,rock,rockN,depth,cast,castN,hedgeLeaves,treeLeaves,plants:await plants};
 }
 export type Assets=Awaited<ReturnType<typeof loadAssets>>;
+export type GroundScans=Awaited<ReturnType<typeof loadPlants>>['ground'];

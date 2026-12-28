@@ -46,6 +46,7 @@ import { garden } from './garden';
 import { buildYard,yardMaterials,type Yard,type YardMaterials } from './yard';
 import { isYardView,yardPlan,type YardId } from './yardPlans';
 import { breeze,Glimpse,initialBreeze,rememberBreeze } from './breeze';
+import { Nursery } from './foliage';
 import { Ripples } from './ripples';
 import { clearWater,poolUniforms,setBasins,setPoolLamps } from './poolWater';
 import { PoolMirror } from './reflections';
@@ -131,9 +132,11 @@ export class Tour {
   private pool=poolUniforms();
   private poolMirror=new PoolMirror();
   private mirrorAge=0;
+  private airs=0;
   private glimpse=new Glimpse();
   private engaged=false;
   private yardPaint?:YardMaterials;
+  private nursery?:Nursery;
   private yard?:Yard;
   private realSite:T.Group;
   private street:ReturnType<typeof southStreet>;
@@ -206,7 +209,10 @@ export class Tour {
     this.walker=buildWalker(p);this.scene.add(this.walker.group);
     this.privacyMaterials=[p.frosted,p.reeded];
     this.terrace=roofFlooring(assets,p);this.terrace.select(this.state.roofFloor);
-    if(byId.G.main)this.yardPaint=yardMaterials(p);
+    if(assets.plants){
+      this.yardPaint=yardMaterials(p,assets.plants.ground);
+      this.nursery=new Nursery(assets.plants.library,assets.plants.leaves,assets.plants.bark);
+    }
     this.night=nightLighting(p,levels,this.sky.image.width,this.state,this.yardPaint&&yardPlan(this.state.yard),this.yardPaint&&Object.values(this.yardPaint));
     const envGenerator=new T.PMREMGenerator(this.renderer);
     this.environment=envGenerator.fromEquirectangular(this.sky);
@@ -271,9 +277,9 @@ export class Tour {
     this.ready=this.prepareGraphics();
   }
   private fitYard(){
-    if(this.yardPaint){
+    if(this.yardPaint&&this.nursery){
       this.yard?.dispose();
-      this.yard=buildYard(yardPlan(this.state.yard),this.paints,this.yardPaint,this.street.foliage);
+      this.yard=buildYard(yardPlan(this.state.yard),this.paints,this.yardPaint,this.nursery);
       separateGlass(this.yard.group);
       this.scene.add(this.yard.group);this.landscape.water.add(this.yard.water);
     }
@@ -284,6 +290,8 @@ export class Tour {
     setBasins(this.pool,front,rear);
     setPoolLamps(this.pool,this.night.lenses());
     this.glimpse.watch(this.landscape.water,m=>m.material===this.paints.water);
+    for(const t of this.yard?.trees??[])this.glimpse.watch(t.leaves);
+    if(this.yard)for(const m of [this.yard.lawn.group,...this.yard.beds])this.glimpse.watch(m);
   }
   private get pools(){
     if(!this.landscape.water.visible)return [];
@@ -918,12 +926,19 @@ export class Tour {
       throw e;
     }
   }
+  private indoors(){return [...this.models.values()].map(m=>m.furniture).concat(this.steps.flatMap(s=>[s.full.group,s.cut.group]),this.yard?.lawn.group??[]);}
+  // Nearby trees show every leaf. Distant ones draw fewer, slightly larger leaves.
+  private tendTrees(){
+    const eye=this.camera.position,budget=this.fast?.34:1;
+    for(const t of this.yard?.trees??[])t.detail(Math.hypot(eye.x-t.group.position.x,Math.max(0,eye.y-2.6),eye.z-t.group.position.z),budget);
+    this.yard?.lawn.tend(eye,this.fast?.55:1);
+  }
   private render(sample:number,moving:boolean){
     // Reflections in still water keep up with the camera; ripples alone need them less often.
     const wet=this.pools,fast=this.fast||this.motion==='preview';
-    if(sample===0&&(moving||this.dirty||++this.mirrorAge>3)){
+    if(sample===0&&(++this.mirrorAge>(moving?1:3)||!moving&&this.dirty)){
       this.mirrorAge=0;
-      if(wet.length&&!fast)this.poolMirror.render(this.renderer,this.scene,this.camera,wet,moving&&!this.reality?512:768);
+      if(wet.length&&!fast)this.poolMirror.render(this.renderer,this.scene,this.camera,wet,moving&&!this.reality?512:768,this.indoors());
       else this.poolMirror.clear();
       this.pool.mirrorScene.value=this.poolMirror.texture;this.pool.mirrorView.value.copy(this.poolMirror.view);
       this.pool.mirrorReady.value=this.poolMirror.texture?1:0;
@@ -1387,7 +1402,6 @@ export class Tour {
     if(this.yard){
       this.yard.group.visible=m!=='cutaway'||id==='G';
       this.yard.plants.visible=m!=='cutaway';
-      this.yard.selectFoliage(real&&!!this.reality);
       ground.openPergola(m==='cutaway'||m==='house'&&this.state.spot===gardenAbove.name);
     }
     if(this.scene.fog instanceof T.FogExp2)this.scene.fog.density=real?.005:.0085;
@@ -1465,6 +1479,8 @@ export class Tour {
     // Keep the clock small, so the shaders' sines stay exact during a long visit.
     breeze.time.value=(breeze.time.value+dt)%7200;
     if(this.pools.length)this.ripples?.update(this.renderer,breeze.time.value);
+    // Shadows of the leaves move too, at half the rate.
+    if(this.yard&&this.sun.castShadow&&++this.airs%2===0)this.renderer.shadowMap.needsUpdate=true;
   }
   private tick=(now:number)=>{
     this.raf=0;if(this.preparing)return;
@@ -1509,7 +1525,7 @@ export class Tour {
     }
     if(this.dirty||active||airing){
       if(airing)this.air(dt);
-      this.glimpse.look(this.state.breeze?this.camera:undefined);
+      this.glimpse.look(this.state.breeze?this.camera:undefined);this.tendTrees();
       // Ignore time spent idle. If walking is slow, keep a consistent preview
       // until the viewer stops instead of switching quality every other frame.
       const wasPreview=this.motion==='preview';
@@ -1541,7 +1557,7 @@ export class Tour {
     this.stylePaints.collect(materials,textures);
     this.scene.traverse(obj=>{if(obj instanceof T.Mesh){geometries.add(obj.geometry);for(const m of Array.isArray(obj.material)?obj.material:[obj.material])materials.add(m);}});
     for(const g of geometries)g.dispose();for(const m of materials){for(const v of Object.values(m))if(v instanceof T.Texture)textures.add(v);m.dispose();}
-    for(const t of textures)t.dispose();this.sky.dispose();this.siteSky.dispose();this.night.dispose();this.ripples?.dispose();this.poolMirror.dispose();this.environment.dispose();this.nightEnvironment.dispose();
+    for(const t of textures)t.dispose();this.sky.dispose();this.siteSky.dispose();this.night.dispose();this.nursery?.dispose();this.ripples?.dispose();this.poolMirror.dispose();this.environment.dispose();this.nightEnvironment.dispose();
     this.sun.shadow.dispose();this.roomLight.dispose();this.lightingPass.dispose();this.renderer.dispose();
   }
 }

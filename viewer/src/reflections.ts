@@ -53,15 +53,20 @@ export class Reflection {
 export class PoolMirror {
   private image=new Reflection();
   private camera=new T.PerspectiveCamera();
-  render(r:T.WebGLRenderer,scene:T.Scene,eye:T.PerspectiveCamera,pools:Rect[],edge:number){
+  /** `unseen` is left out of the reflection: furniture deep inside the house costs more than it shows. */
+  render(r:T.WebGLRenderer,scene:T.Scene,eye:T.PerspectiveCamera,pools:Rect[],edge:number,unseen:T.Object3D[]=[]){
     this.image.clear();
     if(eye.position.y<=waterHeight)return;
     eye.updateMatrixWorld();
     const frustum=new T.Frustum().setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(eye.projectionMatrix,eye.matrixWorldInverse));
     if(!pools.some(p=>frustum.intersectsBox(basin(p))))return;
-    const previous=r.getRenderTarget();
+    const previous=r.getRenderTarget(),hidden=unseen.filter(o=>o.visible);
+    for(const o of hidden)o.visible=false;
     try{this.image.capture(r,scene,eye,this.camera,new T.Plane(new T.Vector3(0,1,0),-waterHeight),edge);}
-    finally{r.setRenderTarget(previous);}
+    finally{
+      r.setRenderTarget(previous);
+      for(const o of hidden)o.visible=true;
+    }
   }
   clear(){this.image.clear();}
   get texture(){return this.image.uniforms.reflectedScene.value;}

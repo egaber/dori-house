@@ -81,7 +81,7 @@ export function GardenPanel({design:d,spot,select,visit,breeze,air,cover,close,o
         <button onClick={cover}>Edit</button>
       </div>
       <div className="yardCover">
-        <div><b>Breeze</b><span>{breeze?'The water moves while it is in view':'Still water'}</span></div>
+        <div><b>Breeze</b><span>{breeze?'Leaves, grass and water move while in view':'Still air and water'}</span></div>
         <button aria-label={breeze?'Pause the breeze':'Play the breeze'} aria-pressed={breeze} onClick={()=>air(!breeze)}>{breeze?<><Pause/>Pause</>:<><Wind/>Play</>}</button>
       </div>
       <details className="yardMore" onToggle={e=>setComparing(e.currentTarget.open)}>
