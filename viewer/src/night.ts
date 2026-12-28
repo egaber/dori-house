@@ -100,13 +100,8 @@ export function gardenIrradiance(table=patioTable,kitchen=outdoorKitchen,lights=
   return map;
 }
 
-function lampGlass(){
-  return {
-    warm:new T.MeshStandardMaterial({name:'Garden opal',emissive:amber,emissiveIntensity:3.6}),
-    cool:new T.MeshStandardMaterial({name:'Pool lens',emissive:0x87ecff,emissiveIntensity:3}),
-  };
-}
-function gardenLamps(p:Palette,{warm,cool}:ReturnType<typeof lampGlass>,{path,terrace,pools:wet,lenses,uplights}:GardenLights){
+const lampGlass=()=>new T.MeshStandardMaterial({name:'Garden opal',emissive:amber,emissiveIntensity:3.6});
+function gardenLamps(p:Palette,warm:T.Material,{path,terrace,uplights}:GardenLights){
   const b=new Batch();
   for(const [x,y] of path){
     b.cyl(x,y,.01,.085,.088,.026,p.coal);
@@ -122,16 +117,12 @@ function gardenLamps(p:Palette,{warm,cool}:ReturnType<typeof lampGlass>,{path,te
     b.cyl(x,y,.019,.052,.052,.004,warm);
     b.disc(x,y,.025,.62,.62,p.halo);
   }
-  for(const [x,y] of lenses){
-    const across=wet.some(r=>Math.abs(y-r.y)<.001||Math.abs(y-r.Y)<.001);
-    b.box(x,y,-.049,across?.26:.024,across?.024:.26,.049,cool,.006);
-  }
   for(const {u,v} of uplights){
     const base=inside(poolBed,u,v)?.076:.064;
     b.cyl(u,v,base,.085,.073,.047,p.coal);
     b.cyl(u,v,base+.047,.062,.062,.006,warm);
   }
-  return b.finish('Path lanterns, olive uplights and recessed deck and pool lights');
+  return b.finish('Path lanterns, olive uplights and recessed deck lights');
 }
 
 // Soft reflected light in each wing stays anchored when viewed from another floor or the garden.
@@ -177,7 +168,7 @@ export function nightLighting(p:Palette,levels:Level[],skyWidth:number,door:Fron
   // Keep the shader's light counts constant across time of day, floors and views.
   const fills=Array.from({length:8},()=>new T.PointLight(0xffcc94,0,3.85));
   group.add(...fills);
-  const receivers=[p.grass,p.pavers,p.water,...ground3d];
+  const receivers=[p.grass,p.pavers,p.water,...ground3d.filter(m=>!m.userData.ownGlow)];
   for(const m of receivers)m.lightMap=spill;
   glow.glowMap.value=spill;
   const same=(a:typeof patioTable,b:typeof patioTable)=>a.x===b.x&&a.y===b.y&&a.a===b.a&&a.editScale===b.editScale&&a.deleted===b.deleted;

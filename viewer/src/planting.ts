@@ -1,14 +1,19 @@
 import { random } from './materials';
 import type { HerbKind } from './plants';
 import type { SpeciesId } from './foliage';
-import { groundAt,yard,yardGrounds,type YardPlan } from './yardPlans';
+import { groundAt,yard,yardGrounds,type YardPlan,type YardTree } from './yardPlans';
 
 /** What grows between the paving, in plan metres. Tall plants stand at the walls, low ones at the edges. */
 export interface Shrub {id:SpeciesId;x:number;y:number;h:number;r:number;turn:number}
 /** A plant trained on a garden wall. `turn` points it into the garden. */
 export interface Climber {id:SpeciesId;x:number;y:number;turn:number;width:number;height:number}
 export interface Clump {kind:HerbKind;x:number;y:number;size:number;turn:number;hue:number;stretch:number;level?:number}
-export interface Planting {shrubs:Shrub[];climbers:Climber[];clumps:Clump[]}
+/** Leaves of one picture that have dropped under the trees. */
+export interface Litter {picture:string;length:number;tint:[number,number,number];spots:Omit<Clump,'kind'>[]}
+export interface Planting {shrubs:Shrub[];climbers:Climber[];clumps:Clump[];litter:Litter[]}
+
+const kinds:Record<YardTree['crown'],SpeciesId[]>={light:['feather','citrus','myrtle'],broad:['shade'],olive:['olive'],screen:['column']};
+export const speciesAt=(y:YardPlan,i:number)=>{const choice=kinds[y.trees[i].crown];return choice[i%choice.length];};
 
 function drift(seed:number){
   const h=(i:number,j:number)=>{const v=Math.sin(i*127.1+j*311.7+seed*17.3)*43758.5453;return v-Math.floor(v);},s=(t:number)=>t*t*(3-2*t);
@@ -68,7 +73,47 @@ export function plantingFor(y:YardPlan):Planting{
   grow((s,n)=>s.shade?(n>.5?'arum':'fern'):n<.30?'agapanthus':n>.72?'fountain':undefined);
   grow((s,n)=>s.shade?undefined:n<.36?'agapanthus':'lavender');
   grow((s,n)=>s.shade?(n>.45?'vinca':'mondo'):n>.60?'gazania':n>.36?'mondo':'vinca');
-  return {shrubs,climbers:climbersFor(y,r),clumps};
+  clumps.push(...boxed(y,r));
+  const climbers=climbersFor(y,r);
+  return {shrubs,climbers,clumps,litter:litterFor(y,climbers,r)};
+}
+
+/** Raised planters and the bowl on the terrace table. */
+function boxed(y:YardPlan,r:()=>number):Clump[]{
+  const out:Clump[]=[],kinds=['lavender','vinca','gazania','fern'] as const;
+  y.fittings.forEach((f,i)=>{
+    const a=f.a*Math.PI/180,at=(u:number,v:number)=>({x:f.x+u*Math.cos(a)-v*Math.sin(a),y:f.y+u*Math.sin(a)+v*Math.cos(a)});
+    if(f.k==='dining')for(const u of [-.21,0,.21])out.push({kind:u?'lavender':'fern',...at(u,0),size:u?.44:.40,turn:r()*6.28,hue:r()-.5,stretch:u?.80:1,level:.772});
+    if(f.k!=='planter')return;
+    const wide=f.w>f.d,long=Math.max(f.w,f.d)-.24,deep=Math.min(f.w,f.d),rows=deep>.55?2:1,n=Math.max(2,Math.round(long/.24));
+    for(let j=0;j<rows;j++)for(let k=0;k<n;k++){
+      const u=((k+.5)/n-.5)*long,v=(j-(rows-1)/2)*deep*.42+(r()-.5)*.04;
+      out.push({kind:kinds[(Math.floor(k/3)+j+i)%kinds.length],...at(wide?u:v,wide?v:u),size:.62+.16*r(),turn:r()*6.28,hue:r()-.5,stretch:1,level:f.h-.07});
+    }
+  });
+  return out;
+}
+const tops={flag:.004,slab:.004,coping:.018,deck:.023,lawn:.012,bed:-.040};
+function litterFor(y:YardPlan,climbers:Climber[],r:()=>number):Litter[]{
+  const drop:Partial<Record<SpeciesId,[string,number,[number,number,number]]>>={
+    shade:['laurel',.078,[1.9,1.25,.55]],citrus:['laurel',.082,[2.1,1.6,.5]],feather:['leaflet',.055,[2.2,1.7,.5]],myrtle:['birch',.058,[2.2,1.1,.5]],
+    bougainvillea:['bract',.034,[1,1,1]],
+  };
+  const out=new Map<string,Litter>();
+  const scatter=(id:SpeciesId,x:number,v:number,reach:number,count:number)=>{
+    const d=drop[id];
+    if(!d)return;
+    const [picture,length,tint]=d,key=picture+tint.join();
+    if(!out.has(key))out.set(key,{picture,length,tint,spots:[]});
+    for(let i=0;i<count;i++){
+      const a=r()*6.28,q=reach*Math.sqrt(r())*(.35+.95*r()),X=x+Math.cos(a)*q,Y=v+Math.sin(a)*q,on=groundAt(y,X,Y);
+      if(!on||on==='water'||on==='grate'||y.fittings.some(f=>Math.hypot(f.x-X,f.y-Y)<Math.max(f.w,f.d)*.55))continue;
+      out.get(key)!.spots.push({x:X,y:Y,level:tops[on],size:.7+.5*r(),turn:r()*6.28,hue:r()*1.6-.8,stretch:.3+1.1*r()});
+    }
+  };
+  y.trees.forEach((t,i)=>scatter(speciesAt(y,i),t.x,t.y,t.r*1.25,Math.round(26*t.r)));
+  for(const c of climbers)scatter(c.id,c.x+Math.sin(c.turn)*.55,c.y-Math.cos(c.turn)*.55,1.25,34);
+  return [...out.values()].filter(l=>l.spots.length);
 }
 
 function climbersFor(y:YardPlan,r:()=>number):Climber[]{

@@ -210,7 +210,7 @@ export class Tour {
     this.privacyMaterials=[p.frosted,p.reeded];
     this.terrace=roofFlooring(assets,p);this.terrace.select(this.state.roofFloor);
     if(assets.plants){
-      this.yardPaint=yardMaterials(p,assets.plants.ground);
+      this.yardPaint=yardMaterials(p,assets.plants);
       this.nursery=new Nursery(assets.plants.library,assets.plants.leaves,assets.plants.bark);
     }
     this.night=nightLighting(p,levels,this.sky.image.width,this.state,this.yardPaint&&yardPlan(this.state.yard),this.yardPaint&&Object.values(this.yardPaint));

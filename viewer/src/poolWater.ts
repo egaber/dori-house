@@ -95,8 +95,10 @@ bool garden = surfaceWS.x>=basins[1].x-.01 && surfaceWS.x<=basins[1].z+.01 && su
 vec4 rim = garden?basins[1]:basins[0];
 float reach = (floorTop-waterTop)/ray.y;
 vec3 face = vec3(0.,1.,0.);
-float sideX = ((ray.x>0.?rim.z:rim.x)-surfaceWS.x)/(abs(ray.x)<1e-4?1e-4:ray.x);
-float sideZ = ((ray.z>0.?rim.w:rim.y)-surfaceWS.z)/(abs(ray.z)<1e-4?1e-4:ray.z);
+// A ray straight down one axis must not divide by zero, nor change sides.
+vec2 level = vec2(ray.x>0.?max(ray.x,1e-4):min(ray.x,-1e-4),ray.z>0.?max(ray.z,1e-4):min(ray.z,-1e-4));
+float sideX = ((ray.x>0.?rim.z:rim.x)-surfaceWS.x)/level.x;
+float sideZ = ((ray.z>0.?rim.w:rim.y)-surfaceWS.z)/level.y;
 if (sideX<reach) { reach = sideX; face = vec3(ray.x>0.?-1.:1.,0.,0.); }
 if (sideZ<reach) { reach = sideZ; face = vec3(0.,0.,ray.z>0.?-1.:1.); }
 float nosing = 9.;
@@ -113,8 +115,7 @@ if (garden) for (int i=0; i<${maxSteps}; i++) {
     }
   } else {
     // The riser: enter the tread's box through one of its open sides.
-    vec2 inv = 1./vec2(abs(ray.x)<1e-4?1e-4:ray.x,abs(ray.z)<1e-4?1e-4:ray.z);
-    vec2 t0 = (b.xy-surfaceWS.xz)*inv, t1 = (b.zw-surfaceWS.xz)*inv, enter = min(t0,t1), leave = max(t0,t1);
+    vec2 t0 = (b.xy-surfaceWS.xz)/level, t1 = (b.zw-surfaceWS.xz)/level, enter = min(t0,t1), leave = max(t0,t1);
     float t = max(enter.x,enter.y);
     if (t>down && t<min(leave.x,leave.y) && t<reach) {
       reach = t; nosing = 9.;
@@ -160,18 +161,23 @@ light += ambientLightColor*open*.5;
 #if NUM_HEMI_LIGHTS > 0
   light += hemisphereLights[0].skyColor*open*exp(-absorb*under);
 #endif
-vec3 halo = vec3(0.);
-if (lampPower>0.) for (int i=0; i<${maxLamps}; i++) {
+vec3 halo = vec3(0.), lens = vec3(0.);
+for (int i=0; i<${maxLamps}; i++) {
   if (lamps[i].y<-9.) break;
   vec3 d = lamps[i]-hit;
-  float r2 = dot(d,d);
+  float r2 = dot(d,d), size = sqrt(r2), blur = .003+footprint*.5;
+  // A round lamp behind glass in a steel ring, set into the wall.
+  tiles = mix(tiles,vec3(.42,.45,.46),1.-smoothstep(.098-blur,.098+blur,size));
+  tiles = mix(tiles,vec3(.75,.80,.80),1.-smoothstep(.080-blur,.080+blur,size));
+  if (lampPower<=0.) continue;
+  lens += vec3(.72,.97,1.)*5.*(1.-smoothstep(.080-blur,.080+blur,size));
   light += vec3(.60,.93,1.)*lampPower*exp(-.55*sqrt(r2))/(.22+r2)*(.35+.65*max(0.,dot(face,d)/sqrt(r2+.0001)));
   // Light scattered on the way to the eye makes each lamp glow in the water.
   float along = clamp(dot(lamps[i]-surfaceWS,ray),0.,reach);
   vec3 off = lamps[i]-(surfaceWS+ray*along);
   halo += vec3(.35,.86,1.)*lampPower*.030/(.05+dot(off,off));
 }
-vec3 poolBody = tiles*RECIPROCAL_PI*light*exp(-absorb*reach);
+vec3 poolBody = (tiles*RECIPROCAL_PI*light+lens)*exp(-absorb*reach);
 vec3 haze = vec3(.10,.33,.37)*RECIPROCAL_PI*(light*.55+halo);
 poolBody += (haze+halo*.05)*(1.-exp(-.20*reach));
 

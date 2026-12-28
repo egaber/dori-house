@@ -13,9 +13,10 @@ export function png(canvas:HTMLCanvasElement):Promise<Blob>{
   return new Promise((ok,fail)=>canvas.toBlob(b=>b&&b.size?ok(b):fail(new Error('The browser could not encode this photo.')),'image/png'));
 }
 interface PhotoSet {scene:T.Scene;camera:T.PerspectiveCamera;sky:T.Texture;night:boolean;exposure:number;interior:boolean}
-function photographSet(s:PhotoSet){
+interface PhotoMaps {map:T.Texture;normalMap:T.Texture;dispose():void}
+function photographSet(s:PhotoSet,renderer:T.WebGLRenderer){
   const scene=new T.Scene(),glass=Object.assign(new T.MeshPhysicalMaterial({color:0xfdfffe,transmission:1,roughness:.012,ior:1.52,thickness:0,side:T.DoubleSide}),{castShadow:false});
-  const finishes=new Map<T.Material,T.Material>(),baked:T.BufferGeometry[]=[];
+  const finishes=new Map<T.Material,T.Material>(),baked:(T.BufferGeometry|PhotoMaps)[]=[];
   scene.background=s.scene.background;scene.environment=s.sky;scene.backgroundRotation.copy(s.scene.backgroundRotation);
   scene.environmentRotation.copy(s.scene.environmentRotation);scene.backgroundIntensity=s.scene.backgroundIntensity;
   scene.environmentIntensity=s.night?s.scene.environmentIntensity:s.interior?1.52:1.04;s.scene.updateMatrixWorld(true);
@@ -32,6 +33,9 @@ function photographSet(s:PhotoSet){
         }
         if(finish instanceof T.MeshStandardMaterial){
           finish.envMap=null;
+          // Paving is drawn stone by stone in its shader. The tracer needs it as textures.
+          const maps=(o.material.userData.photoMaps as ((r:T.WebGLRenderer)=>PhotoMaps)|undefined)?.(renderer);
+          if(maps){finish.map=maps.map;finish.normalMap=maps.normalMap;baked.push(maps);}
           // The tracer knows no light passing through a leaf. Brighter leaves stand in for it.
           if(o.userData.bake&&finish.map)finish.color.multiplyScalar(1.7);
           // The path tracer has no light-map channel. Retain the small garden lights'
@@ -82,7 +86,7 @@ export async function refinePhoto(set:PhotoSet,canvas:HTMLCanvasElement,format:F
     renderer.setPixelRatio(1);renderer.setSize(width,height,false);renderer.toneMapping=T.ACESFilmicToneMapping;
     renderer.toneMappingExposure=set.exposure*(set.interior?1.18:1);renderer.outputColorSpace=T.SRGBColorSpace;
     progress({stage:'Preparing geometry and light sources',samples:0,target:spec.samples});await next();if(signal.aborted)return 0;
-    prepared=photographSet(set);tracer=new WebGLPathTracer(renderer);tracer.renderDelay=0;tracer.rasterizeScene=false;tracer.renderToCanvas=false;
+    prepared=photographSet(set,renderer);tracer=new WebGLPathTracer(renderer);tracer.renderDelay=0;tracer.rasterizeScene=false;tracer.renderToCanvas=false;
     tracer.textureSize.setScalar(format==='proof'?512:768);tracer.bounces=6;tracer.transmissiveBounces=8;tracer.filterGlossyFactor=.55;
     // Even clear glazing can stall the driver when a whole panorama is in view.
     // Submit small tiles on the detached canvas for daylight as well as night.

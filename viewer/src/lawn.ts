@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { glow } from './glow';
+import { glow,glowLight } from './glow';
 import { wind,windUniforms } from './foliage';
 import { random } from './materials';
 import { groundAt,yardGrounds,type YardPlan } from './yardPlans';
@@ -98,7 +98,7 @@ function bladeMaterial(turf:T.Texture){
         float behind = pow(max(0.,-dot(geometryViewDir,directLight.direction)),3.);
         reflectedLight.directDiffuse += directLight.color*diffuseColor.rgb*vec3(1.5,1.3,.5)*RECIPROCAL_PI*vBlade.w*(.18+1.1*behind);
       #endif
-      reflectedLight.indirectDiffuse += texture2D(glowMap,vec2((vRoot.x+3.)/21.,(9.-vRoot.z)/40.)).rgb*glowPower*BRDF_Lambert(diffuseColor.rgb);
+      ${glowLight('vRoot')}
     `).replace('#include <aomap_fragment>','reflectedLight.indirectDiffuse *= mix(.45,1.,vBlade.w);\nreflectedLight.indirectSpecular *= .6*vBlade.w;');
   };
   m.customProgramCacheKey=()=>'blades of grass';

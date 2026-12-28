@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { breeze } from './breeze';
-import { glow } from './glow';
+import { glow,glowLight } from './glow';
 import { random } from './materials';
 import { bakeHerbs,bakeLeaves,leafIndices,type CrownKind,type HerbKind,type PlantLibrary } from './plants';
 
@@ -27,6 +27,7 @@ export interface LeafLook {
   /** Paler underside, 0 to 1. Olive leaves are silver below. */
   pale:number;
   gloss:number;
+  tint?:[number,number,number];
 }
 const crownUniforms=(size:number,count:number)=>({leafKeep:{value:1},leafGrow:{value:1},leafSize:{value:size},leafCount:{value:count}});
 type CrownUniforms=ReturnType<typeof crownUniforms>;
@@ -82,8 +83,10 @@ const chunk=(name:string)=>`#include <${name}>`;
 
 function leafMaterial(map:T.Texture,name:string,look:LeafLook,uniforms?:CrownUniforms){
   const m=new T.MeshStandardMaterial({name,map,roughness:look.gloss,side:T.DoubleSide,alphaTest:.42,alphaToCoverage:true}),{declare,place}=uniforms?crownVertex:herbVertex;
+  // Soft leaf edges set how many samples they cover. Keep the picture itself opaque, or the page shines through.
+  Object.assign(m,{blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.ZeroFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor});
   m.onBeforeCompile=s=>{
-    Object.assign(s.uniforms,windUniforms(),glow,uniforms,{through:{value:new T.Vector3(...look.through)},pale:{value:look.pale}});
+    Object.assign(s.uniforms,windUniforms(),glow,uniforms,{through:{value:new T.Vector3(...look.through)},pale:{value:look.pale},tint:{value:new T.Vector3(...look.tint??[1,1,1])}});
     let v=replace(s.vertexShader,chunk('common'),`${chunk('common')}\n${wind}\n${declare}\nvarying vec3 vCrown, vPlace;\nvarying vec2 vLeaf;`);
     v=replace(v,chunk('defaultnormal_vertex'),'vec3 transformedNormal = mat3(viewMatrix)*(leafFrame()*objectNormal);');
     v=replace(v,chunk('begin_vertex'),`${place}
@@ -96,7 +99,7 @@ function leafMaterial(map:T.Texture,name:string,look:LeafLook,uniforms?:CrownUni
     let f=replace(s.fragmentShader,chunk('common'),`${chunk('common')}
       varying vec3 vCrown, vPlace;
       varying vec2 vLeaf;
-      uniform vec3 through;
+      uniform vec3 through, tint;
       uniform float pale, glowPower;
       uniform sampler2D glowMap;`);
     f=replace(f,chunk('map_fragment'),/* glsl */`
@@ -104,7 +107,7 @@ function leafMaterial(map:T.Texture,name:string,look:LeafLook,uniforms?:CrownUni
       vec2 px = vMapUv*vec2(textureSize(map,0)), sx = dFdx(px), sy = dFdy(px);
       // Small leaves would thin out in the mipmaps. Keep the area they cover.
       leaf.a *= 1.+.24*max(0.,.5*log2(max(dot(sx,sx),dot(sy,sy))));
-      vec3 upper = leaf.rgb*(1.+.26*vLeaf.y)*mix(vec3(1.),vec3(1.16,1.04,.72),max(0.,vLeaf.y*vLeaf.y*vLeaf.y));
+      vec3 upper = leaf.rgb*(1.+.26*vLeaf.y)*mix(vec3(1.),vec3(1.16,1.04,.72),max(0.,vLeaf.y*vLeaf.y*vLeaf.y))*tint;
       vec3 lower = mix(upper*vec3(1.06,1.05,1.10),vec3(dot(upper,vec3(.4,.5,.1)))*vec3(1.45,1.55,1.45)+.02,pale);
       diffuseColor *= vec4(gl_FrontFacing?upper:lower,leaf.a);
     `);
@@ -120,7 +123,7 @@ function leafMaterial(map:T.Texture,name:string,look:LeafLook,uniforms?:CrownUni
         // Sunlight handed on from leaf to leaf keeps the inside of the crown green instead of black.
         reflectedLight.directDiffuse += directionalLights[0].color*upper*through*(.055+.17*vLeaf.x)*RECIPROCAL_PI;
       #endif
-      reflectedLight.indirectDiffuse += texture2D(glowMap,vec2((vPlace.x+3.)/21.,(9.-vPlace.z)/40.)).rgb*glowPower*exp(-2.2*max(0.,vPlace.y))*BRDF_Lambert(diffuseColor.rgb);
+      ${glowLight('vPlace','exp(-2.2*max(0.,vPlace.y))')}
     `);
     s.fragmentShader=replace(f,chunk('aomap_fragment'),/* glsl */`
       float openSky = mix(.26,1.,vLeaf.x);
@@ -186,7 +189,7 @@ export interface Tree {
   detail(distance:number,budget:number):void;
   dispose():void;
 }
-export interface HerbSpot {x:number;y:number;size:number;turn:number;hue?:number;stretch?:number}
+export interface HerbSpot {x:number;y:number;size:number;turn:number;hue?:number;stretch?:number;level?:number}
 export class Nursery {
   private barks=new Map<string,T.MeshStandardMaterial>();
   private woodShadow=swaying(new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking}),'bark shadow');
@@ -265,15 +268,22 @@ export class Nursery {
     // The scans stand on a plate of ground, which belongs below ours.
     return this.place(id,new T.Vector3(x,c.trunk?-.16:-.05,-y),new T.Vector3(w,height/c.height,w),turn);
   }
-  bed(kind:HerbKind,spots:HerbSpot[],ground=-.045){
-    const source=this.plants.herb(kind),g=new T.InstancedBufferGeometry(),at=new Float32Array(spots.length*4),turn=new Float32Array(spots.length*4);
+  bed(kind:HerbKind,spots:HerbSpot[]){return this.copies(`Bed of ${kind}`,this.plants.herb(kind),herbs[kind],spots);}
+  /** Leaves dropped on the lawn and the paving. */
+  litter(picture:string,variant:number,length:number,tint:[number,number,number],spots:HerbSpot[]){
+    const m=this.copies(`Fallen leaves, ${picture}`,this.plants.fallen(picture,variant,length),{through:[1,1,.6],pale:0,gloss:.8,tint},spots);
+    m.castShadow=false;
+    return m;
+  }
+  private copies(name:string,source:T.BufferGeometry,look:LeafLook,spots:HerbSpot[]){
+    const g=new T.InstancedBufferGeometry(),at=new Float32Array(spots.length*4),turn=new Float32Array(spots.length*4);
     for(const [name,a] of Object.entries(source.attributes))g.setAttribute(name,a);
     g.setIndex(source.index);
-    spots.forEach((s,i)=>{at.set([s.x,ground,-s.y,s.size],i*4);turn.set([Math.cos(s.turn),Math.sin(s.turn),s.hue??0,s.stretch??1],i*4);});
+    spots.forEach((s,i)=>{at.set([s.x,s.level??-.045,-s.y,s.size],i*4);turn.set([Math.cos(s.turn),Math.sin(s.turn),s.hue??0,s.stretch??1],i*4);});
     g.setAttribute('herbAt',new T.InstancedBufferAttribute(at,4));g.setAttribute('herbTurn',new T.InstancedBufferAttribute(turn,4));
     g.instanceCount=spots.length;
-    const m=new T.Mesh(g,leafMaterial(this.atlas,`Bed of ${kind}`,herbs[kind]));
-    m.name=`Bed of ${kind}`;m.castShadow=m.receiveShadow=true;m.frustumCulled=false;m.userData.bake=()=>bakeHerbs(source,at,turn);
+    const m=new T.Mesh(g,leafMaterial(this.atlas,name,look));
+    m.name=name;m.castShadow=m.receiveShadow=true;m.frustumCulled=false;m.userData.bake=()=>bakeHerbs(source,at,turn);
     m.customDepthMaterial=leafShadow(this.atlas);
     return m;
   }

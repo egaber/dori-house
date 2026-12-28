@@ -27,6 +27,10 @@ import turf from './assets/turf.webp';
 import turfN from './assets/turf-normal.webp';
 import mulch from './assets/mulch.webp';
 import mulchN from './assets/mulch-normal.webp';
+import stoneFace from './assets/stone-face.webp';
+import stoneReliefA from './assets/stone-relief-a.webp';
+import stoneReliefB from './assets/stone-relief-b.webp';
+import teak from './assets/deck-teak.webp';
 import { mainPlan } from './plans';
 import { unpack } from './plants';
 import type { BarkMaps } from './foliage';
@@ -50,9 +54,10 @@ async function loadPlants(){
   };
   const bark=async(name:string)=>({map:await picture(barkUrls[`./assets/bark-${name}.webp`],true),
     normalMap:await picture(barkUrls[`./assets/bark-${name}-normal.webp`],true,false)});
-  const [library,leaves,olive,shade,feather,plain,grass,grassN,soil,soilN]=await Promise.all([unpack(plantUrl),picture(plantLeaves),
-    bark('olive'),bark('shade'),bark('feather'),bark('plain'),scan(turf,1.6),scan(turfN,1.6,true),scan(mulch,1.5),scan(mulchN,1.5,true)]);
-  return {library,leaves,bark:{olive,shade,feather,plain} satisfies BarkMaps,ground:{grass,grassN,soil,soilN}};
+  const [library,leaves,olive,shade,feather,plain,grass,grassN,soil,soilN,face,reliefA,reliefB,timber]=await Promise.all([unpack(plantUrl),picture(plantLeaves),
+    bark('olive'),bark('shade'),bark('feather'),bark('plain'),scan(turf,1.6),scan(turfN,1.6,true),scan(mulch,1.5),scan(mulchN,1.5,true),
+    scan(stoneFace,1,true),scan(stoneReliefA,1,true),scan(stoneReliefB,1,true),scan(teak,1.35)]);
+  return {library,leaves,bark:{olive,shade,feather,plain} satisfies BarkMaps,ground:{grass,grassN,soil,soilN},stone:{face,reliefA,reliefB,teak:timber}};
 }
 export async function loadAssets(){
   const plants=mainPlan?loadPlants():undefined;
@@ -75,4 +80,4 @@ export async function loadAssets(){
   return {sky,wood,woodN,joinery,tile,lawn,cloth,flax,flaxN,woodR,honedStone,stoneR,sitePhotos,siteSky,rock,rockN,depth,cast,castN,hedgeLeaves,treeLeaves,plants:await plants};
 }
 export type Assets=Awaited<ReturnType<typeof loadAssets>>;
-export type GroundScans=Awaited<ReturnType<typeof loadPlants>>['ground'];
+export type GardenScans=Awaited<ReturnType<typeof loadPlants>>;

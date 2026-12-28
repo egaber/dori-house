@@ -138,6 +138,22 @@ export class PlantLibrary {
     this.made.set(kind,g);
     return g;
   }
+  /** A single dropped leaf, lying on the ground with its edges curled up. */
+  fallen(picture:string,variant:number,length:number):T.BufferGeometry{
+    const key=`fallen/${picture}/${variant}`,known=this.made.get(key);
+    if(known)return known;
+    const boxes=this.head.atlas[picture],[bx,by,bw,bh]=boxes[variant%boxes.length],[W,H]=this.head.size,half=length*bw/bh/2;
+    const pos:number[]=[],normal:number[]=[],uv:number[]=[],crown:number[]=[],offset:number[]=[];
+    for(const [s,t] of corners){
+      pos.push((t-.5)*length,Math.abs(s)*half*.42+t*t*length*.10,s*half);normal.push(-t*.2,1,-s*.4);
+      uv.push((bx+(s+1)/2*bw)/W,(by+(1-t)*bh)/H);crown.push(0,1,0,.94);offset.push(0,0,0,0);
+    }
+    const g=new T.BufferGeometry();
+    g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('normal',new T.Float32BufferAttribute(normal,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+    g.setAttribute('leafCrown',new T.Float32BufferAttribute(crown,4));g.setAttribute('leafOffset',new T.Float32BufferAttribute(offset,4));g.setIndex(halves);
+    this.made.set(key,g);
+    return g;
+  }
   /** Trunk and branches in one mesh. Branches borrow a patch of bark from the trunk's own texture. */
   wood(kind:CrownKind):T.BufferGeometry{
     const known=this.made.get(kind);
