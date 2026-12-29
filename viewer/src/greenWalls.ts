@@ -6,6 +6,7 @@ import { glow,glowLight } from './glow';
 import { random } from './materials';
 import { drift } from './planting';
 import type { LooseLeaf } from './plants';
+import { live } from './stage';
 
 // Ivy on a wall is two things: a dense mat with a photographed face, a hand deep and never
 // flat, and separate leaves and shoots that stand off it. The mat covers the wall from any
@@ -148,12 +149,13 @@ export function greenWall(name:string,faces:readonly WallFace[],nursery:Nursery,
     for(let j=0;j<n;j++){
       const lo=f.lo+(f.hi-f.lo)*j/n,hi=f.lo+(f.hi-f.lo)*(j+1)/n,mid=(lo+hi)/2,origin=new T.Vector3(f.axis==='x'?mid:f.line,f.bottom,f.axis==='x'?-f.line:-mid);
       const {mesh,keep}=nursery.clothe('ivy on a wall',nursery.plants.loose('ivy',leavesOn(f,skin,lo,hi,density,origin,r),seed+j),look),spray=new T.Group();
-      spray.add(mesh);spray.position.copy(origin);plants.add(spray);
+      // It comes and goes with the distance, so it must stay on the list of what is drawn.
+      spray.add(mesh);spray.position.copy(origin);plants.add(live(spray));
       trees.push({group:spray,leaves:mesh,detail(distance,budget){
         // Beyond this the mat alone looks the same.
         spray.visible=distance<22;
         keep(T.MathUtils.clamp(budget*(4.2/Math.max(.1,distance))**1.7,.16,budget));
-      },dispose(){mesh.geometry.dispose();mesh.material.dispose();mesh.customDepthMaterial?.dispose();}});
+      },dispose(){mesh.geometry.dispose();}});
     }
   });
   group.add(plants);

@@ -358,7 +358,11 @@ export function PlanView({l,design,mini=false,parkingView=false,compare=false,po
     if(!onPoint)return;const m=ref.current?.getScreenCTM();if(!m)return;
     const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(m.inverse());onPoint([p.x,p.y]);
   }
-  return <svg className={`planDrawing ${mini?'miniDrawing':''}`} aria-label={`${l.name} model plan, sheet-up orientation`} role="img" viewBox={bounds.join(' ')} onClick={click}>
+  const visitor=position&&<g transform={`translate(${position[0]} ${position[1]}) rotate(${yaw*180/Math.PI})`}>
+    <path className="heading" d="M 0 0 L -.72 1.64 Q 0 1.99 .72 1.64 Z"/>
+    <circle r={mini?.39:.23} className="you"/>
+  </g>;
+  const plan=<svg className={`planDrawing ${mini?'miniDrawing':''}`} aria-label={`${l.name} model plan, sheet-up orientation`} role="img" viewBox={bounds.join(' ')} onClick={click}>
     <g ref={ref} transform="scale(1 -1)">
       <Drawing l={l} mini={mini||!!overlay} rev={structureRevision()} parking={design.parking} yard={design.yard} trees={design.trees} greenWalls={design.greenWalls} furniture={design.furniture} roofFloor={design.roofFloor} stools={design.stools} glazing={design.glazing} southDining={design.southDining} southSetback={design.southSetback}
         northSofa={design.northSofa} chairLayout={design.chairLayout} coffeeGap={design.coffeeGap} centralTv={design.centralTv} tvHeight={design.tvHeight} glazingDrop={design.glazingDrop}
@@ -378,16 +382,17 @@ export function PlanView({l,design,mini=false,parkingView=false,compare=false,po
         {measure.map(([x,y],j)=><circle key={j} cx={x} cy={y} r=".12"/>)}
       </g>}
       {points.length===1&&<circle cx={points[0][0]} cy={points[0][1]} r=".15" className="measureDot"/>}
-      {position&&<g transform={`translate(${position[0]} ${position[1]}) rotate(${yaw*180/Math.PI})`}>
-        <path className="heading" d="M 0 0 L -.72 1.64 Q 0 1.99 .72 1.64 Z"/>
-        <circle r={mini?.39:.23} className="you"/>
-      </g>}
+      {!mini&&visitor}
     </g>
     {!mini&&<g transform={`translate(${bounds[0]+.30} ${bounds[1]+bounds[3]-.24})`} className="scaleBar">
       <path d="M0 -.20V0H2V-.20" fill="none" stroke="var(--cp-text)" strokeWidth=".055"/>
       <text x="2.16" y=".02" fill="var(--cp-text)" fontSize=".38">2 m</text>
     </g>}
   </svg>;
+  // The small map follows a walk. The visitor has a drawing of his own there, or every step would paint the whole plan again.
+  return mini?<div className="miniPlan">{plan}
+    <svg className="planDrawing miniDrawing whereabouts" viewBox={bounds.join(' ')} aria-hidden="true"><g transform="scale(1 -1)">{visitor}</g></svg>
+  </div>:plan;
 }
 export const floorTag=(id:string)=>({B:'B1',G:'G',F:'01',A:'02'})[id]??id;
 export const elevation=(l:Level)=>`${l.ffl>0?'+':''}${l.ffl.toFixed(2)} m${l.id==='A'&&!l.main?'*':''}`;

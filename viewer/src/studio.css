@@ -137,10 +137,14 @@ html[data-theme=dark] .app[data-appearance=studio]{
   .app[data-appearance=classic] .viewTools button{padding:4px;min-width:28px;min-height:30px}
   .app[data-appearance=classic] .joystick{width:54px;height:54px;bottom:4px;left:4px;padding:2px}
 }
+@media(max-width:620px) and (orientation:landscape){
+  /* A seat adds a tool. Narrower ones keep the row clear of the movement pad. */
+  .app[data-appearance=classic] .viewTools:has(.contextTools) button{min-width:26px;padding-inline:2px}
+}
 @container (max-width:720px){
   .app[data-appearance=classic][data-design=open] .viewport .joystick{bottom:56px}
   .app[data-appearance=classic]:has(.solarPanel,.parkingPanel,.heightsPanel,.stylesPanel) .viewTools{
-    --key:min(38px,calc((100cqw - 68px)/15));flex-flow:row nowrap;margin:0 4px;gap:2px;
+    --key:min(38px,calc((100cqw - 68px)/16));flex-flow:row nowrap;margin:0 4px;gap:2px;
   }
   .app[data-appearance=classic]:has(.solarPanel,.parkingPanel,.heightsPanel,.stylesPanel) .viewTools button{min-width:var(--key);min-height:34px;padding-inline:0}
   .app[data-appearance=classic]:has(.solarPanel,.parkingPanel,.heightsPanel,.stylesPanel) .viewTools span{display:none}
@@ -149,7 +153,7 @@ html[data-theme=dark] .app[data-appearance=studio]{
   .app[data-appearance=classic]:has(.solarPanel,.parkingPanel,.heightsPanel,.stylesPanel) .viewport .joystick{bottom:88px}
   .app[data-appearance=classic]:has(.solarPanel,.parkingPanel,.heightsPanel,.stylesPanel) .scene{height:calc(100% - 80px)}
   .app[data-appearance=classic]:has(.solarPanel,.parkingPanel,.heightsPanel,.stylesPanel) .marks{bottom:80px}
-  .app[data-appearance=classic]:has(.solarPanel,.parkingPanel,.heightsPanel,.stylesPanel) .viewTools{--key:min(38px,calc((100cqw - 12px)/9));flex-wrap:wrap}
+  .app[data-appearance=classic]:has(.solarPanel,.parkingPanel,.heightsPanel,.stylesPanel) .viewTools{--key:min(38px,calc((100cqw - 12px)/10));flex-wrap:wrap}
   .app[data-appearance=classic]:has(.solarPanel,.parkingPanel,.heightsPanel,.stylesPanel) .lightTools{flex-basis:100%;justify-content:center}
 }
 @media(max-height:420px) and (orientation:landscape){
@@ -214,7 +218,7 @@ html[data-theme=dark] .app[data-appearance=studio]{
 @container stage (min-width:640px){
   .app[data-appearance=studio] .viewTools:not(:has(.contextTools)) .lightChoices .solarButton span{display:inline}
 }
-.app[data-appearance=studio] .lightTools .realityButton{order:1}
+.app[data-appearance=studio] .lightTools :is(.realityButton,.breezeButton){order:1}
 .app[data-appearance=studio] .lightTools::before{content:"";order:1;height:18px;width:1px;background:var(--hairline)}
 .app[data-appearance=studio] .lightTools .realityButton[aria-pressed=true]{background:var(--cp-text);color:var(--paper)}
 .app[data-appearance=studio] .lightTools .realityButton[aria-pressed=true]:focus-visible{outline-color:var(--paper)}
@@ -284,7 +288,7 @@ html[data-theme=dark] .app[data-appearance=studio]{
   color:var(--print);background:color-mix(in srgb,var(--shade) 32%,transparent);border-color:var(--photo-edge);
 }
 .app[data-appearance=studio] .miniHead{display:none}
-.app[data-appearance=studio] .mini .miniDrawing{height:100%!important;margin:0}
+.app[data-appearance=studio] .miniPlan,.app[data-appearance=studio] .mini .miniDrawing{height:100%!important;margin:0}
 .app[data-appearance=studio] .mini:hover:enabled{border-color:var(--print);background:color-mix(in srgb,var(--shade) 70%,transparent)}
 .app[data-appearance=studio] .mini :is(.plot,.slab,.wet,.fixture,.tread,.diningTop){fill:none}
 .app[data-appearance=studio] .mini :is(.wall,.lowWall,.window){fill:var(--print)}
@@ -535,12 +539,12 @@ html[data-theme=dark] .app[data-appearance=studio]{
   .app[data-appearance=studio] .parkingPanel .kitchenTitle{position:sticky;top:0;z-index:1;background:var(--paper);padding-top:4px}
 }
 @container stage (max-width:1000px){
-  .app[data-appearance=studio] .measureTools span,.app[data-appearance=studio] .realityButton:not([aria-pressed=true]) span{display:none}
+  .app[data-appearance=studio] :is(.measureTools,.breezeButton) span,.app[data-appearance=studio] .realityButton:not([aria-pressed=true]) span{display:none}
   .locationTitle{left:calc(var(--edge) + 80px);max-width:calc(100% - 2 * var(--edge) - 318px)}
   .app[data-appearance=studio] .viewport button.mini{width:64px;height:76px}
 }
 @container stage (max-width:820px){
-  .app[data-appearance=studio] .lightTools .realityButton[aria-pressed=true] span{display:none}
+  .app[data-appearance=studio] .lightTools :is(.realityButton,.breezeButton)[aria-pressed=true] span{display:none}
   .app[data-appearance=studio] .viewport button.mini{display:none!important}
   .locationTitle{left:var(--edge);max-width:calc(100% - 2 * var(--edge) - 238px);gap:12px}
   .floorStack button{height:35px;padding-inline:6px}
@@ -568,6 +572,13 @@ html[data-theme=dark] .app[data-appearance=studio]{
 @container stage (max-width:500px){
   .app[data-appearance=studio] .lightTools .lightChoices button[aria-pressed=true] span{display:none}
   .app[data-appearance=studio] .viewport .viewTools{--tool:clamp(26px,calc((100cqw - 68px)/9),36px)}
+  /* A tenth tool would make all of them too narrow to tap. The wind has a place of its own below. */
+  .app[data-appearance=studio] .viewport .lightTools{overflow:visible}
+  .app[data-appearance=studio] .viewTools .lightTools .breezeButton{
+    position:absolute;top:calc(100% + 8px);left:0;width:calc(var(--tool) + 6px);height:calc(var(--tool) + 6px);padding:0;
+    border-radius:12px;background:var(--cp-panel-strong);box-shadow:0 1px 4px color-mix(in srgb,var(--shade) 10%,transparent);
+  }
+  .app[data-appearance=studio] .viewTools .lightTools .breezeButton[aria-pressed=true]{background:var(--cp-accent);color:var(--cp-accent-fg)}
 }
 @container stage (max-width:350px){
   .app[data-appearance=studio] .viewTools .sceneTools button{padding-inline:3px}
@@ -597,9 +608,9 @@ html[data-theme=dark] .app[data-appearance=studio]{
   }
   .app[data-appearance=studio][data-design=open] .viewport .viewTools{
     display:flex;flex-flow:row nowrap;align-items:center;justify-content:safe center;
-    --tool:min(36px,calc((100cqw - 40px)/var(--slots,13)));inset:auto 0 0;height:var(--strip);gap:2px;pointer-events:auto;overflow-x:auto;scrollbar-width:thin;
+    --tool:min(36px,calc((100cqw - 40px)/var(--slots,14)));inset:auto 0 0;height:var(--strip);gap:2px;pointer-events:auto;overflow-x:auto;scrollbar-width:thin;
   }
-  .app[data-appearance=studio][data-design=open] .viewport .viewTools:has(.contextTools){--slots:14;gap:0}
+  .app[data-appearance=studio][data-design=open] .viewport .viewTools:has(.contextTools){--slots:15;gap:0}
   .app[data-appearance=studio][data-design=open] .viewport .viewTools :is(.sceneTools,.focusMode){
     position:static;translate:none;background:none;box-shadow:none;padding:0;gap:0;flex:none;
   }
@@ -614,6 +625,7 @@ html[data-theme=dark] .app[data-appearance=studio]{
   .app[data-appearance=studio][data-design=open] .viewTools .lightTools{order:-2}
   .app[data-appearance=studio][data-design=open] .viewTools .measureTools{order:-1}
   .app[data-appearance=studio][data-design=open] .viewTools .lightTools::before{display:none}
+  .app[data-appearance=studio][data-design=open] .viewTools .lightTools .breezeButton{position:static;height:auto;background:none;box-shadow:none}
   .app[data-appearance=studio][data-design=open] .locationTitle{right:var(--edge);max-width:none}
   .app[data-appearance=studio][data-design=open] .viewport .measureDock{bottom:auto;top:6px}
 }
@@ -621,7 +633,7 @@ html[data-theme=dark] .app[data-appearance=studio]{
   /* Keep lighting and measuring together; navigation wraps instead of shrinking the tap targets. */
   .app[data-appearance=studio][data-design=open]>.viewport{--strip:80px}
   .app[data-appearance=studio][data-design=open] .viewport .viewTools{
-    --tool:calc((100cqw - 12px)/8);flex-wrap:wrap;align-content:center;gap:0;
+    --tool:calc((100cqw - 12px)/9);flex-wrap:wrap;align-content:center;gap:0;
   }
 }
 @container stage (max-height:390px){

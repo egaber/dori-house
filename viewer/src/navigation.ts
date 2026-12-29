@@ -478,6 +478,7 @@ export function walkLimits({stools,glazing,southDining=sketch||mainPlan?'entry':
   paths.floors=new Map(paths.floors).set('G',gardenFloor(paths.floors.get('G')!,yard));
   return {...paths,garden:limits,benches:seatsFor(entry),stature:(choices.personHeight??defaultHeights.personHeight)/100};
 }
+export type WalkLimits=ReturnType<typeof walkLimits>;
 let defaultLimits=walkLimits(initialDesign);
 const limitsNow=()=>{ensureNavigation();return defaultLimits;};
 export function clearAt(x:number,y:number,h:number,limits=limitsNow()) {
@@ -516,6 +517,17 @@ export function tryStep(p:Pose,x:number,y:number,barrier?:Rect,limits=limitsNow(
   }
   if(!Number.isFinite(best)||head-best<limits.stature||!clearAt(x,y,best,limits))return;
   return {x,y,h:best,id};
+}
+/** The floor or tread under one foot, near the height the walker is at. */
+export function footing(x:number,y:number,h:number,limits=limitsNow()){
+  let best=-Infinity;
+  const consider=(v:number)=>{if(v<=h+.38&&v>=h-.38&&v>best)best=v;};
+  for(const l of levels)if(Math.abs(h-l.ffl)<.38&&limits.floors.get(l.id)!.some(t=>inside(t.r,x-l.offset[0],y-l.offset[1])))consider(l.ffl);
+  for(const s of stairs){
+    if(h<byId[s.lower].ffl-.4||h>byId[s.upper].ffl+.4)continue;
+    for(const t of s.steps)if(onTread(t,x,y))consider(t.h);
+  }
+  return Number.isFinite(best)?best:h;
 }
 export function move(p:Pose,dx:number,dy:number,barrier?:Rect,limits=limitsNow()):Pose {
   const n=Math.max(1,Math.ceil(Math.hypot(dx,dy)/.055));

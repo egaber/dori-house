@@ -231,7 +231,7 @@ export function buildGardenFront(l:Level,p:Palette,initial:Arrangement&GroundOpt
     if(l.central&&(!!design.centralTv!==centralTv||design.tvHeight!==tvHeight))select(selected,undefined,{...design,centralTv,tvHeight});
   }
   select(initial.glazing??'plan',initial.worktopWindow,initial);
-  return {full,cut,select,selectTv,position};
+  return {full,cut,select,selectTv,position,get slider(){return panels.get(selected)?.slider;}};
 }
 export function buildSouthPanels(walls:Wall[],p:Palette,skin?:Envelope){
   return walls.flatMap(w=>w.gaps.filter(g=>g.slider).map(g=>slidingPanel(w,g,p,`South slider ${g.id}`,skin)));

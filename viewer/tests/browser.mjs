@@ -40,7 +40,8 @@ async function open(options={},fallback=false,query=options.isMobile?'?plan=plac
 }
 async function renders(page,name){
   await page.evaluate(()=>new Promise(done=>{
-    let frames=document.querySelector('main').dataset.quality==='insane'?8:2;
+    // Insane Reality is compared when the picture has come to rest: a sixth of a second, then 24 samples.
+    let frames=document.querySelector('main').dataset.quality==='insane'?40:2;
     function next(){if(--frames)requestAnimationFrame(next);else done();}
     requestAnimationFrame(next);
   }));

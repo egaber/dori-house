@@ -1,7 +1,9 @@
 import * as T from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { breeze } from './breeze';
 import { glow,glowLight } from './glow';
 import { random } from './materials';
+import type { Litter } from './planting';
 import { bakeHerbs,bakeLeaves,leafIndices,type CrownKind,type HerbKind,type PlantLibrary } from './plants';
 
 // One wind for the whole garden. Gusts cross it from the west, trees bend with the
@@ -29,13 +31,18 @@ export interface LeafLook {
   gloss:number;
   tint?:[number,number,number];
 }
-const crownUniforms=(size:number,count:number)=>({leafKeep:{value:1},leafGrow:{value:1},leafSize:{value:size},leafCount:{value:count}});
-type CrownUniforms=ReturnType<typeof crownUniforms>;
+// All plants share one material. With one for each of them, the renderer would load a hundred materials
+// in every frame. What differs between two plants comes in attributes that hold one value for a whole
+// draw call: which of the leaves to draw, the light that comes through them, and their colour and gloss.
+type Four=[number,number,number,number];
+const slot={form:13,sun:14,face:15};
+const give=(r:T.WebGLRenderer,at:number,v:Four)=>(r.getContext() as WebGL2RenderingContext).vertexAttrib4f(at,...v);
 
 // Petioles follow the scaled tree. The leaf itself keeps its true shape and size.
 const crownVertex={declare:/* glsl */`
 attribute vec4 leafOffset, leafCrown;
-uniform float leafKeep, leafGrow, leafSize, leafCount;
+// The share of the leaves to draw, how much larger they are in return, the longest leaf, and the number of all leaves.
+layout(location = ${slot.form}) in vec4 leafForm;
 mat3 leafFrame() {
   return mat3(normalize(modelMatrix[0].xyz),normalize(modelMatrix[1].xyz),normalize(modelMatrix[2].xyz));
 }
@@ -43,8 +50,8 @@ float leafHue() { return leafOffset.w; }
 `,place:/* glsl */`
 mat3 leafTurn = leafFrame();
 vec4 leafWorld = modelMatrix*vec4(position,1.);
-float leafRank = floor(float(gl_VertexID)/6.)/leafCount;
-float leafScale = leafSize*leafGrow*clamp((leafKeep-leafRank)/(leafKeep*.06),0.,1.);
+float leafRank = floor(float(gl_VertexID)/6.)/leafForm.w;
+float leafScale = leafForm.z*leafForm.y*clamp((leafForm.x-leafRank)/(leafForm.x*.06),0.,1.);
 vec3 leafReach = leafTurn*leafOffset.xyz*leafScale;
 float restless = leafOffset.w*3.7+dot(leafWorld.xyz,vec3(7.1,5.3,6.7));
 float gusty = breezeGust(leafWorld.xz);
@@ -77,43 +84,54 @@ const project=/* glsl */`
 vec4 mvPosition = viewMatrix*leafWorld;
 gl_Position = projectionMatrix*mvPosition;
 `;
+/** Plants know how much sky each leaf sees. The picture's own occlusion may add only this much to it. */
+export const ownShade='gl_FragColor.a = .25;';
 function replace(shader:string,from:string,to:string){
   if(!shader.includes(from))throw new Error(`Foliage shader: ${from} is missing`);
   return shader.replace(from,()=>to);
 }
 const chunk=(name:string)=>`#include <${name}>`;
 
-function leafMaterial(map:T.Texture,name:string,look:LeafLook,uniforms?:CrownUniforms){
-  const m=new T.MeshStandardMaterial({name,map,roughness:look.gloss,side:T.DoubleSide,alphaTest:.42,alphaToCoverage:true}),{declare,place}=uniforms?crownVertex:herbVertex;
-  // Soft leaf edges set how many samples they cover. Keep the picture itself opaque, or the page shines through.
-  Object.assign(m,{blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.ZeroFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor});
+type LeafKind='leaves'|'herbs';
+const leafVertex={leaves:crownVertex,herbs:herbVertex};
+function leafMaterial(map:T.Texture,kind:LeafKind){
+  const m=new T.MeshStandardMaterial({name:kind==='leaves'?'Leaves':'Low plants',map,roughness:.6,side:T.DoubleSide,alphaTest:.42}),{declare,place}=leafVertex[kind];
   m.onBeforeCompile=s=>{
-    Object.assign(s.uniforms,windUniforms(),glow,uniforms,{through:{value:new T.Vector3(...look.through)},pale:{value:look.pale},tint:{value:new T.Vector3(...look.tint??[1,1,1])}});
-    let v=replace(s.vertexShader,chunk('common'),`${chunk('common')}\n${wind}\n${declare}\nvarying vec3 vCrown, vPlace;\nvarying vec2 vLeaf;`);
+    Object.assign(s.uniforms,windUniforms(),glow);
+    let v=replace(s.vertexShader,chunk('common'),`${chunk('common')}\n${wind}\n${declare}
+      // Light through the leaf, and how pale it is below. Then its tint and its gloss.
+      layout(location = ${slot.sun}) in vec4 leafSun;
+      layout(location = ${slot.face}) in vec4 leafFace;
+      varying vec3 vCrown, vPlace;
+      varying vec2 vLeaf;
+      varying vec4 vSun, vFace;`);
     v=replace(v,chunk('defaultnormal_vertex'),'vec3 transformedNormal = mat3(viewMatrix)*(leafFrame()*objectNormal);');
     v=replace(v,chunk('begin_vertex'),`${place}
       vec3 transformed = vec3(position);
       vCrown = (viewMatrix*vec4(leafTurn*leafCrown.xyz,0.)).xyz;
       vLeaf = vec2(leafCrown.w,leafHue());
       // No lantern shines down into a lightwell.
-      vPlace = vec3(leafWorld.x,leafWorld.y<-.5?9.:leafHeight,leafWorld.z);`);
+      vPlace = vec3(leafWorld.x,leafWorld.y<-.5?9.:leafHeight,leafWorld.z);
+      vSun = leafSun;
+      vFace = leafFace;`);
     v=replace(v,chunk('project_vertex'),project);
     s.vertexShader=replace(v,chunk('worldpos_vertex'),'vec4 worldPosition = leafWorld;');
     let f=replace(s.fragmentShader,chunk('common'),`${chunk('common')}
       varying vec3 vCrown, vPlace;
       varying vec2 vLeaf;
-      uniform vec3 through, tint;
-      uniform float pale, glowPower;
+      varying vec4 vSun, vFace;
+      uniform float glowPower;
       uniform sampler2D glowMap;`);
     f=replace(f,chunk('map_fragment'),/* glsl */`
       vec4 leaf = texture2D(map,vMapUv);
       vec2 px = vMapUv*vec2(textureSize(map,0)), sx = dFdx(px), sy = dFdy(px);
       // Small leaves would thin out in the mipmaps. Keep the area they cover.
       leaf.a *= 1.+.24*max(0.,.5*log2(max(dot(sx,sx),dot(sy,sy))));
-      vec3 upper = leaf.rgb*(1.+.26*vLeaf.y)*mix(vec3(1.),vec3(1.16,1.04,.72),max(0.,vLeaf.y*vLeaf.y*vLeaf.y))*tint;
-      vec3 lower = mix(upper*vec3(1.06,1.05,1.10),vec3(dot(upper,vec3(.4,.5,.1)))*vec3(1.45,1.55,1.45)+.02,pale);
+      vec3 upper = leaf.rgb*(1.+.26*vLeaf.y)*mix(vec3(1.),vec3(1.16,1.04,.72),max(0.,vLeaf.y*vLeaf.y*vLeaf.y))*vFace.rgb;
+      vec3 lower = mix(upper*vec3(1.06,1.05,1.10),vec3(dot(upper,vec3(.4,.5,.1)))*vec3(1.45,1.55,1.45)+.02,vSun.a);
       diffuseColor *= vec4(gl_FrontFacing?upper:lower,leaf.a);
     `);
+    f=replace(f,chunk('roughnessmap_fragment'),'float roughnessFactor = vFace.a;');
     f=replace(f,chunk('normal_fragment_begin'),`${chunk('normal_fragment_begin')}
       vec3 leafFace = normal;
       normal = normalize(leafFace+.62*normalize(vCrown));
@@ -122,33 +140,35 @@ function leafMaterial(map:T.Texture,name:string,look:LeafLook,uniforms?:CrownUni
     f=replace(f,chunk('lights_fragment_begin'),/* glsl */`${chunk('lights_fragment_begin')}
       #if NUM_DIR_LIGHTS > 0
         // The sun behind this leaf shines through it.
-        reflectedLight.directDiffuse += directLight.color*max(0.,-dot(leafFace,directLight.direction))*upper*through*RECIPROCAL_PI;
+        reflectedLight.directDiffuse += directLight.color*max(0.,-dot(leafFace,directLight.direction))*upper*vSun.rgb*RECIPROCAL_PI;
         // Sunlight handed on from leaf to leaf keeps the inside of the crown green instead of black.
-        reflectedLight.directDiffuse += directionalLights[0].color*upper*through*(.055+.17*vLeaf.x)*RECIPROCAL_PI;
+        reflectedLight.directDiffuse += directionalLights[0].color*upper*vSun.rgb*(.055+.17*vLeaf.x)*RECIPROCAL_PI;
       #endif
       ${glowLight('vPlace','exp(-2.2*max(0.,vPlace.y))')}
     `);
-    s.fragmentShader=replace(f,chunk('aomap_fragment'),/* glsl */`
+    f=replace(f,chunk('aomap_fragment'),/* glsl */`
       float openSky = mix(.26,1.,vLeaf.x);
       reflectedLight.indirectDiffuse *= openSky;
       reflectedLight.indirectSpecular *= openSky*openSky;
     `);
+    s.fragmentShader=replace(f,chunk('opaque_fragment'),`${chunk('opaque_fragment')}\n${ownShade}`);
   };
-  m.customProgramCacheKey=()=>uniforms?'garden leaves':'garden herbs';
+  m.customProgramCacheKey=()=>`garden ${kind}`;
   return m;
 }
-function leafShadow(map:T.Texture,uniforms?:CrownUniforms){
-  const m=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,map,alphaTest:.42,side:T.DoubleSide}),{declare,place}=uniforms?crownVertex:herbVertex;
+function leafShadow(map:T.Texture,kind:LeafKind){
+  const m=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,map,alphaTest:.42,side:T.DoubleSide}),{declare,place}=leafVertex[kind];
   m.onBeforeCompile=s=>{
-    Object.assign(s.uniforms,windUniforms(),uniforms);
+    Object.assign(s.uniforms,windUniforms());
     s.vertexShader=replace(replace(replace(s.vertexShader,chunk('common'),`${chunk('common')}\n${wind}\n${declare}`),
       chunk('begin_vertex'),`${place}\nvec3 transformed = vec3(position);`),chunk('project_vertex'),project);
   };
-  m.customProgramCacheKey=()=>uniforms?'garden leaf shadows':'garden herb shadows';
+  m.customProgramCacheKey=()=>`shadows of garden ${kind}`;
   return m;
 }
 /** Bends any material with the wind, in step with the leaves around it. */
 export function swaying<M extends T.Material>(m:M,key:string){
+  m.userData.sways=true;
   m.onBeforeCompile=s=>{
     Object.assign(s.uniforms,windUniforms());
     s.vertexShader=replace(replace(s.vertexShader,chunk('common'),`${chunk('common')}\n${wind}`),chunk('begin_vertex'),/* glsl */`
@@ -204,11 +224,38 @@ export interface Tree {
   dispose():void;
 }
 export interface HerbSpot {x:number;y:number;size:number;turn:number;hue?:number;stretch?:number;level?:number}
+/** Position and size of each copy, then its turn, hue and stretch. */
+function planted(spots:HerbSpot[]){
+  const at=new Float32Array(spots.length*4),turn=new Float32Array(spots.length*4);
+  spots.forEach((s,i)=>{at.set([s.x,s.level??-.045,-s.y,s.size],i*4);turn.set([Math.cos(s.turn),Math.sin(s.turn),s.hue??0,s.stretch??1],i*4);});
+  return {at,turn};
+}
+/** The room that copies of this plant take up. The renderer sees only the first of them. */
+function extent(source:T.BufferGeometry,spots:HerbSpot[],bounds=new T.Box3()){
+  const {center,radius}=source.boundingSphere??(source.computeBoundingSphere(),source.boundingSphere!),reach=center.length()+radius,spot=new T.Vector3();
+  for(const {x,y,size,stretch=1,level=0} of spots){
+    const r=reach*size*Math.max(1,stretch)+.1;
+    bounds.expandByPoint(spot.set(x-r,level-r,-y-r)).expandByPoint(spot.set(x+r,level+r,-y+r));
+  }
+  return bounds;
+}
+function enclose(g:T.BufferGeometry,box:T.Box3){g.boundingBox=box;g.boundingSphere=box.getBoundingSphere(new T.Sphere());}
 export class Nursery {
   private barks=new Map<string,T.MeshStandardMaterial>();
   private woodShadow=swaying(new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking}),'bark shadow');
   private harvest=new Map<Fruit,T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>>();
-  constructor(readonly plants:PlantLibrary,readonly atlas:T.Texture,private bark:BarkMaps){}
+  private paints:Record<LeafKind,{seen:T.MeshStandardMaterial;shadow:T.MeshDepthMaterial}>;
+  constructor(readonly plants:PlantLibrary,readonly atlas:T.Texture,private bark:BarkMaps){
+    const paint=(kind:LeafKind)=>({seen:leafMaterial(atlas,kind),shadow:leafShadow(atlas,kind)});
+    this.paints={leaves:paint('leaves'),herbs:paint('herbs')};
+  }
+  /** A mesh in the shared leaf material that looks its own way. */
+  private green(kind:LeafKind,name:string,g:T.BufferGeometry,{through,pale,gloss,tint=[1,1,1]}:LeafLook){
+    const {seen,shadow}=this.paints[kind],m=new T.Mesh(g,seen),sun:Four=[...through,pale],face:Four=[...tint,gloss];
+    m.name=name;m.castShadow=m.receiveShadow=true;m.customDepthMaterial=shadow;
+    m.onBeforeRender=r=>{give(r,slot.sun,sun);give(r,slot.face,face);};
+    return m;
+  }
   private wood(kind:keyof BarkMaps){
     let m=this.barks.get(kind);
     if(!m){
@@ -224,16 +271,17 @@ export class Nursery {
     const g=new T.BufferGeometry(),{leaves:count,longest}=source.userData as {leaves:number;longest:number};
     for(const [name,a] of Object.entries(source.attributes))g.setAttribute(name,a);
     g.setIndex(source.index);g.boundingSphere=source.boundingSphere;g.boundingBox=source.boundingBox;g.userData=source.userData;
-    const live=crownUniforms(longest,count),shade=crownUniforms(longest,count),mesh=new T.Mesh(g,leafMaterial(this.atlas,`Leaves, ${id}`,look,live));
-    mesh.name=`Leaves, ${id}`;mesh.castShadow=mesh.receiveShadow=true;
+    const seen:Four=[1,1,longest,count],few:Four=[...seen],mesh=this.green('leaves',`Leaves, ${id}`,g,look),dress=mesh.onBeforeRender;
+    const draw=(r:T.WebGLRenderer,form:Four)=>{give(r,slot.form,form);g.setDrawRange(0,Math.ceil(count*form[0])*leafIndices);};
+    // Shadows and mirror images are blurred. Fewer, larger leaves look the same in them.
+    mesh.onBeforeRender=(r,scene,camera,...rest)=>{dress.call(mesh,r,scene,camera,...rest);draw(r,camera.userData.coarse?few:seen);};
+    mesh.onBeforeShadow=r=>draw(r,few);
     // A photograph has to hold every triangle of the garden at once.
-    mesh.userData.bake=()=>{const share=Math.min(.36,live.leafKeep.value*.7);return bakeLeaves(g,share,share**-.44,mesh.matrixWorld);};
-    mesh.customDepthMaterial=leafShadow(this.atlas,shade);
-    const set=(u:CrownUniforms,keep:number)=>{u.leafKeep.value=keep;u.leafGrow.value=keep**-.44;};
+    mesh.userData.bake=()=>{const share=Math.min(.36,seen[0]*.7);return bakeLeaves(g,share,share**-.44,mesh.matrixWorld);};
+    const set=(form:Four,keep:number)=>{form[0]=keep;form[1]=keep**-.44;};
     return {mesh,keep(share:number){
       share=Math.max(share,least);
-      set(live,share);set(shade,Math.min(share,.42));
-      g.setDrawRange(0,Math.ceil(count*share)*leafIndices);
+      set(seen,share);set(few,Math.min(share,.42));
     }};
   }
   private fruit(kind:Fruit,crown:CrownKind){
@@ -277,7 +325,7 @@ export class Nursery {
         const share=T.MathUtils.clamp(budget*(near/Math.max(.1,distance))**1.7,.16,budget);
         for(const a of all)a.keep(share);
       },
-      dispose(){for(const {mesh} of all){mesh.geometry.dispose();mesh.material.dispose();mesh.customDepthMaterial!.dispose();}},
+      dispose(){for(const {mesh} of all)mesh.geometry.dispose();},
     };
   }
   /** Leaves on something other than a plant. `keep` draws only a share of them. */
@@ -288,26 +336,45 @@ export class Nursery {
     return this.place(id,new T.Vector3(x,c.trunk?-.16:-.05,-y),new T.Vector3(w,height/c.height,w),turn);
   }
   bed(kind:HerbKind,spots:HerbSpot[]){return this.copies(`Bed of ${kind}`,this.plants.herb(kind),herbs[kind],spots);}
-  /** Leaves dropped on the lawn and the paving. */
-  litter(picture:string,variant:number,length:number,tint:[number,number,number],spots:HerbSpot[]){
-    const m=this.copies(`Fallen leaves, ${picture}`,this.plants.fallen(picture,variant,length),{through:[1,1,.6],pale:0,gloss:.8,tint},spots);
-    m.castShadow=false;
+  /** Leaves dropped on the lawn and the paving: a few of each kind, so all of them share one mesh. */
+  litter(kinds:readonly Litter[]){
+    const heaps=kinds.flatMap(({picture,length,tint,spots})=>[0,1].map(v=>{
+      const some=spots.filter((_,i)=>i%2===v);
+      return {source:this.plants.fallen(picture,v,length),tint,spots:some,...planted(some)};
+    }));
+    const look:LeafLook={through:[1,1,.6],pale:0,gloss:.8},g=new T.BufferGeometry(),bounds=new T.Box3(),index:number[]=[];
+    const names=Object.keys(heaps[0].source.attributes),corners=Object.fromEntries([...names,'herbAt','herbTurn','leafFace'].map(n=>[n,[] as number[]]));
+    let first=0;
+    for(const {source,tint,spots,at,turn} of heaps){
+      const n=source.attributes.position.count;
+      extent(source,spots,bounds);
+      for(let k=0;k<at.length;k+=4){
+        for(let i=0;i<n;i++){
+          for(const name of names){const a=source.attributes[name];for(let c=0;c<a.itemSize;c++)corners[name].push(a.getComponent(i,c));}
+          corners.herbAt.push(...at.subarray(k,k+4));corners.herbTurn.push(...turn.subarray(k,k+4));corners.leafFace.push(...tint,look.gloss);
+        }
+        for(const i of source.index!.array)index.push(first+i);
+        first+=n;
+      }
+    }
+    for(const [name,values] of Object.entries(corners))g.setAttribute(name,new T.Float32BufferAttribute(values,values.length/first));
+    g.setIndex(index);enclose(g,bounds);
+    const m=this.green('herbs','Fallen leaves',g,look);
+    m.castShadow=false;m.userData.bake=()=>mergeGeometries(heaps.map(h=>bakeHerbs(h.source,h.at,h.turn)));
     return m;
   }
   private copies(name:string,source:T.BufferGeometry,look:LeafLook,spots:HerbSpot[]){
-    const g=new T.InstancedBufferGeometry(),at=new Float32Array(spots.length*4),turn=new Float32Array(spots.length*4);
+    const g=new T.InstancedBufferGeometry(),{at,turn}=planted(spots);
     for(const [name,a] of Object.entries(source.attributes))g.setAttribute(name,a);
     g.setIndex(source.index);
-    spots.forEach((s,i)=>{at.set([s.x,s.level??-.045,-s.y,s.size],i*4);turn.set([Math.cos(s.turn),Math.sin(s.turn),s.hue??0,s.stretch??1],i*4);});
     g.setAttribute('herbAt',new T.InstancedBufferAttribute(at,4));g.setAttribute('herbTurn',new T.InstancedBufferAttribute(turn,4));
-    g.instanceCount=spots.length;
-    const m=new T.Mesh(g,leafMaterial(this.atlas,name,look));
-    m.name=name;m.castShadow=m.receiveShadow=true;m.frustumCulled=false;m.userData.bake=()=>bakeHerbs(source,at,turn);
-    m.customDepthMaterial=leafShadow(this.atlas);
+    g.instanceCount=spots.length;enclose(g,extent(source,spots));
+    const m=this.green('herbs',name,g,look);
+    m.userData.bake=()=>bakeHerbs(source,at,turn);
     return m;
   }
   dispose(){
-    for(const m of [...this.barks.values(),this.woodShadow])m.dispose();
+    for(const m of [...this.barks.values(),this.woodShadow,...Object.values(this.paints).flatMap(p=>[p.seen,p.shadow])])m.dispose();
     for(const {geometry,material} of this.harvest.values()){geometry.dispose();material.dispose();}
   }
 }

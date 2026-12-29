@@ -2,6 +2,7 @@ import * as T from 'three';
 import type { Rect } from './plan';
 import type { daylight } from './daylight';
 import { waterHeight } from './poolWater';
+import { coarse } from './stage';
 
 const basin=(r:Rect)=>new T.Box3(new T.Vector3(r.x,waterHeight,-r.Y),new T.Vector3(r.X,waterHeight,-r.y));
 type Panes=ReturnType<typeof daylight>['panes'];
@@ -17,7 +18,8 @@ export class Reflection {
     this.uniforms.reflectedScene.value=null;
     this.uniforms.reflectedPlane.value.set(0,0,0,0);
   }
-  capture(r:T.WebGLRenderer,scene:T.Scene,eye:T.PerspectiveCamera,mirror:T.PerspectiveCamera,plane:T.Plane,edge:number){
+  /** On the move the image is a little wider than the view, because it has to do for some frames after this one. */
+  capture(r:T.WebGLRenderer,scene:T.Scene,eye:T.PerspectiveCamera,mirror:T.PerspectiveCamera,plane:T.Plane,edge:number,moving:boolean){
     const distance=plane.distanceToPoint(eye.position);
     if(Math.abs(distance)<.08)return;
     if(distance<0)plane.negate();
@@ -26,20 +28,20 @@ export class Reflection {
     mirror.up.set(0,1,0).applyQuaternion(eye.quaternion).reflect(n);
     mirror.lookAt(eye.getWorldDirection(new T.Vector3()).reflect(n).add(mirror.position));
     mirror.layers.mask=eye.layers.mask;
-    mirror.updateMatrixWorld();
-    mirror.projectionMatrix.copy(eye.projectionMatrix);
+    coarse(mirror,moving).updateMatrixWorld();
+    const e=mirror.projectionMatrix.copy(eye.projectionMatrix).elements;
+    if(moving){e[0]*=.88;e[5]*=.88;}
+    mirror.projectionMatrixInverse.copy(mirror.projectionMatrix).invert();
 
     // Put the near plane just beyond the reflecting surface. The mirrored
     // camera may itself be inside a wall or below the bottom of the pool.
     const clip=plane.clone();clip.constant-=.05;clip.applyMatrix4(mirror.matrixWorldInverse);
     const c=new T.Vector4(clip.normal.x,clip.normal.y,clip.normal.z,clip.constant);
-    const q=new T.Vector4(Math.sign(c.x),Math.sign(c.y),1,1).applyMatrix4(eye.projectionMatrixInverse);
+    const q=new T.Vector4(Math.sign(c.x),Math.sign(c.y),1,1).applyMatrix4(mirror.projectionMatrixInverse);
     if(c.dot(q)<.001)return;
     c.multiplyScalar(2/c.dot(q));
-    const e=mirror.projectionMatrix.elements;
     e[2]=c.x;e[6]=c.y;e[10]=c.z+1;e[14]=c.w;
     mirror.projectionMatrixInverse.copy(mirror.projectionMatrix).invert();
-    this.target.samples=edge>=768?Math.min(2,r.capabilities.maxSamples):0;
     this.target.setSize(Math.max(1,Math.round(edge*Math.min(eye.aspect,1))),Math.max(1,Math.round(edge*Math.min(1/eye.aspect,1))));
     r.setRenderTarget(this.target);r.render(scene,mirror);
     this.uniforms.reflectedView.value.multiplyMatrices(mirror.projectionMatrix,mirror.matrixWorldInverse);
@@ -54,7 +56,7 @@ export class PoolMirror {
   private image=new Reflection();
   private camera=new T.PerspectiveCamera();
   /** `unseen` is left out of the reflection: furniture deep inside the house costs more than it shows. */
-  render(r:T.WebGLRenderer,scene:T.Scene,eye:T.PerspectiveCamera,pools:Rect[],edge:number,unseen:T.Object3D[]=[]){
+  render(r:T.WebGLRenderer,scene:T.Scene,eye:T.PerspectiveCamera,pools:Rect[],edge:number,moving=false,unseen:T.Object3D[]=[]){
     this.image.clear();
     if(eye.position.y<=waterHeight)return;
     eye.updateMatrixWorld();
@@ -62,7 +64,7 @@ export class PoolMirror {
     if(!pools.some(p=>frustum.intersectsBox(basin(p))))return;
     const previous=r.getRenderTarget(),hidden=unseen.filter(o=>o.visible);
     for(const o of hidden)o.visible=false;
-    try{this.image.capture(r,scene,eye,this.camera,new T.Plane(new T.Vector3(0,1,0),-waterHeight),edge);}
+    try{this.image.capture(r,scene,eye,this.camera,new T.Plane(new T.Vector3(0,1,0),-waterHeight),edge,moving);}
     finally{
       r.setRenderTarget(previous);
       for(const o of hidden)o.visible=true;
@@ -77,7 +79,7 @@ export class Reflections {
   readonly glass=new Reflection();
   private camera=new T.PerspectiveCamera();
   clear(){this.glass.clear();}
-  render(r:T.WebGLRenderer,scene:T.Scene,eye:T.PerspectiveCamera,panes:Panes,moving:boolean){
+  render(r:T.WebGLRenderer,scene:T.Scene,eye:T.PerspectiveCamera,panes:Panes,edge:number,moving=false){
     // One plane covers all coplanar leaves even when a sliding panel moves.
     this.clear();
     eye.updateMatrixWorld();
@@ -93,7 +95,7 @@ export class Reflections {
     }
     const previous=r.getRenderTarget();
     try{
-      if(facade)this.glass.capture(r,scene,eye,this.camera,facade,moving?448:1280);
+      if(facade)this.glass.capture(r,scene,eye,this.camera,facade,edge,moving);
     }finally{r.setRenderTarget(previous);}
   }
   dispose(){this.glass.dispose();}

@@ -13,7 +13,8 @@
     "test:costs": "node tests/costs.mjs",
     "test:photo": "node tests/photo.mjs",
     "test:site": "node tests/site.mjs",
-    "test:garden": "node tests/garden.mjs"
+    "test:garden": "node tests/garden.mjs",
+    "test:motion": "node tests/motion.mjs"
   },
   "dependencies": {
     "lucide-react": "0.468.0",

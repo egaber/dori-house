@@ -6,11 +6,9 @@ import { designSettings,initialDesign,selectedPlan } from '../src/options';
 import { inside,pools,type Rect } from '../src/plan';
 import { gardenFront,isGardenIsland,openingsFor,visibleWalls } from '../src/gardenDesign';
 import { changeOpening,emptyVariations } from '../src/edits';
-import { eyeHeight } from '../src/homeDesign';
 import { ceilingPlan } from '../src/ceiling';
 import { buildCeilingSlab,buildCurtains } from '../src/homeGeometry';
 import { Batch } from '../src/batch';
-import { buildWalker,walkCamera } from '../src/walker';
 import { Picker } from '../src/measure';
 import { EYE,ceilingSupport,floorTiles,landingGuards,move,soffit,stairs,standing,walkLimits,type Pose } from '../src/navigation';
 import { downlights,fixtures } from '../src/fixtures';
@@ -44,43 +42,6 @@ test('bare startup uses the four Main floors, empty basement, four grates and fi
     near(gaps[0].at+gaps[0].w,4.92);near(gaps[1].at,6.97);
     if(style==='plan')for(const g of gaps)near(g.w,4);
   }
-});
-
-test('Walk scales floor to crown on a tread, steps on actual travel and rests with both soles down',()=>{
-  const visitor=buildWalker(testPalette()),{group}=visitor;
-  const pose:Pose={id:'G',x:3.57,y:9.87,h:.68};
-  const bounds=(o:Object3D)=>{o.updateWorldMatrix(true,false);return new Box3().setFromObject(o,true);};
-  for(const cm of [initialDesign.personHeight,185,120]){
-    visitor.place(pose,Math.PI/2,cm);
-    near(bounds(group).min.y,pose.h);near(bounds(group).max.y,pose.h+cm/100);
-    const feet:Object3D[]=[];
-    group.traverse(o=>{if(o.name==='Walker · sneaker')feet.push(o);});
-    assert.equal(feet.length,2);
-    const start=bounds(feet[0]).min.x;
-    assert.ok(visitor.advance(.13,.16));
-    assert.ok(Math.abs(bounds(feet[0]).min.x-start)>.06);
-    near(Math.min(...feet.map(o=>bounds(o).min.y)),pose.h);
-    assert.ok(!visitor.advance(0,.2));
-    for(const foot of feet)near(bounds(foot).min.y,pose.h);
-    near(bounds(group).max.y,pose.h+cm/100);
-  }
-});
-
-test('Walk keeps the same heading and eye line, ignores the visitor and retracts before a wall',()=>{
-  const scene=new Group(),camera=new PerspectiveCamera(65,1.6,.038,176),picker=new Picker(scene);
-  const pose:Pose={id:'F',x:4,y:10,h:3.4},yaw=Math.PI;
-  const walker=buildWalker(testPalette());
-  walker.place(pose,yaw,160);walker.group.visible=true;scene.add(walker.group);scene.updateMatrixWorld(true);
-  const follow=()=>walkCamera(camera,pose,pose.h+EYE,yaw,-.05,160,picker);
-  assert.ok(follow());assert.ok(camera.position.z<-pose.y-1.5);
-  assert.equal(picker.cast(new Vector3(4,6,-10),new Vector3(0,-1,0),camera),null);
-  const wall=new Mesh(new BoxGeometry(4,4,.1));scene.add(wall);
-  wall.position.set(4,5,-11.1);scene.updateMatrixWorld(true);picker.invalidate();
-  assert.ok(follow());assert.ok(camera.position.z>-11.05&&camera.position.z<-10.5);
-  wall.position.z=-10.35;scene.updateMatrixWorld(true);
-  assert.ok(!follow());near(camera.position.z,-10);near(camera.position.y,4.90);near(camera.rotation.y,yaw);
-  walkCamera(camera,pose,pose.h+eyeHeight(192),yaw,-.05,192);
-  near(camera.position.y,5.20);near(camera.position.x,4);near(camera.rotation.x,-.05);
 });
 
 test('Walk uses the full person height, not just eye level, under lowered sliding glass',()=>{

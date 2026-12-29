@@ -16,7 +16,7 @@ interface PhotoSet {scene:T.Scene;camera:T.PerspectiveCamera;sky:T.Texture;night
 interface PhotoMaps {map:T.Texture;normalMap:T.Texture;dispose():void}
 function photographSet(s:PhotoSet,renderer:T.WebGLRenderer){
   const scene=new T.Scene(),glass=Object.assign(new T.MeshPhysicalMaterial({color:0xfdfffe,transmission:1,roughness:.012,ior:1.52,thickness:0,side:T.DoubleSide}),{castShadow:false});
-  const finishes=new Map<T.Material,T.Material>(),baked:(T.BufferGeometry|PhotoMaps)[]=[];
+  const finishes=new Map<T.Material,T.Material>(),baked:{dispose():void}[]=[];
   scene.background=s.scene.background;scene.environment=s.sky;scene.backgroundRotation.copy(s.scene.backgroundRotation);
   scene.environmentRotation.copy(s.scene.environmentRotation);scene.backgroundIntensity=s.scene.backgroundIntensity;
   scene.environmentIntensity=s.night?s.scene.environmentIntensity:s.interior?1.52:1.04;s.scene.updateMatrixWorld(true);
@@ -25,7 +25,13 @@ function photographSet(s:PhotoSet,renderer:T.WebGLRenderer){
       if(o.material.isMeshBasicMaterial)return; // Exclude the preview's painted contact shadows.
       let finish=finishes.get(o.material);
       if(!finish){
-        finish=o.material.name==='Clear architectural glazing'?glass:o.material.clone();
+        const film=o.material.userData.still as ((r:T.WebGLRenderer)=>T.Texture)|undefined;
+        if(film){
+          // A television is a lamp that shows a picture.
+          const emissiveMap=film(renderer);
+          finish=new T.MeshStandardMaterial({color:0,emissive:0xffffff,emissiveIntensity:1.5,emissiveMap,roughness:.4});
+          baked.push(emissiveMap);
+        }else finish=o.material.name==='Clear architectural glazing'?glass:o.material.clone();
         if(finish instanceof T.MeshPhysicalMaterial&&finish.userData.glazing){
           // The traced pane has two physical faces; don't use the live view's
           // simulated travel distance for screen-space refraction.
@@ -37,7 +43,7 @@ function photographSet(s:PhotoSet,renderer:T.WebGLRenderer){
           const maps=(o.material.userData.photoMaps as ((r:T.WebGLRenderer)=>PhotoMaps)|undefined)?.(renderer);
           if(maps){finish.map=maps.map;finish.normalMap=maps.normalMap;baked.push(maps);}
           // The tracer knows no light passing through a leaf. Brighter leaves stand in for it.
-          if(o.userData.bake&&finish.map)finish.color.multiplyScalar(1.7);
+          if(o.userData.bake&&finish.map&&!(o instanceof T.SkinnedMesh))finish.color.multiplyScalar(1.7);
           // The path tracer has no light-map channel. Retain the small garden lights'
           // diffuse footprint in the traced materials without changing the live scene.
           if(s.night&&finish.lightMap&&finish.lightMapIntensity>0){

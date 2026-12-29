@@ -42,7 +42,9 @@ try{
   const page=await open('?view=garden');
   const cards=page.locator('[data-yard-choice]');
   assert.equal(await cards.count(),6);
-  await page.getByRole('button',{name:'Pause the breeze'}).click();await page.waitForTimeout(1200);
+  // Still air is the default. The panel and the toolbar share one switch.
+  const wind=page.getByRole('button',{name:'Breeze',exact:true});
+  assert.equal(await wind.getAttribute('aria-pressed'),'false');await page.waitForTimeout(1200);
   let last=await view(page,'garden-plan');
   for(const id of ['lane','terrace','east','compact','lawn','plan']){
     await page.locator(`[data-yard-choice=${id}]`).click();await page.waitForTimeout(1500);
@@ -58,6 +60,7 @@ try{
   const windy=await view(page,'garden-wind');await page.waitForTimeout(900);
   const moved=await compare(page,windy,await view(page));
   assert.ok(moved.changed>.01,`leaves and water stand still: ${moved.changed}`);
+  assert.equal(await wind.getAttribute('aria-pressed'),'true');
   await page.getByRole('button',{name:'Pause the breeze'}).click();
   for(const light of ['Golden hour','Night','Daylight']){
     await page.getByRole('button',{name:light,exact:true}).click();await page.waitForTimeout(1200);

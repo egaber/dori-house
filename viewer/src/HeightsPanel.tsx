@@ -37,7 +37,7 @@ export function HeightsPanel({design,select,notice,visit,close}:{
       <SwitchHeading label="Third-person walk" on={design.thirdPerson} toggle={()=>select({thirdPerson:!design.thirdPerson})}>
         <b>Third-person walk</b>
       </SwitchHeading>
-      <small>{design.thirdPerson?'Follow from behind. Sitting or walking in tight spaces returns you to eye level.':'See through the person’s eyes.'}</small>
+      <small>{design.thirdPerson?'Follow Noam from behind, walking, sitting or lying down. V changes the view. Tight spaces return you to eye level.':'See through the person’s eyes. V changes the view.'}</small>
     </div>
     <div className="wallHeading"><b>Ground floor</b><small>Bare ceiling {height(0)}</small></div>
     <div className="fitOption">

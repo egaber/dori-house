@@ -234,12 +234,18 @@ function fittings(y:YardPlan,p:Palette,m:YardMaterials){
 }
 
 type Bed=ReturnType<Nursery['bed']>;
-const clear=(beds:Bed[])=>{for(const m of beds){m.removeFromParent();m.geometry.dispose();m.material.dispose();m.customDepthMaterial?.dispose();}};
+// All beds wear the same leaves, which belong to the nursery.
+const clear=(beds:Bed[])=>{for(const m of beds){m.removeFromParent();m.geometry.dispose();}};
 /** Puts a planting scheme in the ground. */
 export function plant({trees,shrubs,climbers,clumps,litter}:Planting,nursery:Nursery){
   const group=new Group(),grow=(s:Seedling|Planting['shrubs'][number])=>nursery.tree(s.id,s.x,s.y,s.h,s.r,s.turn),grown=new Map<string,{seed:Seedling;tree:Tree}>();
   const small=[...shrubs.map(grow),...climbers.map(c=>nursery.place(c.id,new Vector3(c.x,-.04,-c.y),new Vector3(c.width,c.height,1),c.turn))];
-  const herbs=[...new Set(clumps.map(c=>c.kind))].map(kind=>nursery.bed(kind,clumps.filter(c=>c.kind===kind)));
+  // Each half of the garden has its own beds, so that the ones behind the visitor can be left out.
+  const middle=clumps.length?(Math.min(...clumps.map(c=>c.x))+Math.max(...clumps.map(c=>c.x)))/2:0;
+  const herbs=[...new Set(clumps.map(c=>c.kind))].flatMap(kind=>[false,true].flatMap(east=>{
+    const spots=clumps.filter(c=>c.kind===kind&&c.x>middle===east);
+    return spots.length?[nursery.bed(kind,spots)]:[];
+  }));
   let fallen:Bed[]=[];
   group.name='Garden plants';
   if(small.length+herbs.length)group.add(...small.map(t=>t.group),...herbs);
@@ -254,7 +260,7 @@ export function plant({trees,shrubs,climbers,clumps,litter}:Planting,nursery:Nur
       grown.set(seed.slot,{seed,tree});group.add(tree.group);
     }
     clear(fallen);
-    fallen=litter.flatMap(({picture,length,tint,spots})=>[0,1].map(v=>nursery.litter(picture,v,length,tint,spots.filter((_,i)=>i%2===v))));
+    fallen=litter.some(l=>l.spots.length)?[nursery.litter(litter)]:[];
     if(fallen.length)group.add(...fallen);
   }
   replant(trees,litter);

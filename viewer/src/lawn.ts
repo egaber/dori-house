@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { glow,glowLight } from './glow';
-import { wind,windUniforms } from './foliage';
+import { ownShade,wind,windUniforms } from './foliage';
 import { random } from './materials';
 import type { Rect } from './plan';
 
@@ -100,7 +100,8 @@ function bladeMaterial(turf:T.Texture){
         reflectedLight.directDiffuse += directLight.color*diffuseColor.rgb*vec3(1.5,1.3,.5)*RECIPROCAL_PI*vBlade.w*(.18+1.1*behind);
       #endif
       ${glowLight('vRoot')}
-    `).replace('#include <aomap_fragment>','reflectedLight.indirectDiffuse *= mix(.72,1.,vBlade.w);\nreflectedLight.indirectSpecular *= .6*vBlade.w;');
+    `).replace('#include <aomap_fragment>','reflectedLight.indirectDiffuse *= mix(.72,1.,vBlade.w);\nreflectedLight.indirectSpecular *= .6*vBlade.w;')
+      .replace('#include <opaque_fragment>',`#include <opaque_fragment>\n${ownShade}`);
   };
   m.customProgramCacheKey=()=>'blades of grass';
   return m;

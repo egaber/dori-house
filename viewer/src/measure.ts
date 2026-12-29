@@ -158,7 +158,7 @@ export class Annotator {
   private tags:HTMLDivElement[]=[];
   private used=[0,0,0];
   private taken:Rect[]=[];
-  private w=1;private h=1;
+  private w=0;private h=0;
   private cam=new T.PerspectiveCamera();
   private view=new T.Vector3();private far=new T.Vector3();
   constructor(host:HTMLElement){
@@ -167,8 +167,12 @@ export class Annotator {
     host.replaceChildren(this.svg,this.labels);
   }
   begin(camera:T.PerspectiveCamera,w:number,h:number){
-    this.cam=camera;this.w=Math.max(1,w);this.h=Math.max(1,h);this.used=[0,0,0];this.taken=[];
-    this.svg.setAttribute('viewBox',`0 0 ${this.w} ${this.h}`);
+    this.cam=camera;this.used=[0,0,0];this.taken=[];
+    w=Math.max(1,w);h=Math.max(1,h);
+    // Even the same value would lay out and paint the whole overlay again, in every frame of a walk.
+    if(w===this.w&&h===this.h)return;
+    this.w=w;this.h=h;
+    this.svg.setAttribute('viewBox',`0 0 ${w} ${h}`);
   }
   private toScreen(v:T.Vector3):Screen{
     v.applyMatrix4(this.cam.projectionMatrix);

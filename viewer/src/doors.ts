@@ -1,4 +1,4 @@
-import { Group, MathUtils } from 'three';
+import { Group, MathUtils, type Object3D } from 'three';
 import { Batch } from './batch';
 import { wardrobeFace } from './entry';
 import { frontLeaf,paneledLeaf } from './entranceLeaves';
@@ -180,7 +180,7 @@ export function buildDoors(l:Level,p:DoorFinish,finish?:{room:DoorFinish;profile
 }
 
 // Position-driven swing also works with map placement, touch, photos and low frame rates.
-export function positionDoors(doors:Doorway[],walking:boolean,x:number,y:number,officeHeld?:boolean) {
+export function positionDoors(doors:Doorway[],walking:boolean,x:number,y:number,officeHeld?:boolean,leaves?:Object3D[]) {
   let moved=false;
   for(const d of doors){
     const across=(d.axis==='x'?x:y)-d.center,normal=(d.axis==='x'?y:x)-d.line;
@@ -192,7 +192,7 @@ export function positionDoors(doors:Doorway[],walking:boolean,x:number,y:number,
       1-MathUtils.smoothstep(distance,range,range+travel);
     for(const leaf of d.pivots){
       const angle=leaf.closed+open*leaf.swing;
-      if(leaf.mesh.rotation.y!==angle){leaf.mesh.rotation.y=angle;moved=true;}
+      if(leaf.mesh.rotation.y!==angle){leaf.mesh.rotation.y=angle;moved=true;leaves?.push(leaf.mesh);}
     }
   }
   return moved;

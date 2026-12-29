@@ -4,6 +4,7 @@ import { inside,sillOf,wallParts,footprint,placedRect } from './plan';
 import { withEntry } from './entry';
 import type { EntryDesign } from './homeDesign';
 import { visibleWalls } from './gardenDesign';
+import { coarse,depthLayer } from './stage';
 import { defaultFrontDoor } from './frontDoor';
 import { clearKitchenGlass,eastBank } from './eastKitchen';
 import { cinemaScreen,eastGlass } from './cinemaDesign';
@@ -25,15 +26,20 @@ export class RoomLight {
   private probe:T.WebGLRenderTarget|null=null;
   // Use a normalized local probe: a single non-finite grazing highlight in a
   // float cube can poison the roughness convolution for the entire room.
-  private cube=new T.WebGLCubeRenderTarget(128,{type:T.UnsignedByteType,colorSpace:T.SRGBColorSpace,generateMipmaps:false});
+  // As large as the outdoor one, or every glossy finish would need a second shader indoors.
+  private cube=new T.WebGLCubeRenderTarget(256,{type:T.UnsignedByteType,colorSpace:T.SRGBColorSpace,generateMipmaps:false});
   private eye=new T.CubeCamera(.08,90,this.cube);
   private pmrem:T.PMREMGenerator;
   private reflective:T.MeshStandardMaterial[];
   private key='';
-  constructor(private r:T.WebGLRenderer,private scene:T.Scene,p:Palette){
+  /** The next of the six sides to draw, or none. */
+  private side=-1;
+  constructor(private r:T.WebGLRenderer,scene:T.Scene,p:Palette){
     RectAreaLightUniformsLib.init();
     this.reflective=[p.lacquer,p.inset,p.sage,p.pine,p.brass,p.gold,p.television,p.travertine,p.smokedQuartz,p.paleQuartz,p.marble,p.gunmetal,p.smokedGlass,p.chrome,p.bronze,p.steel,p.screen,p.glass,p.windowGlass,p.frosted,p.reeded,p.mirror,p.oakFloor,p.water,p.porcelain];
-    this.eye.layers.enable(1);this.pmrem=new T.PMREMGenerator(r);
+    for(const m of this.reflective)m.userData.reflectsRoom=true;
+    this.eye.layers.enable(1);this.eye.layers.enable(depthLayer);this.pmrem=new T.PMREMGenerator(r);
+    for(const side of this.eye.children)coarse(side as T.PerspectiveCamera);
     for(let k=0;k<3;k++){
       const a=new T.RectAreaLight(0xe9f1ff,0,1,1);a.userData.daylightProxy=true;this.portals.push(a);scene.add(a);
     }
@@ -69,14 +75,39 @@ export class RoomLight {
       const g=apertures[i];a.intensity=g?g.open*(late?1.55:2.55):0;
       if(g){a.width=g.w*.94;a.height=g.h*.90;a.color.set(late?0xffead1:0xe9f1ff);
         a.position.set(g.px+l.offset[0],l.ffl+g.z,-g.py-l.offset[1]);a.lookAt(a.position.x+g.dx,a.position.y,a.position.z-g.dy);}
+      a.updateMatrixWorld();
     });
-    for(const m of this.reflective){m.envMap=null;m.envMapIntensity=1;}
-    this.probe?.dispose();this.probe=null;
-    if(!indoor||fast)return;
+    this.side=-1;
+    if(!indoor||fast){this.reflect();return;}
     // Sample the actual furnished room, not just the outdoor panorama, for glossy finishes.
-    this.eye.position.set(x+l.offset[0],l.ffl+1.54,-y-l.offset[1]);this.eye.update(this.r,this.scene);
-    this.probe=this.pmrem.fromCubemap(this.cube.texture);
-    for(const m of this.reflective){m.envMap=this.probe.texture;m.envMapIntensity=.94;}
+    // The room before it stays in the reflections until this one is complete.
+    this.eye.position.set(x+l.offset[0],l.ffl+1.54,-y-l.offset[1]);
+    if(this.eye.coordinateSystem!==this.r.coordinateSystem){this.eye.coordinateSystem=this.r.coordinateSystem;this.eye.updateCoordinateSystem();}
+    this.eye.updateMatrixWorld();
+    this.side=0;
+  }
+  private wear(probe:T.WebGLRenderTarget|null){
+    for(const m of this.reflective){m.envMap=probe?.texture??null;m.envMapIntensity=probe?.94:1;}
+  }
+  private reflect(probe:T.WebGLRenderTarget|null=null){
+    this.wear(probe);
+    this.probe?.dispose();this.probe=probe;
+  }
+  get pending(){return this.side>=0;}
+  /** Draw one side of the room, and after the last one blur them for rough surfaces: seven short steps instead of one long pause in a walk. */
+  step(scene:T.Scene){
+    if(this.side<0)return;
+    const {r,cube}=this,target=r.getRenderTarget(),face=r.getActiveCubeFace(),level=r.getActiveMipmapLevel();
+    try{
+      if(this.side<6){
+        // The room is reflected as it stands in daylight, not with an older reflection of itself.
+        this.wear(null);
+        r.setRenderTarget(cube,this.side);
+        r.render(scene,this.eye.children[this.side] as T.PerspectiveCamera);
+        this.wear(this.probe);
+        this.side++;
+      }else{this.side=-1;this.reflect(this.pmrem.fromCubemap(cube.texture));}
+    }finally{r.setRenderTarget(target,face,level);}
   }
   dispose(){this.probe?.dispose();this.cube.dispose();this.pmrem.dispose();}
 }

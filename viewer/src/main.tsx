@@ -6,7 +6,7 @@ import { FurnitureEditor } from './FurnitureEditor';
 import { isDeleted,moves,openingEdits,changeOpening,openingKey } from './edits';
 import { PlanLibrary,PlansButton } from './PlanLibrary';
 import { usePlanLibrary } from './usePlanLibrary';
-import { Archive,Calculator,CarFront,PencilRuler,SwatchBook,SunMoon,Trees,Mountain } from 'lucide-react';
+import { BedSingle,Eye,PersonStanding,Tv,Archive,Calculator,CarFront,PencilRuler,SwatchBook,SunMoon,Trees,Mountain,Wind } from 'lucide-react';
 import { CostsView } from './costs/CostsView';
 import { PlanEditor,type CommitOptions } from './PlanEditor';
 import { ModelHistory,type DesignState } from './modelHistory';
@@ -16,6 +16,7 @@ import type { PlanVersion } from './planVersions';
 import { answerLayoutCheck } from './planNavigation';
 import { encodeFurniture,FurnitureHistory,groundWing,northDiningAt,northSet,type Variations } from './furniture';
 import { loadAssets } from './assets';
+import { Here,moveTo } from './place';
 import { PhotoStudio,SaveImageButton,CopyImageButton } from './PhotoStudio';
 import { EastKitchenOptions,FinishSwitch,KitchenPanel,SouthDiningSwitch,SouthSetback } from './KitchenPanel';
 import { MetalFinish,OfficeSwitch,StairPanel,WestWall } from './StairPanel';
@@ -50,6 +51,7 @@ import { gardenFront,writeDesign } from './gardenDesign';
 import { maxSetback,parkingAbove } from './south';
 import { SiteGallery,StreetLink } from './SiteGallery';
 import type { State,Mode,Quality,Finishes } from './engine';
+import type { SeatKind } from './seats';
 import { layouts,belowOffice,belowBridge,bridgeView,roofFloorView,northPergola,pergolaAbove,gardenAbove } from './levels';
 import { roofFloors,roofSize,roofStyle,type RoofFloor } from './roofFloor';
 import { PlanView,FloorTabs,elevation,floorTag } from './PlanView';
@@ -185,6 +187,8 @@ import './stonePanel.css';
 type Panel='plan'|'help'|'photo'|'site'|'library'|null;
 type RoomPanel='styles'|'stone'|'kitchen'|'stairs'|'entry'|'pergola'|'living'|'dining'|'parking'|'garden'|'heights';
 type DesignPanel=RoomPanel|StudioTool|'solar';
+const seatActions:Record<SeatKind,string>={entry:'Sit on bench',garden:'Sit by pool',cinema:'Sit on sofa',sofa:'Sit on sofa',armchair:'Sit in armchair',chair:'Sit at table',
+  desk:'Sit at desk',stool:'Sit on bar stool',outdoor:'Sit in garden seat',bench:'Sit on bench',bed:'Sit on bed',sunbed:'Sit on sunbed',toilet:'Sit on toilet'};
 const qualityLabels={standard:'Standard rendering',fast:'Fast rendering',insane:'Insane Reality'};
 function PreparingGraphics({quality}:{quality:Quality}){
   const dialog=useRef<HTMLDialogElement>(null);
@@ -283,7 +287,7 @@ function App(){
     async function prepare(){
       try{
         const assets=await loadAssets();if(!active)return;
-        tour.current=new Tour(canvas.current!,assets,setS,message,marks.current??undefined);
+        tour.current=new Tour(canvas.current!,assets,state=>{moveTo(state);setS(state);},message,marks.current??undefined,moveTo);
         if(import.meta.env.DEV)Object.assign(globalThis,{__tour:tour.current});
         await tour.current.ready;
         if(active){
@@ -419,6 +423,10 @@ function App(){
     const wait=setTimeout(()=>{if(tour.current)saveView(tour.current.state);},300);
     return ()=>clearTimeout(wait);
   },[ready,s.northTable[0],s.northTable[1],s.furniture]);
+  // The V key changes the view inside the tour. Keep it in the address like the switch in Heights.
+  useEffect(()=>{
+    if(ready&&tour.current&&(new URLSearchParams(location.search).get('thirdPerson')==='on')!==s.thirdPerson)saveView(tour.current.state);
+  },[ready,s.thirdPerson]);
   function chooseFinish(change:Partial<Finishes>,gesture?:object){
     const current=tour.current;
     const previous=current?.state.furniture;
@@ -582,7 +590,7 @@ function App(){
     options={roofFloors.map(f=>[f.id,f.label,f.short])} samples={tour.current.terrace.samples} detail={roofSize(roofStyle(s.roofFloor))}/>;
   const modeName={walk:'Walk',cutaway:'Cutaway',house:'Exterior'}[s.mode];
   const viewpoint=<Viewpoint studio={studio} here={here} levels={levels} spot={s.spot} ready={ready} visit={visit}/>;
-  const seatAction=s.seated?'Stand up':s.canSit==='garden'?'Sit by pool':s.canSit==='cinema'?'Sit on sofa':'Sit on bench';
+  const seatAction=s.seated||!s.canSit?'Stand up':seatActions[s.canSit];
   const cinemaControls=ready&&byId.G.cinema&&<CinemaControls state={s} visit={()=>viewWall(cinemaView.name)} select={projection=>chooseFinish({projection})}/>;
   function tvControls(front:boolean){
     const optional=selectedPlan.id==='central'&&!front;
@@ -686,7 +694,7 @@ function App(){
     </div>
     {south&&(!designOpen||studioTool)&&<SouthSetback design={s} select={chooseFinish}/>}
   </>;
-  return <main className="app" data-appearance={appearance} data-focus={focused?'on':undefined} data-editor={editor?(editor.three?'model':'plan'):cad?'plan':undefined} data-plan-editor={cad?'open':undefined} data-costs={costs?'open':undefined} data-ready={ready?'yes':error?'error':'loading'} data-mode={s.mode} data-quality={s.quality} data-light={s.light} data-floor={s.id} data-site={s.site} data-seated={s.seated?'yes':'no'} data-measure={s.measuring?'on':'off'} data-dimensions={s.dimensions?'on':'off'} data-design={designOpen?'open':'closed'}>
+  return <main className="app" data-appearance={appearance} data-focus={focused?'on':undefined} data-editor={editor?(editor.three?'model':'plan'):cad?'plan':undefined} data-plan-editor={cad?'open':undefined} data-costs={costs?'open':undefined} data-ready={ready?'yes':error?'error':'loading'} data-mode={s.mode} data-quality={s.quality} data-light={s.light} data-floor={s.id} data-site={s.site} data-seated={s.seated?'yes':'no'} data-lying={s.lying?'yes':'no'} data-person={s.thirdPerson?'behind':'eyes'} data-tv={s.tv||'none'} data-measure={s.measuring?'on':'off'} data-dimensions={s.dimensions?'on':'off'} data-design={designOpen?'open':'closed'}>
     {studio?<header className="mast studioMast">
       <div className="studioProject">
         <h1><span className="studioMark" aria-hidden="true"/>Dori House</h1>
@@ -722,19 +730,21 @@ function App(){
         </nav>
         <button className="mini" onClick={()=>{open('plan');setSource(!modelMap);}} title={modelMap?'View the interactive plan':'View the original drawing'} aria-label="Expand location map">
           <div className="miniHead"><span>{!modelMap&&drawing(s.id)?'PDF':'MODEL'} · {s.id}</span><ArrowUpRight/></div>
-          {!modelMap&&drawing(s.id)?<div className="sourceMap">
+          <Here>{({x,y,yaw})=>!modelMap&&drawing(s.id)?<div className="sourceMap">
             <img src={drawing(s.id)} alt={here.name}/>
-            {s.id==='G'&&s.mode==='walk'&&s.x>=0&&s.x<=12&&s.y>=0&&s.y<=16.16&&
-              <i style={{left:`${100*((activePlan.id==='east'?21:14)+s.x*28.35)/370}%`,top:`${100*(475-s.y*28.35)/490}%`,transform:`translate(-50%,-50%) rotate(${-s.yaw}rad)`}}/>}
-          </div>:<PlanView l={here} design={entrance} mini parkingView={s.spot===parkingAbove.name} position={s.mode==='walk'?[s.x,s.y]:undefined} yaw={s.yaw}/>}
+            {s.id==='G'&&s.mode==='walk'&&x>=0&&x<=12&&y>=0&&y<=16.16&&
+              <i style={{left:`${100*((activePlan.id==='east'?21:14)+x*28.35)/370}%`,top:`${100*(475-y*28.35)/490}%`,transform:`translate(-50%,-50%) rotate(${-yaw}rad)`}}/>}
+          </div>:<PlanView l={here} design={entrance} mini parkingView={s.spot===parkingAbove.name} position={s.mode==='walk'?[x,y]:undefined} yaw={yaw}/>}</Here>
         </button>
         <div className="viewDock">
           <div className="viewTools">
-            {(s.officeOpen!==null||s.canSit||s.seated)&&<div className="sceneTools contextTools">
+            {(s.officeOpen!==null||s.canSit||s.seated||s.tv)&&<div className="sceneTools contextTools">
               {s.officeOpen!==null&&<button aria-label={s.officeOpen?'Close office door':'Open office door'} title="Open or close the office door (E)" aria-keyshortcuts="E" onClick={()=>{tour.current?.toggleOffice();canvas.current?.focus({preventScroll:true});}}>
                 {s.officeOpen?<DoorClosed/>:<DoorOpen/>}<span>{s.officeOpen?'Close office door':'Open office door'}</span>
               </button>}
               {(s.canSit||s.seated)&&<button aria-label={seatAction} title="Sit or stand (E)" aria-keyshortcuts="E" onClick={()=>{tour.current?.useBench();canvas.current?.focus({preventScroll:true});}}><Armchair/><span>{seatAction}</span></button>}
+              {s.canLie&&<button aria-label={s.lying?'Sit up':'Lie down'} title="Lie down or sit up (L) · שכיבה" aria-keyshortcuts="L" onClick={()=>{tour.current?.lieDown();canvas.current?.focus({preventScroll:true});}}><BedSingle/><span>{s.lying?'Sit up':'Lie down'}</span></button>}
+              {s.tv&&<button aria-label={s.tv==='on'?'Turn off TV':'Turn on TV'} aria-pressed={s.tv==='on'} title="Turn the TV on or off (T) · הדלקת הטלוויזיה" aria-keyshortcuts="T" onClick={()=>{tour.current?.switchTv();canvas.current?.focus({preventScroll:true});}}><Tv/><span>{s.tv==='on'?'Turn off TV':'Turn on TV'}</span></button>}
             </div>}
             <div className="sceneTools measureTools" role="group" aria-label="Measuring">
               <button aria-label="Dimensions" aria-pressed={s.dimensions} title="Room, ceiling and furniture dimensions" onClick={()=>{tour.current?.showDimensions(!s.dimensions);canvas.current?.focus({preventScroll:true});}}><Proportions/><span>Dimensions</span></button>
@@ -742,6 +752,8 @@ function App(){
               <button aria-label="Cabinets" aria-pressed={!!s.cabinet} aria-keyshortcuts="C" disabled={s.mode==='house'} title="Open drawers and wardrobe doors to check clearance (C)" onClick={()=>{
                 setDesignOpen(null);tour.current?.inspectCabinets(!s.cabinet);canvas.current?.focus({preventScroll:true});
               }}><Archive/><span>Cabinets</span></button>
+              <button aria-label={s.thirdPerson?'See through his eyes':'Follow from behind'} aria-keyshortcuts="V" disabled={s.mode!=='walk'} title={s.thirdPerson?'See through his eyes (V) · מבט מעיני הדמות':'Follow a person from behind (V) · מבט מאחורי הדמות'}
+                onClick={()=>{chooseFinish({thirdPerson:!s.thirdPerson});canvas.current?.focus({preventScroll:true});}}>{s.thirdPerson?<Eye/>:<PersonStanding/>}<span>{s.thirdPerson?'Eyes':'Follow'}</span></button>
             </div>
             {studio&&<button className="focusMode" aria-label={focused?'Exit focus mode':'Enter focus mode'} title={focused?'Exit focus mode (Esc)':'Focus mode · hide the controls'} onClick={()=>{
               setDesignOpen(null);setFocused(!focused);
@@ -756,6 +768,7 @@ function App(){
             <div className="sceneTools lightTools">
               {!studio&&photos}
               <button className="realityButton" aria-label="Insane Reality" aria-pressed={s.quality==='insane'} aria-busy={!!preparing} disabled={!!preparing} title="Insane Reality · Enhanced lighting and reflections (GPU intensive)" onClick={()=>chooseQuality(s.quality==='insane'?'standard':'insane')}><Aperture/><span>Insane Reality</span></button>
+              <button className="breezeButton" aria-label="Breeze" aria-pressed={s.breeze} title={s.breeze?'Breeze is on: leaves, grass and water move. Click for still air · כיבוי הרוח':'Breeze is off, for the smoothest walk. Click to move leaves, grass and water · הפעלת הרוח'} onClick={()=>tour.current?.setBreeze(!s.breeze)}><Wind/><span>Breeze</span></button>
               <div className="lightChoices" role="group" aria-label="Lighting">
                 {([['day',Sun],['late',Sunset],['night',Moon]] as const).map(([key,Icon])=>
                   <button key={key} aria-label={lightLabels[key]} title={lightLabels[key]} aria-pressed={!s.solar&&s.light===key} onClick={()=>chooseLight(key)}><Icon/><span>{lightLabels[key]}</span></button>)}
@@ -840,7 +853,7 @@ function App(){
         <div className="seg planSwitch"><button aria-pressed={!source} onClick={()=>setSource(false)}>Interactive model</button><button aria-pressed={source} onClick={()=>setSource(true)}>{sketch?'19 Nov reference':'Original PDF'}</button></div>
         {source?(drawing(sheet)?<img className="sheetImage" src={drawing(sheet)} alt={`${referencePlan.label} · ${draw.name}`}/>:<p>The 19 November PDF has no attic plan. The interactive model {sketch?'adapts the December attic to the turned stair.':'uses the December attic.'}</p>):<>
         <div className="planGrid"><div className="mapPanel"><div className="mapHeading"><span>{draw.name}</span><span>Sheet up <ArrowUp/></span></div>
-          <PlanView l={draw} design={entrance} compare={compare} position={sheet===s.id&&s.mode==='walk'?[s.x,s.y]:undefined} yaw={s.yaw} points={pts} control={control} onPoint={tab==='drawing'?planClick:undefined}/>
+          <Here>{({x,y,yaw})=><PlanView l={draw} design={entrance} compare={compare} position={sheet===s.id&&s.mode==='walk'?[x,y]:undefined} yaw={yaw} points={pts} control={control} onPoint={tab==='drawing'?planClick:undefined}/>}</Here>
           {sketch&&sheet==='G'&&<div className="compareFootprint">
             <button className="planButton" aria-pressed={compare} onClick={()=>setCompare(!compare)}>Compare footprints</button>
             {compare&&<small>Dashed: 19 Nov · Solid: new party wall<br/>−74 cm at the room · +42 cm east and +21 cm south at the dining bay</small>}
@@ -898,7 +911,8 @@ function App(){
           <p>The camera opens <b>Photo studio</b> to preview or refine lighting. <b>Copy image</b> and <b>Save image</b> capture the view without controls.</p>
           <h3>Moving around</h3>
           <p>In <b>Heights</b>, set <b>Person height</b> to 100–210 cm on any floor without leaving your spot. The default 160 cm puts your eyes 1.50 m above the floor. Eye level scales with your height.</p>
-          <p>Turn on <b>Third-person walk</b> to follow a person of that height from behind. Use W A S D or the touch pad to walk and drag to look around. The view returns to first person while seated, measuring, inspecting cabinets or when there is no room behind you.</p>
+          <p>Press <b>V</b> or choose <b>Follow</b> to see Noam, a person of that height, from behind. Use W A S D or the touch pad to walk, <b>Shift</b> to run and drag to look at him from any side; the zoom moves the camera closer. The view returns to his eyes while measuring, inspecting cabinets or when there is no room for the camera.</p>
+          <p>Next to a sofa, chair, bar stool, garden seat or bed, press <b>E</b> to sit down and again to stand up. On a bed or sunbed, <b>L</b> lies down. Facing a television, <b>T</b> switches it on or off.</p>
           <p>Open <b>Parking</b> on <b>26-20 Main</b>. The model assumes the left pair serves the south house and the right pair the north house, looking in from the street. Choose a car and model, then drag it on the diagram or use the arrows. <b>One car per unit</b> leaves one car in each lane. The sizes exclude mirrors and open doors.</p>
           <p><b>Remove</b> frees the space for the other car in that lane. Select an empty slot to <b>Restore</b> it. <b>One car per unit</b> keeps your selected car and one for the other house. <b>Reset</b> returns all four cars to their starting positions.</p>
           <p>Scroll, pinch or use <b>− / +</b> to zoom. In Walk, zooming out shows more of the room from the same spot. Click the percentage or press <b>0</b> for the original framing.</p>
@@ -948,6 +962,9 @@ function App(){
           <p>Open <b>Plan editor → Catalog</b>. Choose a light, ceiling speaker, plant or piece of furniture, then tap the plan. Set dimensions in <b>Properties</b>. Changes save automatically. Use <b>Back to 3D</b> to inspect them.</p>
           <p>For a local drop, drag a <b>Gypsum ceiling</b> rectangle or choose <b>Cover entire floor</b> after placing one. Set the drop to 5–50 cm. The deepest drop wins, including any ground-floor drop in Heights. Voids stay open and the vaulted attic has no flat panels.</p>
           <p>Lights and speakers can sit above furniture and follow the ceiling. Adjust <b>Pendant drop</b> below it. For a <b>Wall outlet</b>, tap beside a solid wall and set <b>Height above floor</b> to the centre of the plate.</p>
+          <h3>Smooth movement</h3>
+          <p>While you move, the picture adapts to your graphics card. Stand still for a moment and it sharpens to full detail, then the card rests. <b>Breeze</b> beside <b>Insane Reality</b> moves the leaves, grass and water. It is off until you turn it on, and this browser remembers your choice.</p>
+          <p>If walking is still not smooth, turn on <b>Fast rendering</b> below. In the graphics settings of Windows, set your browser to <b>High performance</b> to use a separate graphics card.</p>
           <h3>Cabinet clearance</h3>
           <p>Choose <b>Cabinets</b> (C), then <b>View drawers</b> on G, or walk to a wardrobe. Tap a front to open or close it. <b>Full</b> shows the travel; <b>Blocked</b> shows how far it opens out of the total, in cm or degrees. Open fronts can block each other.</p>
           <p><b>Close all</b> resets the preview. Esc exits. This checks the model, not construction tolerances, and does not save open positions.</p>
@@ -959,14 +976,15 @@ function App(){
           <p className="note">A design visualization, not an as-built survey or construction drawing. See Plan evidence on each floor.</p></div></div>
         <div className="settings">
           <label><input type="checkbox" checked={(preparing??s.quality)==='insane'} disabled={!ready||!!preparing} onChange={e=>chooseQuality(e.target.checked?'insane':'standard')}/> Insane Reality</label><span>More realistic daylight, soft shadows and reflections. Uses more GPU power and sharpens when you stop moving.</span>
-          <label><input type="checkbox" checked={(preparing??s.quality)==='fast'} disabled={!ready||!!preparing} onChange={e=>chooseQuality(e.target.checked?'fast':'standard')}/> Fast rendering</label><span>Lower resolution and simpler shadows for slower graphics hardware.</span>
+          <label><input type="checkbox" checked={(preparing??s.quality)==='fast'} disabled={!ready||!!preparing} onChange={e=>chooseQuality(e.target.checked?'fast':'standard')}/> Fast rendering</label><span>Lower resolution, fewer leaves, and simpler light and reflections for slower graphics hardware.</span>
+          <label><input type="checkbox" checked={s.breeze} disabled={!ready} onChange={e=>tour.current?.setBreeze(e.target.checked)}/> Breeze</label><span>Moving leaves, grass and water. Keeps the graphics card busy while the garden is in view.</span>
         </div>
         {sheetMsg&&<p className="toolHint" role="alert">{sheetMsg}</p>}
         <div className="sourceLine"><Info/><span>Furniture is designed for this model. Surface photography and the lighting panorama are public-domain assets from Poly Haven. All assets are included locally.</span></div>
       </>}</div>
     </dialog>
     {preparing&&<PreparingGraphics quality={preparing}/>}
-    <output className="sr" data-testid="pose" aria-live="off">{modeName} · {s.id} · {s.x.toFixed(3)}, {s.y.toFixed(3)} · {s.yaw.toFixed(3)}</output>
+    <output className="sr" data-testid="pose" aria-live="off"><Here>{({x,y,yaw})=><>{modeName} · {s.id} · {x.toFixed(3)}, {y.toFixed(3)} · {yaw.toFixed(3)}</>}</Here></output>
   </main>;
 }
 if(!answerLayoutCheck())createRoot(document.getElementById('root')!).render(<App/>);

@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { gunzipSync } from 'node:zlib';
 import { register } from 'tsx/esm/api';
-import { Box3,Matrix4,Mesh,Vector3,type BufferGeometry } from 'three';
-import { species } from '../src/foliage';
+import { Box3,Matrix4,Mesh,Texture,Vector3,type BufferGeometry,type WebGLRenderer } from 'three';
+import { Nursery,species } from '../src/foliage';
 import { defaultGarden,frontTree,gardenTrees,greenOn,picksHere,readGarden,readTrees,rearTrees,toggleGreen,treeAt,writeGarden,type GardenChoice } from '../src/gardenChoices';
 import { inside,rect } from '../src/plan';
 import { grownAs,plantingFor,seedling } from '../src/planting';
@@ -237,4 +237,40 @@ test('the water shader holds every pool, tread and lamp',()=>{
       assert.ok(inside(w,(r.x+r.X)/2,(r.y+r.Y)/2));
     }
   }
+});
+
+test('all plants share their materials, and each brings its own look to the draw call',()=>{
+  const bark={map:new Texture(),normalMap:new Texture()},nursery=new Nursery(plants,new Texture(),{olive:bark,shade:bark,feather:bark,plain:bark});
+  const olive=nursery.tree('olive',2,3,3,1.2,0),lemon=nursery.tree('citrus',5,3,3,1.2,1),bed=nursery.bed('mondo',[{x:1,y:1,size:1,turn:0}]);
+  assert.equal(olive.leaves.material,lemon.leaves.material);assert.equal(olive.leaves.customDepthMaterial,lemon.leaves.customDepthMaterial);
+  assert.notEqual(olive.leaves.material,bed.material);
+  /** What reaches the shader when this mesh is drawn. */
+  const drawn=(m:typeof olive.leaves,camera={userData:{}},shadow=false)=>{
+    const values=new Map<number,number[]>(),r={getContext:()=>({vertexAttrib4f:(at:number,...v:number[])=>values.set(at,v)})} as unknown as WebGLRenderer;
+    if(shadow)m.onBeforeShadow(r,m,camera as never,camera as never,m.geometry,m.material,null as never);
+    else m.onBeforeRender(r,null as never,camera as never,m.geometry,m.material,null as never);
+    return {values,count:m.geometry.drawRange.count};
+  };
+  olive.detail(1,1);lemon.detail(30,1);
+  const close=drawn(olive.leaves),far=drawn(lemon.leaves),blurred=drawn(olive.leaves,{userData:{coarse:true}}),shade=drawn(olive.leaves,undefined,true);
+  assert.notDeepEqual(close.values.get(14),far.values.get(14),'silver olive leaves are not lemon leaves');
+  assert.equal(close.count,olive.leaves.geometry.index!.count);assert.equal(close.values.get(13)![0],1);
+  assert.ok(far.count<lemon.leaves.geometry.index!.count*.2&&far.values.get(13)![1]>1,'fewer and larger leaves from afar');
+  for(const few of [blurred,shade])assert.ok(few.count<close.count*.43&&few.count>close.count*.41,'mirrors and shadows need fewer leaves');
+  assert.ok(drawn(bed).values.has(14)&&!drawn(bed).values.has(13));
+  nursery.dispose();
+});
+
+test('fallen leaves of every kind lie in one mesh, each with its own colour',()=>{
+  const bark={map:new Texture(),normalMap:new Texture()},nursery=new Nursery(plants,new Texture(),{olive:bark,shade:bark,feather:bark,plain:bark});
+  const heaps=plantingFor(yardPlans[0]).litter,m=nursery.litter(heaps),count=heaps.reduce((n,h)=>n+h.spots.length,0),{position,herbAt,leafFace}=m.geometry.attributes;
+  assert.ok(heaps.length>1&&count>20);
+  assert.equal(position.count,count*6);assert.equal(m.geometry.index!.count,count*12);assert.ok(finite(m.geometry));
+  assert.equal(highest(m.geometry.index!.array),position.count-1);
+  const tints=new Set(Array.from({length:position.count},(_,i)=>[leafFace.getX(i),leafFace.getY(i),leafFace.getZ(i)].map(v=>v.toFixed(2)).join()));
+  assert.deepEqual(tints,new Set(heaps.map(h=>h.tint.map(v=>v.toFixed(2)).join())));
+  for(let i=0;i<position.count;i+=6)assert.ok(m.geometry.boundingBox!.containsPoint(new Vector3(herbAt.getX(i),herbAt.getY(i),herbAt.getZ(i))));
+  const flat=(m.userData.bake as ()=>BufferGeometry)();
+  assert.equal(flat.index!.count,count*12);assert.ok(finite(flat));
+  nursery.dispose();
 });

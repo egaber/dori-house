@@ -1,8 +1,9 @@
 import * as T from 'three';
-import './leanLights';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { ArchitecturalLight } from './ambient';
 import { separateGlass } from './glassLayer';
+import { byShader,compiling,depthLayer,Stage } from './stage';
+import { enough,Viewfinder } from './viewfinder';
+import { Pace,Stopwatch } from './pace';
 import { Reality } from './reality';
 import { RoomLight } from './roomLight';
 import { gardenLights,nightLighting } from './night';
@@ -28,7 +29,7 @@ import type { GardenDesign } from './gardenDesign';
 import { defaultHeights,entryKeys,eyeHeight,groundDrop,perimeterOptions,type EntryDesign,type HeightDesign } from './homeDesign';
 import { doorOpeningKeys,frontDoorKeys,type FrontDoorDesign } from './frontDoor';
 import { livingAbove,livingChairs,livingKeys,livingStop,type LivingDesign } from './living';
-import { changePose,emptyVariations,moves,northDiningAt,northSet,partsOf,pieceKey,piecesFor,replaceMoves,shifted,southSet,withFurniture,type Piece,type Variations } from './furniture';
+import { changePose,emptyVariations,groundWing,moves,northDiningAt,northSet,partsOf,pieceKey,piecesFor,replaceMoves,shifted,southSet,withFurniture,type Piece,type Variations } from './furniture';
 import { readFurniture,variationProblem } from './furnitureSpace';
 import { bindFurniture,type FurnitureDrag,type OpeningTarget } from './furnitureDrag';
 import { isDeleted,openingEdits,scaleOf } from './edits';
@@ -60,9 +61,12 @@ import { photographedSite,initialSite,setSiteNight } from './site';
 import { southStreet } from './street';
 import type { SiteMode } from './site';
 import { levels,byId,layouts,bridgeView,officeView,bridgeDeck,roofView,roofFloorView,pergolaAbove,gardenAbove } from './levels';
-import { stairs,move,standing,tryStep,reachableBench,atOffice,closedOffice,onOfficeThreshold,walkLimits,clearAt,ensureNavigation } from './navigation';
-import type { Pose,BenchSpot } from './navigation';
-import { buildWalker,walkCamera } from './walker';
+import { stairs,footing,move,standing,tryStep,reachableBench,atOffice,closedOffice,onOfficeThreshold,walkLimits,clearAt,ensureNavigation } from './navigation';
+import type { Pose } from './navigation';
+import { Person } from './person';
+import { Follow } from './follow';
+import { perchFor,seatNear,seatsIn,sittingEye,type Offer,type Seat,type SeatKind } from './seats';
+import { screensIn,Televisions } from './television';
 import { inside,placedPoint,pools,sillOf } from './plan';
 import { defaultNorthDining,northDiningKeys,northTableDiameter,northTableHeight } from './northDining';
 import type { NorthDiningDesign } from './northDining';
@@ -92,7 +96,7 @@ interface CabinetPreview { level:Id; label:string; blocked:boolean; opened:numbe
 export interface Measuring { measuring:boolean; dimensions:boolean; tape:Reading|null; anchored:boolean; aligned:boolean; tapes:number; room:Room|null; cabinet:CabinetPreview|null }
 /** A place for a tree that the visitor has chosen, and where they clicked on it. */
 export interface TreeChoice {slot:string;at?:Pt}
-export interface State extends Finishes, Measuring { tree:TreeChoice|null; id:Id; mode:Mode; quality:Quality; light:Light; solar:SunPosition|null; zoom:number; minZoom:number; maxZoom:number; x:number; y:number; yaw:number; spot:string; locked:boolean; seated:boolean; canSit:false|'entry'|'garden'|'cinema'; officeOpen:boolean|null; cinemaBusy:boolean; breeze:boolean }
+export interface State extends Finishes, Measuring { tree:TreeChoice|null; id:Id; mode:Mode; quality:Quality; light:Light; solar:SunPosition|null; zoom:number; minZoom:number; maxZoom:number; x:number; y:number; yaw:number; spot:string; locked:boolean; seated:boolean; canSit:false|SeatKind; lying:boolean; canLie:boolean; tv:false|'on'|'off'; officeOpen:boolean|null; cinemaBusy:boolean; breeze:boolean }
 function lightingState(choice:Lighting){
   return typeof choice==='string'?{light:choice,solar:null}:{light:choice.sky,solar:choice};
 }
@@ -100,7 +104,7 @@ const noMeasure:Measuring={measuring:false,dimensions:false,tape:null,anchored:f
 export const initial:State={...initialDesign,...noMeasure,tree:null,...lightingState(initialLight??'day'),id:'G',mode:'walk',quality:'standard',rail:initialRail,chairs:initialChairs,site:initialSite,
   stairs:initialStairs,railing:initialRailing,office:initialOffice,roofFloor:initialRoofFloor,
   projection:initialProjection,cinemaBusy:false,furniture:emptyVariations(),
-  tvWall:initialTvWall,southTv:initialSouthTv,stairWall:initialStairWall,zoom:100,minZoom:50,maxZoom:200,x:11.19,y:11.75,yaw:0,spot:'Garden living',locked:false,seated:false,canSit:false,officeOpen:null,breeze:initialBreeze()};
+  tvWall:initialTvWall,southTv:initialSouthTv,stairWall:initialStairWall,zoom:100,minZoom:50,maxZoom:200,x:11.19,y:11.75,yaw:0,spot:'Garden living',locked:false,seated:false,canSit:false,lying:false,canLie:false,tv:false,officeOpen:null,breeze:initialBreeze()};
 const params=new URLSearchParams(typeof window==='undefined'?'':window.location.search);
 const furnitureParam=params.get('furniture');
 const loaded=furnitureParam?readFurniture(furnitureParam,selectedPlan.id,initial):initial.furniture;
@@ -155,7 +159,11 @@ export class Tour {
   private street:ReturnType<typeof southStreet>;
   private sky:T.Texture;
   private siteSky:T.Texture;
-  private lightingPass:ArchitecturalLight;
+  /** What is drawn, and how: the parts in view by finish, the samples of the picture, and its size on the move. */
+  private stage:Stage;
+  private finder:Viewfinder;
+  private pace=new Pace();
+  private watch:Stopwatch;
   private roomLight:RoomLight;
   private lastLightAt:Pt=[Infinity,Infinity];
   private sun=new T.DirectionalLight();
@@ -174,9 +182,25 @@ export class Tour {
   private reality?:Reality;
   private preparing=true;
   ready:Promise<void>;
-  private refinement=0;
   private looking=false;
-  private motion:'idle'|'full'|'preview'='idle';
+  /** Time of the last movement. A pause between two drags is not yet the end of it. */
+  private lastMove=0;
+  private lastChange=0;
+  /** Milliseconds this page itself spent on the last frame. */
+  private worked=0;
+  /** Speeds of the walk, eased: sideways, forward and turning. */
+  private pulse:[number,number,number]=[0,0,0];
+  private shadowsDue=false;
+  private shadowAge=0;
+  /** The view that the mirrors were last drawn for, and how finely. */
+  private mirrored=new T.Matrix4();
+  private sight=new T.Matrix4();
+  private mirrorEdge=0;
+  private mirrorDue=true;
+  private chore=0;
+  /** Done when no shader is being compiled ahead of time. */
+  private underway:Promise<unknown>=Promise.resolve();
+  private told?:State;
   private raf=0;
   private time=0;
   private announceTime=0;
@@ -184,9 +208,27 @@ export class Tour {
   private alive=true;
   private pitch=0;
   private eye=0;
-  private walker:ReturnType<typeof buildWalker>;
-  private get seatHeight(){return this.seatedAt?.eye??eyeHeight(this.state.personHeight);}
-  private seatedAt:BenchSpot|null=null;
+  /** The person who is seen from behind, and whether he already stands where the visitor is. */
+  private person:Person;
+  private embodied=false;
+  private chase=new Follow();
+  private chasing=false;
+  /** Where the camera swings to when he sits down with his back to a wall. */
+  private swing?:number;
+  private stirs=false;
+  private shade={at:0,here:false,lit:false};
+  private tvs=new Televisions();
+  private watched=new Glimpse();
+  private aimed?:string;
+  private seats:Seat[]=[];
+  private seatsFor:unknown[]=[];
+  private offer?:Offer;
+  private get seatHeight(){
+    const cm=this.state.personHeight,perch=this.seatedAt?.perch;
+    if(!perch)return eyeHeight(cm);
+    return (this.state.lying?perch.bunk!.top+.24:sittingEye(perch.top,cm))-perch.floor;
+  }
+  private seatedAt:Offer|null=null;
   private pose:Pose={x:11.08,y:11.56,h:.01,id:'G'};
   private marks:Annotator|null;
   private picker:Picker;
@@ -207,19 +249,20 @@ export class Tour {
   state:State={...initial};
   private stylePaints=new StylePaints(this.state.styles,this.state.stones);
 
-  constructor(private canvas:HTMLCanvasElement,assets:Assets,private notify:(s:State)=>void,private message:(s:string)=>void,overlay?:HTMLElement){
+  constructor(private canvas:HTMLCanvasElement,assets:Assets,private notify:(s:State)=>void,private message:(s:string)=>void,overlay?:HTMLElement,private follow?:(s:State)=>void){
     this.marks=overlay?new Annotator(overlay):null;
     this.picker=new Picker(this.scene);
-    this.renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance',alpha:false});
+    // The house is drawn into the viewfinder's own buffers. The canvas only receives the finished picture.
+    this.renderer=new T.WebGLRenderer({canvas,antialias:false,depth:false,powerPreference:'high-performance',alpha:false});
     this.renderer.outputColorSpace=T.SRGBColorSpace;this.renderer.toneMapping=T.ACESFilmicToneMapping;
     this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=T.PCFSoftShadowMap;
     this.renderer.shadowMap.autoUpdate=false;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1,1.65));
+    this.renderer.setOpaqueSort(byShader(this.renderer));
     this.sky=assets.sky;
     this.siteSky=assets.siteSky;
     const p=palette(assets,this.state.rail);
     this.paints=p;
-    this.walker=buildWalker(p);this.scene.add(this.walker.group);
+    this.person=new Person(assets.person.data,p,assets.person.maps);this.scene.add(this.person.group,this.tvs.group);
     this.privacyMaterials=[p.frosted,p.reeded];
     this.terrace=roofFlooring(assets,p);this.terrace.select(this.state.roofFloor);
     this.yardPaint=yardMaterials(p,assets.plants);
@@ -276,7 +319,12 @@ export class Tour {
       this.drawMotion();
     });
     this.roomLight=new RoomLight(this.renderer,this.scene,p);
-    this.lightingPass=new ArchitecturalLight(this.renderer,this.scene,this.camera);
+    separateGlass(this.scene);
+    this.camera.layers.enable(1);this.camera.layers.enable(depthLayer);
+    this.markIndoors();
+    this.stage=new Stage(this.scene);
+    this.finder=new Viewfinder(this.renderer);
+    this.watch=new Stopwatch(this.renderer.getContext() as WebGL2RenderingContext);
     if(params.get('quality')==='insane')this.configureQuality('insane');
     this.ro=new ResizeObserver(()=>this.resize());this.ro.observe(canvas);
     this.bind();this.applyLight();
@@ -336,22 +384,76 @@ export class Tour {
     return rear?[...pools,rear.water]:pools;
   }
   private async prepareGraphics(){
+    this.stage.invalidate();this.stage.sync();
+    // Lay out the hidden rooms too. Doing it later would interrupt a walk.
+    this.stage.warm(Infinity);
     // The room probe draws most of the scene. Let the driver finish compiling
     // its materials before that draw can block the UI or a refinement frame.
-    try{await this.lightingPass.prime(this.renderer,this.scene,this.fast);}
+    try{await this.compile(this.stage.shown);}
     finally{this.preparing=false;}
     if(!this.alive)return;
     this.captureRoom();
+    while(this.roomLight.pending)this.probe();
     this.resize();
     // A background editor tab may not receive its first animation frame until it is focused.
     cancelAnimationFrame(this.raf);this.tick(performance.now());
+    this.readyRest();
   }
-  private resize(){
-    if(this.preparing)return;
-    const w=this.canvas.clientWidth,h=this.canvas.clientHeight;if(!w||!h)return;
-    const draft=this.fast||this.motion==='preview';
-    this.renderer.setPixelRatio(Math.min(Math.max(1.3,window.devicePixelRatio||1),draft?.90:1.65,(draft?1024:2048)/w,(draft?720:1320)/h));
-    this.renderer.setSize(w,h,false);this.lightingPass.size(w,h,this.renderer.getPixelRatio());this.camera.aspect=w/h;this.project();this.drawSoon();
+  /** Submit all these materials together, before a draw waits on any one of them. */
+  private compile(objects:T.Object3D[]){
+    const job=this.compiled(objects);
+    // Batches overlap when the visitor stands still.
+    this.underway=Promise.allSettled([this.underway,job]);
+    return job;
+  }
+  private async compiled(objects:T.Object3D[]){
+    const batch=new T.Group(),r=this.renderer,target=r.getRenderTarget();
+    // Listed, not added: they keep their places in the model.
+    batch.children=objects;
+    // The renderer counts lamps in both the batch and the stage, but they are the same ones.
+    batch.traverseVisible=()=>{};
+    // The shaders depend on where they draw to. The target can go back as soon as they are submitted.
+    r.setRenderTarget(this.finder.target);
+    let materials:T.Material[];
+    try{materials=[...r.compile(batch,this.camera,this.stage.scene)];}
+    finally{r.setRenderTarget(target);}
+    // Not `compileAsync`: it fails when one of these finishes is replaced before its shader is ready.
+    while(this.alive&&materials.some(m=>compiling(r,m)))await new Promise(done=>window.setTimeout(done,10));
+  }
+  /** Get the other floors ready while the visitor stands still, or he would wait at their doors. */
+  private readyRest(){
+    window.clearTimeout(this.chore);
+    let queue:T.Object3D[]|undefined;
+    const next=()=>{
+      this.chore=0;
+      if(!this.alive)return;
+      const busy=this.preparing||this.engaged||document.hidden;
+      if(!busy&&!this.stage.warm(6)){
+        queue??=this.stage.hidden;
+        if(!queue.length)return;
+        // A failure shows up again, with its message, when the finish is first drawn.
+        void this.compile(queue.splice(0,3)).catch(()=>{});
+      }
+      this.chore=window.setTimeout(next,busy?600:90);
+    };
+    this.chore=window.setTimeout(next,1200);
+  }
+  private resize(){if(this.fit())this.drawMotion();}
+  /** Fit the picture to its place on the page. */
+  private fit(){
+    if(this.preparing)return false;
+    const w=this.canvas.clientWidth,h=this.canvas.clientHeight;if(!w||!h)return false;
+    // Every pixel of the screen, up to about three million of them.
+    const most=Math.sqrt((this.fast?1.1e6:[3.1e6,1.9e6,1.2e6][this.pace.ease])/(w*h));
+    this.renderer.setPixelRatio(Math.min(Math.max(1,window.devicePixelRatio||1),this.fast?1:2,most));
+    this.renderer.setSize(w,h,false);
+    const {x,y}=this.renderer.getDrawingBufferSize(new T.Vector2());this.finder.size(x,y);
+    this.camera.aspect=w/h;this.project();
+    return true;
+  }
+  private markIndoors(){
+    for(const m of this.models.values())m.furniture.userData.indoors=true;
+    for(const s of this.steps)s.full.group.userData.indoors=s.cut.group.userData.indoors=true;
   }
   private project(){
     // Frame wide furniture on portrait screens and full-height doors on a shallow landing.
@@ -359,12 +461,14 @@ export class Tour {
     const vertical=2*T.MathUtils.radToDeg(Math.atan(Math.tan(half)/this.camera.aspect));
     const limit=this.minVerticalFov>57?112:96;
     if(this.state.mode==='walk'){
-      this.camera.fov=T.MathUtils.clamp(vertical,this.minVerticalFov,limit);
+      const following=this.following;
+      this.camera.fov=T.MathUtils.clamp(vertical,following?57:this.minVerticalFov,limit);
       // Limit the effective vertical angle on already-wide portrait presets.
       const min=100*Math.tan(T.MathUtils.degToRad(this.camera.fov/2))/Math.tan(T.MathUtils.degToRad(62));
       this.state.minZoom=Math.max(initial.minZoom,Math.ceil(min));this.state.maxZoom=initial.maxZoom;
       this.state.zoom=Math.max(this.state.minZoom,this.walkZoom);
-      this.camera.zoom=this.state.zoom/100;
+      // From behind, zooming brings the camera closer instead of narrowing its view.
+      this.camera.zoom=following?1:this.state.zoom/100;
     }else{
       this.camera.fov=42;
       this.camera.zoom=this.state.mode==='cutaway'&&this.state.spot===parkingAbove.name?Math.min(1,this.camera.aspect/.95):1;
@@ -374,7 +478,7 @@ export class Tour {
   private setZoom(value:number){
     const zoom=T.MathUtils.clamp(value,this.state.minZoom,this.state.maxZoom);
     if(this.state.mode==='walk'){
-      this.walkZoom=zoom;this.project();this.drawSoon();
+      this.walkZoom=zoom;this.project();this.drawMotion();
     }else{
       const target=this.orbit.target;
       this.camera.position.sub(target).setLength(this.orbitDistance*100/zoom).add(target);
@@ -415,7 +519,9 @@ export class Tour {
         }
         dx=e.clientX-prev[0];dy=e.clientY-prev[1];
       }
-      this.state.yaw-=dx*.0034;this.pitch=T.MathUtils.clamp(this.pitch-dy*.0034,-1.55,1.55);this.drawMotion();
+      const [low,high]=this.following?[-1.25,.62]:[-1.55,1.55];
+      this.swing=undefined;
+      this.state.yaw-=dx*.0034;this.pitch=T.MathUtils.clamp(this.pitch-dy*.0034,low,high);this.drawMotion();
     },o);
     document.addEventListener('pointerlockchange',()=>{this.state.locked=document.pointerLockElement===c;this.clearInput();this.emit();},o);
     document.addEventListener('pointerlockerror',()=>this.message('Free look is unavailable here. Drag the scene to look around.'),o);
@@ -425,19 +531,24 @@ export class Tour {
         e.preventDefault();this.zoom(e.key==='0'?0:e.key==='-'?-1:1);return;
       }
       if(this.state.mode!=='walk')return;
+      if(!e.repeat&&(e.code==='KeyV'||e.code==='KeyT'||e.code==='KeyL'&&this.state.canLie)){
+        e.preventDefault();
+        if(e.code==='KeyV')this.changeView();else if(e.code==='KeyT')this.switchTv();else this.lieDown();
+        return;
+      }
       if(e.code==='KeyE'&&!e.repeat){
         if(this.state.officeOpen!==null){e.preventDefault();this.toggleOffice();return;}
         if(this.state.seated||this.state.canSit){e.preventDefault();this.useBench();return;}
       }
       if(!keys.has(e.code)||e.target instanceof HTMLElement&&e.target.closest('button')&&e.code.startsWith('Arrow'))return;
-      e.preventDefault();this.pressed.add(e.code);this.pointAt(undefined);this.drawSoon();
+      e.preventDefault();this.pressed.add(e.code);this.pointAt(undefined);this.drawMotion();
     },o);
     window.addEventListener('keyup',e=>this.pressed.delete(e.code),o);
     window.addEventListener('blur',()=>this.clearInput(),o);
     document.addEventListener('visibilitychange',()=>{if(document.hidden)this.clearInput();else this.drawSoon();},o);
     c.addEventListener('webglcontextlost',e=>{e.preventDefault();this.pause(true);this.message('Graphics context lost. Reopen this file to restore 3D; the plan is still available.');},o);
   }
-  private clearInput(){this.pressed.clear();this.joy=[0,0];this.pointers.clear();}
+  private clearInput(){this.pressed.clear();this.joy=[0,0];this.pulse=[0,0,0];this.pointers.clear();}
   private editingFurniture=false;
   private wallView=false;
   private selectedOpening?:OpeningTarget;
@@ -479,7 +590,7 @@ export class Tour {
     this.attachCinema();
     this.steps=buildStairs(p,this.stylePaints);for(const q of this.steps)this.scene.add(q.full.group,q.cut.group);
     this.fitWalls();
-    separateGlass(this.scene);
+    separateGlass(this.scene);this.markIndoors();
     for(const l of this.lighting.keys())this.lighting.set(l,fixtures(l,false,this.state));
     this.arrangeModels();
     // Free GPU buffers that only the previous model used.
@@ -498,7 +609,7 @@ export class Tour {
     }
     this.roomLight.invalidate();
     this.reality?.invalidate();
-    this.visibility();this.emit();this.drawSoon();
+    this.visibility();this.emit();this.drawSoon();this.readyRest();
   }
   highlightPiece(piece:Piece|undefined,blocked:boolean,opening?:OpeningTarget){
     this.selection=piece?{piece,blocked}:undefined;
@@ -514,7 +625,7 @@ export class Tour {
       detach();this.editingFurniture=false;this.selection=undefined;this.selectedOpening=undefined;
       if(this.wallView){this.wallView=false;this.visibility();}
       this.models.get(this.state.id)!.arrange(this.state);
-      this.markSoon();
+      this.renderer.shadowMap.needsUpdate=true;this.drawSoon();
     };
   }
   frameFurniture(id:Id,[x,y]:Pt,[w,d]:Pt,opening?:OpeningTarget){
@@ -795,7 +906,7 @@ export class Tour {
     if(!move)return false;
     const t=move.time=Math.min(1,move.time+dt/.34);
     move.part.set(move.from+(move.to-move.from)*t*t*(3-2*t));
-    this.dirty=true;this.renderer.shadowMap.needsUpdate=true;
+    this.dirty=this.shadowsDue=true;this.stage.moved(move.part.moving);
     if(t<1)return true;
     this.movingCabinet=undefined;this.reality?.invalidate();
     return false;
@@ -1003,7 +1114,7 @@ export class Tour {
     this.disabled=value;this.clearInput();this.orbit.enabled=!value&&this.state.mode!=='walk';this.presses.clear();this.markSoon();
     if(value&&document.pointerLockElement===this.canvas)document.exitPointerLock();
   }
-  joystick(side:number,forward:number){if(!this.disabled){this.joy=[side,forward];this.drawSoon();}}
+  joystick(side:number,forward:number){if(!this.disabled){this.joy=[side,forward];this.drawMotion();}}
   private configureQuality(quality:Quality){
     if(quality==='insane'&&!this.renderer.extensions.has('EXT_color_buffer_float')){
       this.message('Insane Reality needs floating-point WebGL 2 render targets. The current rendering mode is unchanged.');
@@ -1011,13 +1122,19 @@ export class Tour {
     }
     this.reality?.dispose();
     this.reality=quality==='insane'?new Reality(this.scene,this.paints,this.sun):undefined;
-    this.lightingPass.reality(!!this.reality);
-    this.state.quality=quality;this.refinement=0;this.preparing=true;
+    // On a slow card even the resting picture stays modest.
+    this.pace.limit(quality==='fast'?{least:.4,most:.7}:{least:.45,most:1});
+    this.finder.cut();this.mirrorDue=true;
+    this.state.quality=quality;this.preparing=true;
     this.roomLight.invalidate();
     return true;
   }
   private async switchQuality(quality:Quality){
-    if(!this.configureQuality(quality))return false;
+    this.preparing=true;
+    // The driver objects to losing a shader that it is still working on.
+    await this.underway;
+    if(!this.alive)return false;
+    if(!this.configureQuality(quality)){this.preparing=false;this.drawMotion();return false;}
     this.visibility();
     this.ready=this.prepareGraphics();
     await this.ready;
@@ -1034,30 +1151,48 @@ export class Tour {
       throw e;
     }
   }
-  private indoors(){return [...this.models.values()].map(m=>m.furniture).concat(this.steps.flatMap(s=>[s.full.group,s.cut.group]),this.gardens.map(g=>g.lawn.group));}
   // Nearby trees show every leaf. Distant ones draw fewer, slightly larger leaves.
-  private tendTrees(){
-    const eye=this.camera.position,budget=this.fast?.34:1;
+  private tendTrees(still=false){
+    const eye=this.camera.position,plain=this.pace.ease===2&&!still,budget=this.fast?.34:plain?.5:1;
     for(const {plants,lawn} of this.gardens){
       for(const t of plants.trees)t.detail(Math.hypot(eye.x-t.group.position.x,Math.max(0,eye.y-2.6),eye.z-t.group.position.z),budget);
-      lawn.tend(eye,this.fast?.55:1);
+      lawn.tend(eye,this.fast?.55:plain?.75:1);
     }
     for(const t of Object.values(this.green).flatMap(g=>g.trees))t.detail(eye.distanceTo(t.group.position),budget);
   }
-  private render(sample:number,moving:boolean){
-    // Reflections in still water keep up with the camera; ripples alone need them less often.
-    const wet=this.pools,fast=this.fast||this.motion==='preview';
-    if(sample===0&&(++this.mirrorAge>(moving?1:3)||!moving&&this.dirty)){
-      this.mirrorAge=0;
-      // The water is also drawn into its own mirror image, which it cannot read at the same time.
-      this.pool.mirrorScene.value=null;this.pool.mirrorReady.value=0;
-      if(wet.length&&!fast)this.poolMirror.render(this.renderer,this.scene,this.camera,wet,moving&&!this.reality?512:768,this.indoors());
+  /** Mirror images in the pool and, in Insane Reality, in the glass. True if there are new ones. */
+  private reflect(moving:boolean,airing:boolean,changed:boolean){
+    const {renderer:r,camera,pool,reality}=this,edge=moving?512:1024;
+    camera.updateMatrixWorld();
+    // Zooming shows another part of the mirror as well.
+    const sight=this.sight.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse),turned=!this.mirrored.equals(sight);
+    // A change that comes too soon after the last reflection is only put off, not forgotten. At rest they get finer.
+    this.mirrorDue||=turned||airing||changed||edge!==this.mirrorEdge;
+    // Reflections follow the camera at a third of its rate, which the water hides. Ripples alone need them less often.
+    const pause=moving?this.pace.ease?3:2:airing&&!turned&&!changed?3:0;
+    // Behind a swinging door the shadows are drawn anew. One of the two is enough for a frame.
+    if(!this.mirrorDue||++this.mirrorAge<=pause||moving&&r.shadowMap.needsUpdate)return false;
+    this.mirrorAge=0;this.mirrorDue=false;this.mirrorEdge=edge;this.mirrored.copy(sight);
+    // The water is also drawn into its own mirror image, which it cannot read at the same time.
+    pool.mirrorScene.value=null;pool.mirrorReady.value=0;
+    const wet=this.pools,lawns=this.gardens.map(g=>g.lawn.group);
+    this.stage.outdoors=true;
+    try{
+      if(wet.length&&!this.fast&&(this.pace.ease<2||!moving))this.poolMirror.render(r,this.stage.scene,camera,wet,reality?768:640,moving,lawns);
       else this.poolMirror.clear();
-      this.pool.mirrorScene.value=this.poolMirror.texture;this.pool.mirrorView.value.copy(this.poolMirror.view);
-      this.pool.mirrorReady.value=this.poolMirror.texture?1:0;
-    }
-    this.reality?.prepare(this.renderer,this.camera,moving,sample);
-    this.lightingPass.render(this.state.light,sample,moving);
+    }finally{this.stage.outdoors=false;}
+    pool.mirrorScene.value=this.poolMirror.texture;pool.mirrorView.value.copy(this.poolMirror.view);
+    pool.mirrorReady.value=this.poolMirror.texture?1:0;
+    reality?.reflect(r,this.stage.scene,camera,edge,moving);
+    return true;
+  }
+  /** Draw the next sample of the picture. */
+  private picture(share:number,{moving=false,airing=false,changed=false,acting=false}={}){
+    this.stage.sync();
+    // A sharper reflection after a walk starts the picture anew.
+    if(this.reflect(moving,airing,changed)&&!moving)changed=true;
+    this.reality?.sample(this.finder.calm);
+    this.finder.draw(this.stage.scene,this.camera,{share,restless:airing||acting||changed,figure:this.person.group.visible?this.person.group:undefined,dark:this.fast||moving&&this.pace.ease===2?0:.91,rich:this.reality&&this.state.light});
   }
   photoSet():PhotoSet{
     this.camera.updateMatrixWorld();
@@ -1067,14 +1202,24 @@ export class Tour {
   snapshot(){
     this.advanceCinema(Infinity);
     if(this.finishRefresh!==undefined)this.refreshLighting();
-    const {width,height}=dimensions(this.camera.aspect,1920);
+    const {width,height}=dimensions(this.camera.aspect,1920),live=this.finder,samples=this.stillSamples(width*height);
+    this.finder=new Viewfinder(this.renderer);
     try{
       this.renderer.setPixelRatio(1);this.renderer.setSize(width,height,false);
-      this.lightingPass.size(width,height,1);
-      for(let i=0;i<this.lightingPass.samples;i++)this.render(i,false);
+      this.finder.size(width,height);
+      // What a walk may finish a little later has to be in the picture now.
+      while(this.roomLight.pending)this.probe();
+      if(this.shadowsDue){this.renderer.shadowMap.needsUpdate=true;this.shadowsDue=false;}
+      this.tendTrees(true);
+      for(let i=0;i<samples;i++)this.picture(1,{changed:!i});
       // Request the pixels in the same frame; WebGL need not preserve its backbuffer.
       return png(this.canvas);
-    }finally{this.resize();}
+    }finally{this.finder.dispose();this.finder=live;this.fit();this.drawSoon();}
+  }
+  /** As many samples as fit in about a second and a half, and never too few for smooth edges. */
+  private stillSamples(pixels:number){
+    const ms=this.pace.full*pixels/(this.finder.target.width*this.finder.target.height);
+    return ms?T.MathUtils.clamp(Math.round(1500/ms),6,enough):8;
   }
   async immerse(){
     if(this.state.mode!=='walk'||this.disabled)return;
@@ -1097,41 +1242,136 @@ export class Tour {
     this.officeHeld=!this.state.officeOpen;
     this.updateDoors();this.roomLight.invalidate();this.refreshLighting();this.emit();this.drawSoon();
   }
-  private stand(){
-    if(!this.seatedAt)return;
-    const [x,y]=this.seatedAt.stand;
-    this.pose={...this.pose,x,y};this.seatedAt=null;this.eye=this.pose.h+this.seatHeight;
-    this.state.seated=false;this.state.spot='Free walk';
+  /** The visitor sees himself from behind. Measuring and looking into cupboards need his own eyes. */
+  private get following(){const s=this.state;return s.mode==='walk'&&s.thirdPerson&&!s.measuring&&!s.cabinet;}
+  /** Seats and televisions, wherever the furniture stands now. */
+  private refit(){
+    const s=this.state,now=[this.limits,s.office,s.styles,s.chairs,s.furniture,s.yard,s.stools,s.southSetback,s.centralTv,s.tvHeight,s.personHeight];
+    if(this.seatsFor.length&&now.every((v,j)=>v===this.seatsFor[j]))return;
+    this.seatsFor=now;
+    this.seats=seatsIn(this.rooms,s,this.limits.benches);
+    this.tvs.fit(screensIn(this.rooms,s));this.showScreens();
+    for(const m of this.tvs.meshes())this.watched.watch(m);
+    if(this.seatedAt)this.reseat();
   }
-  private sit(b:BenchSpot){
-    this.seatedAt=b;this.pose={...this.pose,x:b.seat[0],y:b.seat[1]};
-    this.state.seated=true;this.state.spot=b===cinemaSeat?cinemaView.name:b.outside?'Seated by the pool':'Seated at the entry';
-    this.eye=this.pose.h+b.eye;this.state.yaw=b.yaw;
-    this.pitch=b===cinemaSeat?cinemaView.pitch:b.outside?-.18:-.04;
+  private showScreens(){
+    const {mode,id}=this.state;
+    this.tvs.show(s=>mode==='cutaway'?s.id===id:this.models.get(s.id)!.furniture.visible);
+  }
+  private benchSeat(b:Seat['bench']):Offer{
+    const seat=this.seats.find(s=>s.bench===b)!;
+    return {seat,perch:perchFor(seat,this.state.personHeight,this.pose,this.limits)!};
+  }
+  private take(o:Offer){
+    this.seatedAt=o;
+    const [x,y]=this.state.lying&&o.perch.bunk?o.perch.bunk.hip:o.perch.hip;
+    this.pose={...this.pose,x,y};
+  }
+  /** The cushion below him has moved or changed, or he has grown. */
+  private reseat(){
+    const {seat,perch}=this.seatedAt!,[x,y]=perch.path[0],near=(s:Seat)=>s.kind===seat.kind&&s.id===seat.id&&s.bench?.north===seat.bench?.north&&
+      s.unit.x===seat.unit.x&&s.unit.y===seat.unit.y&&s.at[0]===seat.at[0]&&s.at[1]===seat.at[1];
+    const next=this.seats.find(near),again=next&&perchFor(next,this.state.personHeight,{...this.pose,x,y},this.limits);
+    if(!again){this.stand();return;}
+    this.take({seat:next,perch:again});this.person.shift(again);
+  }
+  /** Get up at once, or let him do it in his own time. */
+  private stand(slowly=false){
+    if(!this.seatedAt)return;
+    const [x,y]=this.seatedAt.perch.path[0];
+    this.pose={...this.pose,x,y};this.seatedAt=null;
+    this.state.seated=this.state.lying=false;this.state.spot='Free walk';this.swing=undefined;
+    if(slowly&&this.following&&this.embodied)this.person.rise();
+    else{this.eye=this.pose.h+this.seatHeight;this.embodied=false;}
+  }
+  private sit(o:Offer){
+    const {perch,seat:{bench:b}}=o,{state}=this;
+    if(this.following&&this.embodied)this.person.sit(perch);
+    this.take(o);
+    state.seated=true;state.lying=false;
+    state.spot=b===cinemaSeat?cinemaView.name:b?b.outside?'Seated by the pool':'Seated at the entry':'Free walk';
+    this.pitch=b===cinemaSeat?cinemaView.pitch:b?.outside?-.18:-.04;
+    if(this.following)this.look(perch.yaw);
+    else{this.eye=this.pose.h+this.seatHeight;state.yaw=perch.yaw;}
+  }
+  /** Behind him if there is room for the camera, otherwise from the side or the front. */
+  private look(yaw:number){
+    const {perch}=this.seatedAt!,cm=this.state.personHeight,{lying}=this.state,at=lying?perch.bunk!:perch;
+    const head=new T.Vector3(at.hip[0],at.top+(lying?.74:.72*cm/160),-at.hip[1]),tilt=lying?-.62:-.22;
+    this.pitch=tilt;
+    this.swing=this.chase.roomiest(this.camera,this.picker,head,[0,.45,-.45,2.45,-2.45,1.5,-1.5,Math.PI].map(a=>yaw+a),tilt,cm);
   }
   useBench(){
     if(this.disabled||this.state.mode!=='walk')return;
-    if(this.seatedAt)this.stand();
+    if(this.seatedAt)this.stand(true);
     else{
-      const b=this.bench();if(!b){this.message('Move closer and face the seat to sit down.');return;}
-      this.sit(b);
+      if(this.following&&this.person.busy)return;
+      const o=this.within();if(!o){this.message('Move closer and face the seat to sit down.');return;}
+      this.sit(o);
     }
     this.clearInput();this.applyView();
   }
+  /** Stretch out on the bed he sits on, or sit up again. */
+  lieDown(){
+    const at=this.seatedAt,{state}=this;
+    if(this.disabled||!at?.perch.bunk||this.following&&this.person.busy)return;
+    state.lying=!state.lying;this.take(at);
+    if(this.following){
+      if(state.lying)this.person.recline();else this.person.raise();
+      this.look(state.lying?at.perch.bunk.yaw:at.perch.yaw);
+    }else{state.yaw=state.lying?at.perch.bunk.yaw:at.perch.yaw;this.pitch=state.lying?.10:-.04;}
+    this.clearInput();this.applyView();
+  }
+  changeView(){if(!this.disabled&&this.state.mode==='walk')this.finishes({thirdPerson:!this.state.thirdPerson});}
+  /** Switch the television in front of him on or off. */
+  switchTv(){
+    if(this.disabled||this.state.mode!=='walk')return;
+    this.aimed=this.screenAhead();
+    if(!this.aimed){this.message('Face a television to switch it on.');return;}
+    this.tvs.toggle(this.aimed);this.showScreens();this.watched.wake();
+    this.roomLight.invalidate();this.refreshLighting();this.emit();this.drawSoon();
+  }
+  private screenAhead(){
+    const s=this.state,eye=new T.Vector3(this.pose.x,this.pose.h+Math.min(1.35,this.seatHeight),-this.pose.y),to=new T.Vector3();
+    const seen=this.tvs.screens.flatMap(t=>{
+      if(t.id!==s.id)return [];
+      const x=t.at.x-eye.x,z=t.at.z-eye.z,far=Math.hypot(x,z),facing=-(x*Math.sin(s.yaw)+z*Math.cos(s.yaw))/far;
+      // From behind the glass, or with his back to it, he means another one.
+      return far>7.5||x*Math.sin(t.yaw)+z*Math.cos(t.yaw)>-.1||!s.seated&&facing<.35?[]:[{t,score:far*(1.7-facing)}];
+    }).sort((a,b)=>a.score-b.score);
+    return seen.find(({t})=>{
+      to.subVectors(t.at,eye);
+      const far=to.length();
+      return !this.picker.cast(eye,to.normalize(),this.camera,.05,far-.15);
+    })?.t.key;
+  }
+  private within():Offer|undefined{
+    if(this.state.mode!=='walk'||this.seatedAt)return;
+    const b=this.bench(),cm=this.state.personHeight,near=(yaw:number)=>seatNear(this.seats,this.pose,yaw,cm,this.limits);
+    if(b)return this.benchSeat(b);
+    return (this.following&&this.embodied?near(this.person.heading):undefined)??near(this.state.yaw);
+  }
   private emit(){
     const l=byId[this.state.id];this.state.x=this.pose.x-l.offset[0];this.state.y=this.pose.y-l.offset[1];
-    const seat=this.bench();
-    this.state.canSit=seat?seat===cinemaSeat?'cinema':seat.outside?'garden':'entry':false;this.notify({...this.state});
+    this.refit();
+    this.offer=this.within();this.aimed=this.state.mode==='walk'?this.screenAhead():undefined;
+    this.state.canSit=this.offer?.seat.kind??false;this.state.canLie=!!this.seatedAt?.perch.bunk;
+    this.state.tv=this.aimed?this.tvs.isOn(this.aimed)?'on':'off':false;
+    const {told,state}=this;
+    // A step changes only the place on the map. The controls around the view need not hear of it.
+    if(told&&this.follow&&(Object.keys(state) as (keyof State)[]).every(k=>k==='x'||k==='y'||k==='yaw'||state[k]===told[k])&&groundWing(state)===groundWing(told))this.follow(state);
+    else this.notify(this.told={...state});
   }
   private setStop(l:Level,stop:Stop){
     stop=livingStop(l,stop,this.state);
     stop=this.clearStop(l,stop);
-    this.stand();this.officeHeld=undefined;
+    this.stand();this.officeHeld=undefined;this.embodied=false;
     this.pose={id:l.id,x:stop.pos[0]+l.offset[0],y:stop.pos[1]+l.offset[1],h:l.ffl};
     this.state.id=l.id;this.state.spot=stop.name;
     this.state.yaw=Math.atan2(stop.pos[0]-stop.look[0],stop.look[1]-stop.pos[1]);this.pitch=stop.pitch;
     this.eye=l.ffl+this.seatHeight;this.clearInput();
-    if(stop===cinemaView)this.sit(cinemaSeat);
+    if(stop===cinemaView){this.refit();this.sit(this.benchSeat(cinemaSeat));}
+    this.finder.cut();
   }
   visit(id:Id,index:number){
     const l=this.rooms[id],stop=l.stops[index];
@@ -1145,26 +1385,27 @@ export class Tour {
     const l=this.rooms[id],X=x+l.offset[0],Y=y+l.offset[1],pos={id,x:X,y:Y,h:l.ffl};
     const support=tryStep(pos,X,Y,undefined,this.limits);
     if(!standing(l,X,Y,this.limits)||!support||Math.abs(support.h-l.ffl)>.02)return false;
-    this.stand();this.officeHeld=undefined;
-    this.pose=pos;this.state.id=id;this.state.mode='walk';this.state.spot='On the plan';this.eye=l.ffl+this.seatHeight;this.pitch=-.045;this.clearInput();this.applyView();return true;
+    this.stand();this.officeHeld=undefined;this.embodied=false;
+    this.pose=pos;this.state.id=id;this.state.mode='walk';this.state.spot='On the plan';this.eye=l.ffl+this.seatHeight;this.pitch=-.045;this.clearInput();this.finder.cut();this.applyView();return true;
   }
   level(id:Id){
     if(this.state.mode==='house')this.state.mode='cutaway';
     this.state.tree=null;
     const l=this.rooms[id];this.setStop(l,l.stops[0]);this.applyView();
   }
-  mode(m:Mode){this.state.tree=null;this.stand();this.clearInput();if(document.pointerLockElement===this.canvas)document.exitPointerLock();this.state.mode=m;this.applyView();}
+  mode(m:Mode){this.state.tree=null;this.stand();this.embodied=false;this.clearInput();if(document.pointerLockElement===this.canvas)document.exitPointerLock();this.state.mode=m;this.finder.cut();this.applyView();}
   light(choice:Lighting){
     if(choice===(this.state.solar??this.state.light))return;
     const previous=this.state.light;
     Object.assign(this.state,lightingState(choice));
     this.roomLight.invalidate();
     if(this.state.solar&&previous===this.state.light){
-      this.placeSun();this.deferLighting();
+      // The slider is still moving. Smaller frames keep up with it.
+      this.placeSun();this.deferLighting();this.drawMotion();
     }else{
-      this.applyLight();this.visibility();
+      this.applyLight();this.visibility();this.drawSoon();
     }
-    this.emit();this.drawMotion();
+    this.emit();
   }
   // force: the plan editor moves pieces freely, without the furniture editor's fit checks.
   finishes(change:Partial<Finishes>,force=false){
@@ -1240,7 +1481,7 @@ export class Tour {
     if(checkLayout||parkingChanged||glazingChanged||statureChanged||yardChanged||treesChanged){
       const problem=checkLayout&&variationProblem(next,next.furniture);
       if(problem&&!force){this.message(problem);return false;}
-      if(arranging)this.stand();
+      if(arranging||this.seatedAt&&!this.seatedAt.seat.bench&&(gardenChanged||yardChanged||changed.includes('office')))this.stand();
       const limits=checkLayout||parkingChanged||glazingChanged||yardChanged||treesChanged?walkLimits(next):{...this.limits,stature:next.personHeight/100};
       const {x,y,h}=this.pose;
       if(!arranging&&!this.seatedAt&&next.personHeight>this.state.personHeight&&!tryStep(this.pose,x,y,undefined,limits)){
@@ -1275,6 +1516,15 @@ export class Tour {
     if(statureChanged&&!this.seatedAt)this.eye=this.pose.h+eyeHeight(next.personHeight);
     if(changed.every(k=>k==='personHeight'||k==='thirdPerson')){
       Object.assign(this.state,change);
+      if(changed.includes('thirdPerson')){
+        this.embodied=false;this.swing=undefined;
+        if(this.seatedAt){
+          const {perch}=this.seatedAt,yaw=this.state.lying?perch.bunk!.yaw:perch.yaw;
+          if(!next.thirdPerson){this.state.yaw=yaw;this.pitch=this.state.lying?.10:-.04;}
+          else if(this.state.mode==='walk'){this.look(yaw);this.state.yaw=this.swing!;this.swing=undefined;}
+        }
+        if(this.state.mode==='walk')this.walkCamera();
+      }
       this.emit();this.drawSoon();return true;
     }
     this.resetCabinets();
@@ -1324,11 +1574,7 @@ export class Tour {
     }
     if(entryChanged){
       this.models.get('G')!.selectEntry(next);
-      if(this.seatedAt?.north){
-        this.seatedAt=this.limits.benches.find(b=>b.north)!;
-        [this.pose.x,this.pose.y]=this.seatedAt.seat;
-        this.walkCamera();
-      }
+      if(this.seatedAt?.seat.bench?.north){this.refit();this.walkCamera();}
     }
     this.roomLight.invalidate();
     if(yardChanged&&this.state.id==='G'&&isYardView(this.state.spot)){
@@ -1388,7 +1634,7 @@ export class Tour {
       else this.sun.position.set(late?-22:-11,late?10:21,late?-21:-23);
       this.sun.intensity=night?.34:late?3.4:3.30;
     }
-    this.sun.position.add(this.sun.target.position);
+    this.sun.position.add(this.sun.target.position);this.sun.updateMatrixWorld();
     this.renderer.shadowMap.needsUpdate=true;
   }
   private applyLight(){
@@ -1437,7 +1683,13 @@ export class Tour {
       v.color.set(night?0xffc792:late?0xffcf9e:0xffe8d1);v.angle=s.height?.56:night?.86:.75;v.distance=5.7;
       v.intensity=s.intensity*(night?1.85:late?1.48:1);
     });
+    const tv=this.tvs.lamp(l.id,this.pose.x,this.pose.y);
     this.washes.forEach((v,i)=>{
+      v.userData.television=!!tv&&i===this.washes.length-1;
+      if(v.userData.television){
+        v.width=tv!.w;v.height=tv!.h;v.position.copy(tv!.at);v.rotation.set(0,tv!.yaw+Math.PI,0,'YXZ');
+        v.color.copy(this.tvs.glow);v.intensity=night?3.4:2.2;return;
+      }
       const s=washes[i];
       if(!lit||!s){v.intensity=0;return;}
       const fire=s.source==='hearth',strip=s.source==='perimeter';
@@ -1447,6 +1699,7 @@ export class Tour {
       v.color.set(fire?0xff802f:strip?0xffc78e:night?0xffbd80:late?0xffcd95:0xffe0b8);
       v.intensity=(fire?1.9:strip?24:s.source==='niche'?6.8:13)*(night?1.75:late?1.35:1);
     });
+    for(const o of [...this.lamps,...this.washes,this.sun,this.sun.target])o.updateMatrixWorld();
   }
   private refreshLighting(){
     // Move the existing high-resolution shadow map with the occupied wing.
@@ -1463,25 +1716,33 @@ export class Tour {
   }
   private captureRoom(){
     const l=this.rooms[this.state.id];this.lastLightAt=[this.pose.x,this.pose.y];
-    const visitor=this.walker.group,visible=visitor.visible;
-    visitor.visible=false;
+    this.roomLight.update(l,this.pose.x-l.offset[0],this.pose.y-l.offset[1],this.state.light,this.state.mode==='walk',this.fast,this.state.glazing,this.state,this.state.projection!=='up');
+  }
+  /** Draw one more side of the room's reflection. */
+  private probe(){
+    const visitor=this.person.group,visible=visitor.visible,{mirrorReady}=this.pool,ready=mirrorReady.value;
+    const draw=()=>this.roomLight.step(this.stage.scene);
+    // The mirror images were made for the visitor's eyes, not for the middle of the room.
+    visitor.visible=false;mirrorReady.value=0;
     try{
-      this.roomLight.update(l,this.pose.x-l.offset[0],this.pose.y-l.offset[1],this.state.light,this.state.mode==='walk',this.fast,this.state.glazing,this.state,this.state.projection!=='up');
-    }finally{visitor.visible=visible;}
+      this.stage.sync();
+      if(this.reality)this.reality.plainly(draw);else draw();
+    }finally{visitor.visible=visible;mirrorReady.value=ready;}
   }
   private advanceCinema(now:number){
     if(!this.cinema||!this.state.cinemaBusy)return;
     this.cinema.advance(this.state.projection,Math.max(0,now-this.cinemaTime)/1000);
     this.cinemaTime=now;
-    this.picker.invalidate();this.renderer.shadowMap.needsUpdate=true;
+    this.picker.invalidate();this.stage.invalidate();this.shadowsDue=true;
     if(this.cinema.settled(this.state.projection)){
       this.state.cinemaBusy=false;
       this.roomLight.invalidate();this.refreshLighting();this.emit();
     }
   }
   private visibility(){
+    this.stage.invalidate();
     const id=this.state.id,m=this.state.mode;
-    if(m!=='walk')this.walker.group.visible=false;
+    if(m!=='walk')this.person.group.visible=false;
     if(this.state.cabinet&&(m==='house'||this.state.cabinet.level!==id))this.resetCabinets(m!=='house');
     const ground=this.models.get('G')!;
     ground.gardenWall?.select(this.state.glazing,this.state.worktopWindow,this.state);
@@ -1530,30 +1791,28 @@ export class Tour {
     if(hedges){hedges.group.visible=m!=='cutaway'||id==='G';hedges.plants.visible=m!=='cutaway';}
     if(wells)wells.group.visible=m!=='cutaway';
     if(this.scene.fog instanceof T.FogExp2)this.scene.fog.density=real?.005:.0085;
+    this.showScreens();
     this.picker.invalidate();
     this.renderer.shadowMap.needsUpdate=true;this.refreshLighting();
   }
   private updateDoors(){
-    const near=this.state.office==='office'&&this.state.mode==='walk'&&atOffice(this.pose);
-    if(this.landscape.court.position(this.state.mode==='walk'&&this.state.id==='G',this.pose.x,this.pose.y))
-      this.renderer.shadowMap.needsUpdate=true;
+    const near=this.state.office==='office'&&this.state.mode==='walk'&&atOffice(this.pose),moved:T.Object3D[]=[];
+    const {court}=this.landscape;
+    if(court.gate&&court.position(this.state.mode==='walk'&&this.state.id==='G',this.pose.x,this.pose.y))moved.push(court.gate);
     if(!near)this.officeHeld=undefined;
     this.state.officeOpen=null;
     for(const [id,model] of this.models){
-      const [x,y]=byId[id].offset;
-      for(const panel of model.southPanels){
-        if(panel.position(this.state.mode==='walk'&&this.state.id===id,this.pose.x-x,this.pose.y-y))
-          this.renderer.shadowMap.needsUpdate=true;
-      }
-      if(model.gardenWall?.position(this.state.mode==='walk'&&this.state.id===id,this.pose.x-x,this.pose.y-y))
-        this.renderer.shadowMap.needsUpdate=true;
-      if(positionDoors(model.doors,this.state.mode==='walk'&&this.state.id===id,this.pose.x-x,this.pose.y-y,this.officeHeld))
-        this.renderer.shadowMap.needsUpdate=true;
+      const [x,y]=byId[id].offset,here=this.state.mode==='walk'&&this.state.id===id,u=this.pose.x-x,v=this.pose.y-y;
+      for(const panel of model.southPanels)if(panel.position(here,u,v))moved.push(panel.slider);
+      if(model.gardenWall?.position(here,u,v))moved.push(model.gardenWall.slider!);
+      positionDoors(model.doors,here,u,v,this.officeHeld,moved);
       if(near&&id==='F'){
         const pivot=model.doors.find(d=>d.kind==='belgian')!.pivots[0];
         this.state.officeOpen=pivot.mesh.rotation.y!==pivot.closed;
       }
     }
+    if(moved.length){this.stage.moved(...moved);this.shadowsDue=true;}
+    return moved.length>0;
   }
   private applyView(){
     this.visibility();const m=this.state.mode,l=this.rooms[this.state.id];this.orbit.enabled=m!=='walk'&&!this.disabled;
@@ -1578,111 +1837,217 @@ export class Tour {
     }
     this.emit();this.drawSoon();
   }
-  private walkCamera(){
-    const s=this.state,follow=s.thirdPerson&&!this.seatedAt&&!s.measuring&&!s.cabinet;
-    if(follow){
-      this.walker.place(this.pose,s.yaw,s.personHeight);
-      this.scene.updateMatrixWorld();
+  private walkCamera(dt=0){
+    const s=this.state,{person,pose,following,camera}=this;
+    if(following!==this.chasing){this.chasing=following;this.project();}
+    if(following)this.embody();else this.embodied=false;
+    const shown=following&&this.chase.place(camera,this.picker,person.focus,s.yaw,this.pitch,s.personHeight,s.zoom,dt);
+    if(!shown){
+      // Lying down, his eyes are on the pillow and not above his hips.
+      const bunk=s.lying?this.seatedAt?.perch.bunk:undefined,up=bunk?.47*s.personHeight/100:0,turn=bunk?.yaw??0;
+      camera.position.set(pose.x+Math.sin(turn)*up,this.eye,-pose.y+Math.cos(turn)*up);camera.rotation.set(this.pitch,s.yaw,0,'YXZ');
     }
-    this.walker.group.visible=walkCamera(this.camera,this.pose,this.eye,s.yaw,this.pitch,s.personHeight,follow?this.picker:undefined);
+    person.group.visible=shown;
   }
-  private drawSoon(){if(!this.alive)return;this.dirty=true;if(!this.raf)this.raf=requestAnimationFrame(this.tick);}
-  private drawMotion(){this.looking=!!this.reality;this.drawSoon();}
+  /** Put him where the visitor is, unless he is already there or on his way. */
+  private embody(){
+    if(this.embodied)return;
+    const {person,pose,state:s}=this,at=this.seatedAt;
+    this.embodied=true;this.chase.cut();
+    person.appear(pose.x,pose.y,pose.h,s.yaw,s.personHeight);
+    if(at){person.sit(at.perch);person.settle();if(s.lying){person.recline();person.settle();}}
+    person.advance(0,0,undefined,this.sole,pose.h);
+  }
+  private sole=(x:number,y:number,h:number)=>footing(x,y,h,this.limits);
+  /** His shadow is drawn again while he moves in the sun, and once more when he has left it. */
+  private castShade(now:number,moved:boolean){
+    const {shade}=this,here=this.person.group.visible,{lit}=shade;
+    if(here!==shade.here||here&&moved&&now-shade.at>110){shade.at=now;shade.lit=here&&this.sunlit();}
+    if(here!==shade.here&&(lit||shade.lit)||shade.lit!==lit||moved&&shade.lit)this.shadowsDue=true;
+    shade.here=here;
+  }
+  private sunlit(){
+    const {crown,group}=this.person,sun=this.sun.position.clone().sub(this.sun.target.position).normalize(),at=new T.Vector3();
+    return [.05,.45,.8].some(t=>{
+      at.copy(crown).lerp(group.position,t);
+      // Window panes let the sun through.
+      for(let n=0;n<4;n++){
+        const hit=this.picker.cast(at,sun,this.camera,.12,60);
+        if(!hit)return true;
+        const m=(hit.object as T.Mesh).material as T.Material;
+        if(!m.transparent)return false;
+        at.copy(hit.point).addScaledVector(sun,.02);
+      }
+      return false;
+    });
+  }
+  /** Something in view lives: a person who has not come to rest, or a television. */
+  private acting(now:number){
+    if(this.disabled||document.hidden)return false;
+    if(this.stirs&&this.person.group.visible)return true;
+    if(!this.tvs.playing)return false;
+    const {seen,waiting}=this.watched.poll(now);
+    return seen||waiting;
+  }
+  private wake(){if(this.alive&&!this.raf)this.raf=requestAnimationFrame(this.tick);}
+  /** The house looks different now: a wall, a finish, a light, what is visible. */
+  private drawSoon(){this.stage.invalidate();this.dirty=true;this.wake();}
+  /** Only the camera has moved. */
+  private drawMotion(){this.looking=true;this.wake();}
   private markSoon(){if(!this.alive)return;this.overlayDirty=true;if(!this.raf)this.raf=requestAnimationFrame(this.tick);}
   /** Leaves, grass and water keep moving only while the visitor can see them. */
   setBreeze(on:boolean){
     if(this.state.breeze===on)return;
-    this.state.breeze=on;rememberBreeze(on);
-    this.emit();this.drawSoon();
+    this.state.breeze=on;rememberBreeze(on);this.glimpse.wake();
+    this.emit();this.wake();
   }
   private airing(now:number){
     if(!this.state.breeze||this.disabled||document.hidden)return false;
     const {seen,waiting}=this.glimpse.poll(now);
     return seen||waiting;
   }
-  private air(dt:number){
+  private air(dt:number,moving:boolean){
     // Keep the clock small, so the shaders' sines stay exact during a long visit.
     breeze.time.value=(breeze.time.value+dt)%7200;
     if(this.pools.length)this.ripples?.update(this.renderer,breeze.time.value);
-    // Shadows of the leaves move too, at half the rate.
-    if(this.yard&&this.sun.castShadow&&++this.airs%2===0)this.renderer.shadowMap.needsUpdate=true;
+    // Shadows of the leaves move too, at half the rate. Nobody misses that in the middle of a walk.
+    if(this.yard&&!moving&&this.pace.ease===0&&++this.airs%2===0)this.shadowsDue=true;
+  }
+  /** Walk and turn by the keys and the pad. */
+  private stroll(dt:number){
+    const k=(s:string)=>this.pressed.has(s)?1:0,{pulse}=this;
+    const forward=k('KeyW')+k('ArrowUp')-k('KeyS')-k('ArrowDown')+this.joy[1],side=k('KeyD')-k('KeyA')+this.joy[0];
+    if(this.disabled)pulse.fill(0);
+    const {following,person}=this,run=!!(k('ShiftLeft')||k('ShiftRight'));
+    if((forward||side)&&!(following&&person.busy))this.stand(true);
+    // Pick up speed and come to rest within a tenth of a second.
+    const pace=(following?person.pace(run):run?3.4:1.9)/Math.max(1,Math.hypot(forward,side)),ease=1-Math.exp(-dt*(following?10:22));
+    [side*pace,forward*pace,(k('ArrowLeft')-k('ArrowRight'))*1.72].forEach((want,i)=>{
+      if(this.disabled)return;
+      pulse[i]+=(want-pulse[i])*ease;
+      if(!want&&Math.abs(pulse[i])<.02)pulse[i]=0;
+    });
+    const [across,ahead,turn]=pulse;
+    if(turn)this.swing=undefined;
+    if(this.swing!==undefined){
+      const left=Math.atan2(Math.sin(this.swing-this.state.yaw),Math.cos(this.swing-this.state.yaw));
+      this.state.yaw+=left*(1-Math.exp(-dt*2.6));
+      if(Math.abs(left)<.01)this.swing=undefined;
+    }
+    this.state.yaw+=turn*dt;
+    let travel=0,toward:number|undefined;
+    if((across||ahead)&&!this.seatedAt&&!(following&&person.busy)){
+      const {x,y}=this.pose;
+      let a=this.state.yaw;
+      if(following&&Math.hypot(across,ahead)>.12){
+        // He turns towards the way he goes, and only then walks at full pace.
+        toward=a-Math.atan2(across,ahead);
+        const off=Math.cos(toward-person.heading),share=T.MathUtils.clamp(.2+.8*off,.08,1);
+        dt*=share;
+      }
+      this.pose=move(this.pose,(-Math.sin(a)*ahead+Math.cos(a)*across)*dt,(Math.cos(a)*ahead+Math.sin(a)*across)*dt,
+        this.officeHeld===false?closedOffice:undefined,this.limits);
+      travel=Math.hypot(this.pose.x-x,this.pose.y-y);
+      this.updateDoors();
+      if(this.pose.id!==this.state.id){this.state.tree=null;this.state.id=this.pose.id;this.state.spot='Stair landing';this.visibility();this.emit();}
+      else{
+        const l=this.rooms[this.state.id],stop=l.stops.find(s=>s.name===this.state.spot);
+        if(stop){
+          const {pos}=livingStop(l,stop,this.state);
+          if(Math.hypot(this.pose.x-l.offset[0]-pos[0],this.pose.y-l.offset[1]-pos[1])>.85)this.state.spot='Free walk';
+        }
+        if(Math.hypot(this.pose.x-this.lastLightAt[0],this.pose.y-this.lastLightAt[1])>2.2)this.refreshLighting();
+      }
+    }
+    return {going:!!(across||ahead||turn||this.swing!==undefined),travel,toward};
   }
   private tick=(now:number)=>{
     this.raf=0;if(this.preparing)return;
-    const airing=this.airing(now),idle=!this.dirty&&!this.overlayDirty&&!this.looking&&!this.engaged&&!this.refinement;
+    const started=performance.now(),airing=this.airing(now),acting=this.acting(now),busy=this.dirty||this.overlayDirty||this.looking||this.engaged;
+    const settling=()=>!airing&&!acting&&this.finder.calm<enough;
     // About thirty frames a second are enough for leaves and water when nothing else moves.
-    if(airing&&idle&&now-this.time<30){this.raf=requestAnimationFrame(this.tick);return;}
-    const dt=Math.min(.085,Math.max(.008,(now-this.time)/1000));this.time=now;
+    if((airing||acting)&&!busy&&now-this.time<30){this.wake();return;}
+    const interval=now-this.time,dt=interval>250?1/60:Math.min(.085,Math.max(.004,interval/1000));this.time=now;
     this.advanceCinema(now);
-    let active=this.advanceCabinet(dt)||this.state.cinemaBusy||this.looking;this.looking=false;
+    let active=this.looking;this.looking=false;
+    const alive=this.advanceCabinet(dt)||this.state.cinemaBusy;
     if(this.state.mode==='walk'){
-      const k=(s:string)=>this.pressed.has(s)?1:0;
-      let travel=0;
-      if(!this.disabled){
-        const forward=k('KeyW')+k('ArrowUp')-k('KeyS')-k('ArrowDown')+this.joy[1],side=k('KeyD')-k('KeyA')+this.joy[0];
-        const turn=k('ArrowLeft')-k('ArrowRight');active=active||!!(forward||side||turn);
-        this.state.yaw+=turn*dt*1.72;
-        if(forward||side){
-          this.stand();
-          const a=this.state.yaw,speed=(k('ShiftLeft')||k('ShiftRight')?2.75:1.62)*dt/Math.max(1,Math.hypot(forward,side));
-          const {x,y}=this.pose;
-          this.pose=move(this.pose,(-Math.sin(a)*forward+Math.cos(a)*side)*speed,(Math.cos(a)*forward+Math.sin(a)*side)*speed,
-            this.officeHeld===false?closedOffice:undefined,this.limits);
-          travel=Math.hypot(this.pose.x-x,this.pose.y-y);
-          this.updateDoors();
-          if(this.pose.id!==this.state.id){this.state.tree=null;this.state.id=this.pose.id;this.state.spot='Stair landing';this.visibility();this.emit();}
-          else {
-            const l=this.rooms[this.state.id],stop=l.stops.find(s=>s.name===this.state.spot);
-            if(stop){
-              const {pos}=livingStop(l,stop,this.state);
-              if(Math.hypot(this.pose.x-l.offset[0]-pos[0],this.pose.y-l.offset[1]-pos[1])>.85)this.state.spot='Free walk';
-            }
-            if(Math.hypot(this.pose.x-this.lastLightAt[0],this.pose.y-this.lastLightAt[1])>2.2)this.refreshLighting();
-          }
-        }
-      }
-      const want=this.pose.h+this.seatHeight;this.eye+= (want-this.eye)*(1-Math.exp(-dt*17));
+      const {going,travel,toward}=this.stroll(dt);active||=going;
+      const want=this.pose.h+this.seatHeight;this.eye+=(want-this.eye)*(1-Math.exp(-dt*17));
       if(Math.abs(want-this.eye)>.003)active=true;
-      else if(this.reality)this.eye=want;
-      this.walkCamera();
-      if(this.walker.advance(this.walker.group.visible?travel:0,dt))active=true;
-      if((this.dirty||active||!this.refinement)&&(now-this.announceTime>74||!active)){this.emit();this.announceTime=now;}
+      else this.eye=want;
+      this.stirs=false;
+      if(this.following){
+        this.embody();
+        const {person,pose}=this;
+        if(!this.seatedAt&&!person.busy)person.place(pose.x,pose.y,pose.h,this.state.personHeight);
+        person.gaze(this.state.yaw,this.pitch);
+        if(active)person.wake();
+        this.stirs=person.advance(dt,travel,toward,this.sole,pose.h);
+        active||=person.moving;
+      }
+      this.walkCamera(dt);
+      this.castShade(now,this.following&&this.person.moving);
     }
-    if(this.dirty||active||airing){
-      if(airing)this.air(dt);
-      this.glimpse.look(this.state.breeze?this.camera:undefined);this.tendTrees();
-      // Ignore time spent idle. If walking is slow, keep a consistent preview
-      // until the viewer stops instead of switching quality every other frame.
-      const wasPreview=this.motion==='preview';
-      if(!active)this.motion='idle';
-      else if(this.motion==='idle')this.motion='full';
-      else if(dt>.055)this.motion='preview';
-      const preview=this.motion==='preview';
-      if(!this.fast&&preview!==wasPreview)this.resize();
-      if(this.fast||preview&&!this.reality)this.renderer.render(this.scene,this.camera);
-      else this.render(0,active);
-      this.refinement=!active&&!airing&&this.lightingPass.samples>1?1:0;
-      this.glimpse.look(undefined);
-    }else if(this.refinement){
-      this.render(this.refinement,false);
-      if(++this.refinement>=this.lightingPass.samples)this.refinement=0;
-    }
+    if(active)this.lastMove=now;
+    // A slow hand pauses between two movements of the mouse. Keep the same frame size until it rests.
+    const moving=now-this.lastMove<160;
+    active||=alive;
+    if((busy||active)&&(now-this.announceTime>74||!active)){this.emit();this.announceTime=now;}
+    const gpu=this.watch.read(this.pace.share);
+    if(gpu!==undefined&&!moving)this.pace.guess(gpu);
+    if(this.engaged&&moving){
+      const {ease}=this.pace;
+      this.pace.frame(interval,gpu,this.worked);
+      if(this.pace.ease!==ease)this.resize();
+    }else if(moving)this.pace.rest();
+    if(this.tvs.playing)this.tvs.play(dt);
+    const changed=this.dirty||alive||this.person.group.visible&&active;
+    if(changed||active||airing||acting||settling()||this.shadowsDue||this.roomLight.pending)this.frame(dt,{moving,airing,acting,changed});
     if(this.dirty||active||this.overlayDirty){this.overlayDirty=false;this.annotate();}
-    this.dirty=false;this.engaged=active;
-    if(active)this.drawSoon();
-    else if((this.refinement||this.state.breeze&&this.airing(now))&&!this.raf)this.raf=requestAnimationFrame(this.tick);
+    this.dirty=false;this.engaged=active||moving;
+    this.worked=performance.now()-started;
+    // Asked again: the frame just drawn may have been the first of a new picture.
+    if(this.engaged||settling()||this.shadowsDue||this.roomLight.pending||this.state.breeze&&this.airing(now)||this.acting(now))this.wake();
   };
+  private frame(dt:number,{moving,airing,acting,changed}:{moving:boolean;airing:boolean;acting:boolean;changed:boolean}){
+    // Another light or finish starts a new picture. A chair on the move, or a slider, goes on from the one before.
+    if(this.dirty){
+      if(!moving&&this.time-this.lastChange>250)this.finder.cut();
+      this.lastChange=this.time;
+    }
+    // At rest there is time for larger frames, and leaves need only half as many of them. On a slow card they must not delay the next step.
+    const share=Math.min(1,this.pace.share*(moving||this.fast?1:airing||acting?1.25:1.7)),{shadowMap}=this.renderer;
+    this.watch.start(share);
+    try{
+      if(airing)this.air(dt,moving);
+      for(const v of this.washes)if(v.userData.television)v.color.copy(this.tvs.glow);
+      this.tendTrees();
+      // A swinging door redraws its shadow in every other frame, and once more when it stops.
+      if(this.shadowsDue&&(!moving||++this.shadowAge%2===0)){shadowMap.needsUpdate=true;this.shadowsDue=false;changed=true;}
+      if(shadowMap.needsUpdate)changed=true;
+      // On the move, one side of the room in each frame. At rest all of it, or its reflections would visibly come later.
+      if(this.roomLight.pending){
+        do this.probe();while(!moving&&this.roomLight.pending);
+        changed=true;
+      }
+      this.glimpse.look(this.state.breeze?this.camera:undefined);
+      this.watched.look(this.tvs.playing?this.camera:undefined);
+      this.picture(share,{moving,airing,changed,acting});
+      this.glimpse.look(undefined);this.watched.look(undefined);
+    }finally{this.watch.stop();}
+  }
   async dispose(){
-    window.clearTimeout(this.finishRefresh);window.clearTimeout(this.publishTimer);window.clearTimeout(this.pointing);this.picker.dispose();
+    window.clearTimeout(this.finishRefresh);window.clearTimeout(this.publishTimer);window.clearTimeout(this.chore);window.clearTimeout(this.pointing);this.picker.dispose();
     this.alive=false;cancelAnimationFrame(this.raf);this.events.abort();this.ro.disconnect();this.orbit.dispose();
-    // Three polls the material programs until compileAsync has settled.
+    // Shaders may still be on their way. Waiting for them ends together with `alive`.
     if(this.preparing)await Promise.allSettled([this.ready]);
     this.reality?.dispose();
     const geometries=new Set<T.BufferGeometry>(),materials=new Set([...this.privacyMaterials,...Object.values(this.yardPaint),this.ivy]),textures=new Set(this.terrace.maps.values());
     this.stylePaints.collect(materials,textures);
     this.scene.traverse(obj=>{if(obj instanceof T.Mesh){geometries.add(obj.geometry);for(const m of Array.isArray(obj.material)?obj.material:[obj.material])materials.add(m);}});
     for(const g of geometries)g.dispose();for(const m of materials){for(const v of Object.values(m))if(v instanceof T.Texture)textures.add(v);m.dispose();}
-    for(const t of textures)t.dispose();this.sky.dispose();this.siteSky.dispose();this.night.dispose();this.nursery.dispose();this.ripples?.dispose();this.poolMirror.dispose();this.environment.dispose();this.nightEnvironment.dispose();
-    this.sun.shadow.dispose();this.roomLight.dispose();this.lightingPass.dispose();this.renderer.dispose();
+    for(const t of textures)t.dispose();this.sky.dispose();this.siteSky.dispose();this.night.dispose();this.nursery.dispose();this.ripples?.dispose();this.tvs.dispose();this.poolMirror.dispose();this.environment.dispose();this.nightEnvironment.dispose();
+    this.sun.shadow.dispose();this.roomLight.dispose();this.stage.dispose();this.finder.dispose();this.watch.dispose();this.renderer.dispose();
   }
 }

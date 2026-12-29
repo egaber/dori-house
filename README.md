@@ -73,7 +73,7 @@ Open **Garden** with any plan of the house, or use `?view=garden`. The garden do
 - **Trees:** click a tree in **Walk** or **Exterior** to replace it with a willow, olive, carob, Chinese pistache, lemon, orange, pomegranate, crape myrtle or bay laurel, or to remove it. An empty place can be planted again. The **Trees** plan in the panel offers the same choices by keyboard, and also reaches the tree beside the front pool. **Original trees** undoes the changes in this layout. Choices are kept per layout and saved in the link, for example `?view=garden&trees=plan.2.olive~front.none`.
 - **Green walls** grows ivy over the garden walls and inside the English courtyards (the basement lightwells). Each can be switched off: `greenWalls=garden`, `greenWalls=wells` or `greenWalls=off`. **View** takes you to them. Windows, doors, the grill and the outside basement stair stay clear.
 - **Compare all six layouts** lists the areas, the distance from the glass to the water and the hours of direct sun in June, March and December. Sun hours include the shade of this house, not of neighbours, trees or the pergola.
-- **Breeze** moves the leaves, grass and water while they are in view. It starts paused when the device asks for reduced motion, and the choice is remembered in this browser.
+- **Breeze** moves the leaves, grass and water while they are in view. It is off until you turn it on, here or in the toolbar above the view. See [Smooth movement](#smooth-movement).
 - Shrubs and flowers follow each layout. Species and sizes are suggestions, not a planting plan. A willow needs a lot of water and distance from pipes and the pool. The garden wall heights are assumptions.
 - The earlier plans have a wider lightwell behind the house and an outside basement stair, so the terrace paving starts beyond them there.
 - The drawing uses the 16 December ground floor, with a second grate and an outside basement stair. Main keeps the 18 December house. No levels are given, so paving, deck and pool edge are flush at ±0.00.
@@ -91,7 +91,9 @@ The photographs load from the suppliers' sites, so they need an internet connect
 Open **Heights** on the Studio shelf or in the Classic toolbar. In **Walk**, you stay on the same floor and in the same spot. Choose **Garden view** to face the ground-floor glazing from inside. Opening Heights from Cutaway or Exterior takes you to that view.
 
 - **Person height**: slide or type **100–210 cm**. The default is **160 cm** from the soles to the top of the head. Eye level scales proportionally (**1.50 m** by default). The visitor needs enough clearance for their full height, not just their eyes.
-- **Third-person walk**: follow the same visitor from behind. Walk with **W A S D** or the touch pad and drag to turn. The camera moves closer near obstacles. It switches to first person if there is too little space behind you, while seated, when using **Measure** or when inspecting **Cabinets**. It resumes following automatically.
+- **Third-person walk** (**V**, or **Follow** in the toolbar): see Noam, a person of the chosen height, from over his shoulder. Walk with **W A S D** or the touch pad, hold **Shift** to run, and drag to look at him from any side. The zoom moves the camera closer. He sets each foot on its own stair tread, and the camera moves in when a wall is behind it. **Measure**, **Cabinets** and spaces too tight for a camera return to his own eyes.
+- **Sit and lie down**: near a sofa, armchair, dining or desk chair, bar stool, garden seat, bench, bed, sunbed or WC, press **E** to sit and **E** again to stand up. On a bed or sunbed, **L** lies down and sits up. Seats follow furniture you have moved, and shorter legs hang where they do not reach the floor.
+- **Television** (**T**): face a TV to turn it on or off. It plays a short film made for this house and lights the room at night. A TV in view keeps the graphics card busy, at about 30 frames a second.
 
 The following controls apply to the ground floor. Both vertical drops are measured independently from the **2.95 m** bare ceiling above the finished floor.
 
@@ -420,7 +422,9 @@ In the original placement option, **Garden kitchen** combines satin cabinetry, a
 | Check a size | Choose **Measure** (or press **M**) and click two surfaces in 3D. The live tape follows the cursor, shows the floor and height components, snaps to corners and turns green when exactly level or plumb. Esc clears, Backspace removes the last tape. **Dimensions** shows the clear wall-to-wall size and ceiling height of the room you stand in, with furniture sizes (width × depth); in Cutaway it shows the printed dimension chains. **Floor plan → Plan evidence** highlights printed controls and lists facade openings; its **Measure** gives a straight-line plan distance. All are model distances, not surveyed dimensions. |
 | Start at a point on the plan | Choose a floor, **Explore → Place me**, then click clear floor. |
 | Compare rendering quality | Click **Insane Reality** (aperture icon beside the lighting controls) to enhance the current view. Click again to return to Standard without changing the camera or zoom. |
-| Change the lighting or improve speed | Select **Daylight**, **Golden hour** or **Night** using the sun, sunset and moon buttons. Under **?**, enable **Fast rendering** for a lower-resolution view without the ambient-occlusion pass. |
+| Change the lighting | Select **Daylight**, **Golden hour** or **Night** using the sun, sunset and moon buttons. |
+| Turn the wind on or off | Click **Breeze** (wind icon beside **Insane Reality**). It is off by default. |
+| Move faster on a slow computer | Leave **Breeze** off. Under **?**, enable **Fast rendering**. See [Smooth movement](#smooth-movement). |
 | Compare sun and shade | Open **Sun & shadow → Above**, choose a season or date, then drag the time slider. **Garden** and **Inside** show the same lighting at eye level. |
 | Save or copy the current view | **Save image** (download icon) downloads a clean PNG. **Copy image** (overlapping squares) puts it on the clipboard if your browser allows it. Both keep your framing, measure 1920 pixels on the long edge and omit the controls. |
 | Preview or refine a photo | Choose **Photo** to open the studio. Select **Save PNG** for the clean snapshot, or choose **Gallery** or **Fine**, click **Refine lighting**, let the samples accumulate, then save. |
@@ -437,13 +441,21 @@ Direct sunlight is calculated offline for Ra’anana (32.1799° N, 34.8606° E) 
 
 Closing the panel keeps the selected sunlight. Saved plans and links retain the date, time and bearing, for example `?light=solar&sunDate=2026-12-21&sunTime=12%3A00`. Choosing **Daylight**, **Golden hour** or **Night** returns to artistic lighting.
 
+### Smooth movement
+
+Walking and looking around come before detail. While you move, each frame is drawn at a size your graphics card can finish in time, and what earlier frames have shown is carried along, so the picture stays sharp. Stand still and it sharpens to full detail in a moment. Then drawing stops until something changes.
+
+- **Breeze** (wind icon beside **Insane Reality**, also in **Garden** and under **?**) moves leaves, grass and water. It is off until you turn it on, because moving leaves never let the graphics card rest. This browser remembers the choice.
+- **Fast rendering** (under **?**) limits the resolution, thins out the leaves and simplifies light and reflections. Try it if walking is still not smooth.
+- A laptop with two graphics cards may give the browser the weaker one. In Windows, open **Settings → System → Display → Graphics**, add your browser and choose **High performance**. In the browser's system settings, graphics acceleration must be on.
+
 ### Insane Reality
 
 Standard is the default. Use the aperture button, **? → Insane Reality**, or open the viewer with `?quality=insane`. It works in **Walk**, **Cutaway** and **Exterior**. Selecting **Fast rendering** turns it off and vice versa. The address carries the enhanced setting across plans, but exported designs do not impose it on another device.
 
 Try **Garden living** in **Golden hour**, then switch to **Night** and look at the glass. The renderer estimates how much sky each room can see through the current openings. Sun shadows soften with distance from the object casting them. Fabric and other surfaces vary in roughness, and nearby surfaces exchange a little reflected light. The camera meters the HDR image and spreads bright highlights slightly. **Real site** also uses foliage from the site photographs on the garden trees.
 
-This mode needs hardware-accelerated WebGL 2 with floating-point render targets (`EXT_color_buffer_float`). The first use can take several seconds while the GPU prepares shaders. During movement it reduces reflection detail and skips the most expensive shading. Stop moving and the viewer combines five slightly offset samples, then stops drawing. In the garden this happens only while **Breeze** is paused. **Save image** and the initial **Photo** snapshot use all five samples at 1920 pixels on the long edge. **Refine lighting** is a separate path tracer.
+This mode needs hardware-accelerated WebGL 2 with floating-point render targets (`EXT_color_buffer_float`). The first use can take several seconds while the GPU prepares shaders. During movement it reduces reflection detail. Stop moving and the viewer combines 24 slightly offset samples, then stops drawing. With **Breeze** on, plants in view keep it drawing. **Save image** and the initial **Photo** snapshot combine 6 to 24 samples at 1920 pixels on the long edge, depending on the speed of the graphics card. **Refine lighting** is a separate path tracer.
 
 The live view is an approximation: the short-range light bounce only sees what's on screen, the pool and one dominant plane of clear glazing get live mirrored views, and the photographed boundaries can look flat from above. Technique references: [Filament's material and camera models](https://google.github.io/filament/main/filament.html), [NVIDIA's soft shadows](https://download.nvidia.com/developer/presentations/2005/SIGGRAPH/PCSS.pdf), [screen-space indirect lighting](https://arxiv.org/abs/2301.11376), and Three.js [reflections](https://threejs.org/docs/pages/Reflector.html) and [sample accumulation](https://threejs.org/docs/pages/TAARenderPass.html).
 
@@ -506,6 +518,7 @@ npm run test:costs
 npm run test:photo
 npm run test:site
 npm run test:garden
+npm run test:motion
 ```
 
 `dev` is a local development server; it is **not** required to open the delivery. `build` type-checks and publishes the standalone HTML one directory above `viewer`. The browser smoke test uses Playwright Chromium or locally installed Chrome; set `CHROME_PATH` to an installed Chromium/Edge executable if necessary. Set `DORI_SCREENSHOTS` to an output directory to keep its screenshots.
@@ -522,6 +535,8 @@ Run `npm run test:browser -- --parking` to check the offline driveway views, car
 
 Run `npm run test:garden` for the six gardens, replacing trees, the green walls, the breeze, the pool by day and night, the stone facade, links and phone layout.
 
+Run `npm run test:motion` to walk and look around in seven places. It checks the breeze switch, that nothing is drawn at rest, the number of draw calls per frame and that a walk leaves no traces in the picture, and prints this computer's frame rate. Set `DORI_MIN_FPS` to fail below a certain rate.
+
 Run `npm run test:browser -- --heights` to compare eye levels, third-person walking, glazing clearance, measured ceilings, perimeter lighting and curtains. It also checks reload, reset and touch controls in both interfaces.
 
 - [`plans.ts`](./viewer/src/plans.ts): plan IDs, drawing indices and the default selection.
@@ -529,7 +544,9 @@ Run `npm run test:browser -- --heights` to compare eye levels, third-person walk
 - [`designLibrary.ts`](./viewer/src/designLibrary.ts) and [`styleLooks.ts`](./viewer/src/styleLooks.ts): design catalogue, references, coordinated looks, selection scopes and share-link codec.
 - [`StylesPanel.tsx`](./viewer/src/StylesPanel.tsx), [`stylesPanel.css`](./viewer/src/stylesPanel.css) and [`StylePreview.tsx`](./viewer/src/StylePreview.tsx): search, filters, contextual viewpoints, material swatches and elevations.
 - [`styleMaps.ts`](./viewer/src/styleMaps.ts) and [`styleGeometry.ts`](./viewer/src/styleGeometry.ts): procedural surfaces, material bindings, wall-face classification and the glazing segments shared by the previews and 3D model.
-- [`HeightsPanel.tsx`](./viewer/src/HeightsPanel.tsx), [`homeDesign.ts`](./viewer/src/homeDesign.ts) and [`walker.ts`](./viewer/src/walker.ts): height controls, visitor scale, walking animation and follow camera.
+- [`HeightsPanel.tsx`](./viewer/src/HeightsPanel.tsx) and [`homeDesign.ts`](./viewer/src/homeDesign.ts): height controls and visitor scale.
+- [`person.ts`](./viewer/src/person.ts), [`follow.ts`](./viewer/src/follow.ts), [`seats.ts`](./viewer/src/seats.ts) and [`television.ts`](./viewer/src/television.ts): the person, his movement and materials, the camera behind him, every place to sit or lie, and the TV pictures.
+- [`tools/person`](./viewer/tools/person): rebuilds the person from the original files: `node tools/person/build.mjs`, then `python tools/person/textures.py` (numpy and Pillow).
 - [`gardenDesign.ts`](./viewer/src/gardenDesign.ts), [`ceiling.ts`](./viewer/src/ceiling.ts), [`homeGeometry.ts`](./viewer/src/homeGeometry.ts) and [`fixtures.ts`](./viewer/src/fixtures.ts): glazing presets, stepped ceilings, wall recesses, concealed curtains and lighting.
 - [`parking.ts`](./viewer/src/parking.ts), [`ParkingPanel.tsx`](./viewer/src/ParkingPanel.tsx) and [`street.ts`](./viewer/src/street.ts): Main driveway geometry, vehicle sizes, placement constraints, controls and 3D cars.
 - [`yardPlans.ts`](./viewer/src/yardPlans.ts), [`yard.ts`](./viewer/src/yard.ts), [`GardenPanel.tsx`](./viewer/src/GardenPanel.tsx) and [`YardMarks.tsx`](./viewer/src/YardMarks.tsx): the six rear gardens, their areas and sun hours, 3D construction, controls and plan drawings. [`frontGarden.ts`](./viewer/src/frontGarden.ts) plants Main's front courtyard.
@@ -538,7 +555,9 @@ Run `npm run test:browser -- --heights` to compare eye levels, third-person walk
 - [`tools/plants`](./viewer/tools/plants): rebuilds the garden assets from the original scans (`python tools/plants/build.py`, about 330 MB of downloads into a cache outside the repository). It needs numpy, scipy and Pillow, and `npm install --no-save meshoptimizer@0.24.0`.
 - [`stones.ts`](./viewer/src/stones.ts), [`stoneCatalogue.ts`](./viewer/src/stoneCatalogue.ts), [`stoneMaps.ts`](./viewer/src/stoneMaps.ts) and [`StonePanel.tsx`](./viewer/src/StonePanel.tsx): suppliers, stones, generated surfaces and controls.
 - [`solar.ts`](./viewer/src/solar.ts) and [`SolarPanel.tsx`](./viewer/src/SolarPanel.tsx): sun position, Israeli civil time, garden orientation and interactive shadow controls.
-- [`daylight.ts`](./viewer/src/daylight.ts), [`reality.ts`](./viewer/src/reality.ts), [`reflections.ts`](./viewer/src/reflections.ts) and [`realityFilm.ts`](./viewer/src/realityFilm.ts): sky visibility, enhanced materials and shadows, mirrored views and HDR image processing.
+- [`stage.ts`](./viewer/src/stage.ts) and [`paint.ts`](./viewer/src/paint.ts): what the camera draws. The stage keeps a copy of the model with everything that looks alike in one draw call, and lists the parts in view. Plain finishes also share a draw call, and their colour and gloss are stored with the corners. Code that changes the model or a finish calls `drawSoon()` in [`engine.ts`](./viewer/src/engine.ts), or `stage.moved(…)` for a few moving objects such as a door.
+- [`viewfinder.ts`](./viewer/src/viewfinder.ts) and [`pace.ts`](./viewer/src/pace.ts): the live picture, added up from small, slightly offset frames with contact shading, sharpening and tone mapping, and the size of those frames. [`leanLights.ts`](./viewer/src/leanLights.ts) sends the lamps that shine into the view once per picture, not once per finish, and skips those that cannot reach a surface. [`place.ts`](./viewer/src/place.ts) moves the visitor on the maps without rendering the page again.
+- [`daylight.ts`](./viewer/src/daylight.ts), [`reality.ts`](./viewer/src/reality.ts) and [`reflections.ts`](./viewer/src/reflections.ts): sky visibility, enhanced materials and shadows, and mirrored views.
 - [`stairAccess.ts`](./viewer/src/stairAccess.ts) and [`navigation.ts`](./viewer/src/navigation.ts): Main's six measured stair schedules, slab cuts, walking surfaces, stair elevations and collisions.
 - [`stairRails.ts`](./viewer/src/stairRails.ts): rail paths, landing guards, posts, brackets, cables, bars, glass panels, iron loops and oak slats.
 - [`architecture.ts`](./viewer/src/architecture.ts), [`interiors.ts`](./viewer/src/interiors.ts), [`bedroom.ts`](./viewer/src/bedroom.ts), [`garden.ts`](./viewer/src/garden.ts): building, furniture, primary suite and landscape rendering.
@@ -585,5 +604,7 @@ The wall finishes use Poly Haven's CC0 [Stone Wall](https://polyhaven.com/a/ston
 The garden uses CC0 plant scans from Poly Haven, reduced and recoloured: [Island Tree 01](https://polyhaven.com/a/island_tree_01), [Island Tree 02](https://polyhaven.com/a/island_tree_02), [Tree Small 02](https://polyhaven.com/a/tree_small_02), [Gazania](https://polyhaven.com/a/flower_gazania), [Periwinkle](https://polyhaven.com/a/periwinkle_plant), [Fern 02](https://polyhaven.com/a/fern_02) and [Anthurium](https://polyhaven.com/a/anthurium_botany_01). Its bark, stone and deck use [Bark Willow 02](https://polyhaven.com/a/bark_willow_02), [Rock 08](https://polyhaven.com/a/rock_08), [Rock 2](https://polyhaven.com/a/rock_2) and [Teak Veneer](https://polyhaven.com/a/teak_veneer). Leaves, turf and mulch come from ambientCG, also [CC0](https://docs.ambientcg.com/license/): LeafSet 001, 003, 013, 024 and 029, Grass 004 and Ground 048. The other trees, including the weeping willow, the shrubs and the climbers are grown by [`grow.py`](./viewer/tools/plants/grow.py), and several flowers and the willow’s twigs are composed from pieces of these photographs. The green walls are laid leaf by leaf from LeafSet 029 by [`ivywall.py`](./viewer/tools/plants/ivywall.py).
 
 Stone photographs belong to the suppliers named in the Stone panel and are shown from their own sites.
+
+Noam is an original character for this walkthrough. His body, skeleton and recorded movement are adapted from the generic `Male_Adult_02` avatar and the animations of the [Microsoft Rocketbox Avatar Library](https://github.com/microsoft/Microsoft-Rocketbox), Copyright (c) 2020 Microsoft, under the [MIT License](https://github.com/microsoft/Microsoft-Rocketbox/blob/master/LICENSE.md), with new clothing colours, materials and foot, hand and seat placement.
 
 The furniture is modeled for this walkthrough. Surface scans and the panorama are public domain under [Poly Haven's CC0 asset license](https://polyhaven.com/license): [Kloppenheim 06](https://polyhaven.com/a/kloppenheim_06), [Wood Floor](https://polyhaven.com/a/wood_floor), [Wood Table 001](https://polyhaven.com/a/wood_table_001), [Marble 01](https://polyhaven.com/a/marble_01), [Marble Rock 01](https://polyhaven.com/a/marble_rock_01), [Rough Linen](https://polyhaven.com/a/rough_linen), [Aerial Grass Rock](https://polyhaven.com/a/aerial_grass_rock), and [Wool Boucle](https://polyhaven.com/a/wool_boucle). Textures are resized or colour-graded for the interior palette. No source-plan imagery is uploaded to an asset service. Runtime software license notices are included in the standalone file.

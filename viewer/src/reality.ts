@@ -49,13 +49,6 @@ float solarVisibility(sampler2D map, vec2 size, float intensity, float bias, flo
 #endif
 `;
 const lights=T.ShaderChunk.lights_fragment_begin.replace('getShadow( directionalShadowMap','solarVisibility( directionalShadowMap');
-// Only sampler arrays require constant indices. Keep the unshadowed fixture
-// loops compact rather than compiling a separate BRDF for every lamp.
-const compactLights=lights.replace(/#pragma unroll_loop_start([\s\S]*?)#pragma unroll_loop_end/g,(block,loop:string)=>{
-  if(loop.includes('NUM_RECT_AREA_LIGHTS'))return loop.replace('RE_Direct_RectArea(','if (rectAreaLight.color != vec3(0.)) RE_Direct_RectArea(');
-  if(!loop.includes('NUM_POINT_LIGHTS')&&!loop.includes('NUM_SPOT_LIGHTS'))return block;
-  return loop.replaceAll('UNROLLED_LOOP_INDEX','0').replace('RE_Direct(','if (directLight.visible) RE_Direct(');
-});
 const surface=/* glsl */`
 uniform highp sampler3D skyField;
 uniform vec3 skyOrigin, skyScale;
@@ -135,8 +128,10 @@ export class Reality {
     const pane=m===this.p.windowGlass;
     if(!pane&&(m.transparent||m.alphaTest>0||m===this.p.frosted||m===this.p.reeded))return;
     const compile=m.onBeforeCompile,cacheKey=m.customProgramCacheKey,key=m.customProgramCacheKey();
+    // The changes below are the same for every plain finish.
+    if(compile===T.Material.prototype.onBeforeCompile)m.userData.sharedShader=true;
     this.originals.set(m,()=>{
-      m.onBeforeCompile=compile;m.customProgramCacheKey=cacheKey;
+      m.onBeforeCompile=compile;m.customProgramCacheKey=cacheKey;delete m.userData.sharedShader;
       // Release this variant's cached uniforms as well as its shader.
       m.dispose();
     });
@@ -145,11 +140,10 @@ export class Reality {
       compile.call(m,shader,renderer);
       Object.assign(shader.uniforms,this.uniforms);
       if(!pane){
-        const mapped=shader.numPointLightShadows||shader.numSpotLightShadows||shader.numSpotLightMaps;
         shader.fragmentShader=shader.fragmentShader
           .replace('#include <shadowmap_pars_fragment>',`#include <shadowmap_pars_fragment>\n${solarShadow}\n${surface}`)
           .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>\n${detail}`)
-          .replace('#include <lights_fragment_begin>',mapped?lights:compactLights)
+          .replace('#include <lights_fragment_begin>',lights)
           .replace('#include <aomap_fragment>',`#include <aomap_fragment>\n${skylight}`);
       }
       if(pane){
@@ -179,13 +173,20 @@ export class Reality {
     for(const [m,restore] of this.originals)if(!live.has(m)){restore();this.originals.delete(m);}
     for(const m of live)this.apply(m);
   }
-  prepare(renderer:T.WebGLRenderer,camera:T.PerspectiveCamera,moving:boolean,sample:number){
-    if(sample===0&&this.field){
-      this.uniforms.realitySample.value=-1;
-      this.reflections.render(renderer,this.scene,camera,this.panes,moving);
-    }
-    this.uniforms.realitySample.value=moving?-1:sample;
+  /** Mirror the view in the glass. `stage` is what the renderer draws in place of the model. */
+  reflect(renderer:T.WebGLRenderer,stage:T.Scene,camera:T.PerspectiveCamera,edge:number,moving:boolean){
+    if(!this.field)return;
+    this.uniforms.realitySample.value=-1;
+    this.reflections.render(renderer,stage,camera,this.panes,edge,moving);
   }
+  /** Draw from another place, without the mirror image in the glass that was made for the visitor. */
+  plainly(draw:()=>void){
+    const plane=this.reflections.glass.uniforms.reflectedPlane.value,kept=plane.clone();
+    plane.set(0,0,0,0);this.uniforms.realitySample.value=-1;
+    try{draw();}finally{plane.copy(kept);}
+  }
+  /** Turn the rays of the soft sun shadows for the next frame. Below zero they are skipped. */
+  sample(frame:number){this.uniforms.realitySample.value=frame;}
   dispose(){
     for(const restore of this.originals.values())restore();
     this.originals.clear();this.reflections.dispose();this.field?.sky.dispose();

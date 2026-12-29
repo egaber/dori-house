@@ -207,6 +207,8 @@ export function nightLighting(p:Palette,levels:Level[],skyWidth:number,door:Fron
       if(!s){lamp.intensity=0;return;}
       lamp.position.copy(s.position);lamp.color.set(s.porch?amber:0xffcc94);
       lamp.intensity=s.intensity??(s.porch?1.45:1.8);lamp.distance=s.porch?3.3:3.85;
+      // They change places during a walk, when nothing else in the model moves.
+      lamp.updateMatrixWorld();
     });
     if(!garden.visible||mode==='walk'&&pose.id==='B')return [];
     return mode==='house'?lights.spots:lights.spots.filter(t=>(t.y>10)===(pose.y>10));
