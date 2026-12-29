@@ -3,12 +3,14 @@ import { glow } from './glow';
 import { Batch } from './batch';
 import { random } from './materials';
 import type { Palette } from './materials';
-import { inside,placedPoint,pools,site,trees } from './plan';
+import { inside,placedPoint,pools,site } from './plan';
 import { mainPlan } from './plans';
 import { driveGate,gardenGate,outdoorKitchen,patioTable,poolBed } from './south';
 import { frontEntrance } from './gardenDesign';
 import { defaultFrontDoor,isFrontGap,porchSide,type FrontDoorDesign } from './frontDoor';
-import { defaultYard,yardPlan,type YardPlan } from './yardPlans';
+import { yard,yardPlan,type YardPlan } from './yardPlans';
+import { defaultGarden,frontTree } from './gardenChoices';
+import { isScreen,type YardTree } from './trees';
 import type { Gap,Id,Level,Pt,Rect,Wall } from './plan';
 import type { Pose } from './navigation';
 import type { Mode } from './engine';
@@ -39,32 +41,24 @@ const lensesIn=(pools:Rect[])=>pools.flatMap(pool=>{
 });
 const spotlit=(x:number,y:number,h:number)=>({x,y,h,u:x+(x<site.plotWidth/2?.35:-.35),v:y-.15});
 /** Path markers, recessed deck lights, pool lenses and lit trees for one garden layout. */
-export function gardenLights(yard:YardPlan|undefined=mainPlan?yardPlan(defaultYard):undefined){
-  const wet=yard?[...pools,...(yard.pool?[yard.pool.water]:[])]:pools;
-  const lit=yard?.trees.filter(t=>t.crown!=='screen').map(t=>[t.x,t.y,t.h] as const)??[];
-  const path:Pt[]=yard?[
-    ...yard.lights,[14.98,11.06],[14.98,8.6],
-    [15,4.76],[14.96,6.32],[8.72,-.43],[8.72,-2.38],[8.72,-4.35],[.58,-2.61],
+export function gardenLights(plan:YardPlan=yardPlan(defaultGarden.yard),trees:readonly YardTree[]=[...plan.trees,frontTree]){
+  const wet=[...pools,...(plan.pool?[plan.pool.water]:[])],lit=trees.filter(t=>!isScreen(t.kind));
+  // The garden, then the side path and the front approach.
+  const path:Pt[]=[...plan.lights,...(mainPlan?[
+    [14.98,11.06],[14.98,8.6],[15,4.76],[14.96,6.32],[8.72,-.43],[8.72,-2.38],[8.72,-4.35],[.58,-2.61],
   ]:[
-    // Garden walk, planting beds, side path and front approach.
-    [8.52,20.74],[8.52,23.56],[8.52,26.38],[11.53,22.15],[11.53,25.8],
-    [.46,18.58],[.46,22.9],[.46,25.44],
-    ...[1.6,4.48,7.36,10.24,13.12].map((x):Pt=>[x,27.65]),
-    ...[7.84,11.06,14.28,17.5,20.72,23.94,26.52].map((y):Pt=>[14.76,y]),
-    [14.19,4.66],[14.19,-.66],[14.19,-3.83],[10.27,-4.49],[7.66,-4.76],[.58,-2.61],
-  ];
+    [14.76,7.84],[14.76,11.06],[14.19,4.66],[14.19,-.66],[14.19,-3.83],[10.27,-4.49],[7.66,-4.76],[.58,-2.61],
+  ]) as Pt[]];
   // Keep to the open aisles between the dining table, the sofa and the terrace edge.
-  const terrace:Pt[]=yard?[[2.66,17.78],[5.62,17.78],[11.2,17.78],[5.62,20.86],[9.4,20.86],[11.2,20.86]]:
-    [.9,3.44,5.98,8.52,11.06].map(x=>[x,17.9]);
+  const terrace=[[2.46,17.78],[5.42,17.78],[11.0,17.78],[5.42,20.86],[9.2,20.86],[11.0,20.86]].map(([x,y]):Pt=>[yard.x+x,y]);
   const uplights=[
-    ...[...trees,...lit].map(([x,y,h])=>spotlit(x,y,h)),
+    ...lit.map(t=>spotlit(t.x,t.y,t.h)),
     ...(mainPlan?[]:[1.26,3.7,6.14]).map(x=>({x,y:poolBed.y+.065,h:4.75,u:x,v:poolBed.Y-.074})),
   ];
   // The two largest crowns take real spotlights. The other lamps glow on the ground only,
   // which leaves the fixed number of shader lights for the rooms.
-  const rear=yard?[...yard.trees].filter(t=>t.crown!=='screen').sort((a,b)=>b.r-a.r).slice(0,2).map(t=>spotlit(t.x,t.y,t.h)):[];
-  const spots=yard?[...uplights.filter(t=>t.y<10),...rear]:uplights;
-  return {path,terrace,pools:wet,lenses:lensesIn(wet),trees:[...trees.map(([x,y]):Pt=>[x,y]),...lit.map(([x,y]):Pt=>[x,y])],uplights,spots};
+  const rear=lit.filter(t=>t.y>10).sort((a,b)=>b.r-a.r).slice(0,2).map(t=>spotlit(t.x,t.y,t.h));
+  return {path,terrace,pools:wet,lenses:lensesIn(wet),trees:lit.map((t):Pt=>[t.x,t.y]),uplights,spots:[...uplights.filter(t=>t.y<10),...rear]};
 }
 type GardenLights=ReturnType<typeof gardenLights>;
 export const pathLights=gardenLights().path;
@@ -132,9 +126,9 @@ const bounce:Record<Id,Pt[]>={
   F:[[2.1,13.86],[5.9,15.1],[10.8,14.5],[1.8,2.2]],
   A:[[7.3,2.7],[2.3,9],[8.9,8.6]],
 };
-export function nightLighting(p:Palette,levels:Level[],skyWidth:number,door:FrontDoorDesign=defaultFrontDoor,yard?:YardPlan,ground3d:T.MeshStandardMaterial[]=[]){
+export function nightLighting(p:Palette,levels:Level[],skyWidth:number,door:FrontDoorDesign=defaultFrontDoor,initial=gardenLights(),ground3d:T.MeshStandardMaterial[]=[]){
   const sky=nightSky(skyWidth),group=new T.Group();
-  let lights=gardenLights(yard),spill=gardenIrradiance(patioTable,outdoorKitchen,lights),current=patioTable,counter=outdoorKitchen;
+  let lights=initial,spill=gardenIrradiance(patioTable,outdoorKitchen,lights),current=patioTable,counter=outdoorKitchen;
   const glass=lampGlass();
   let garden=gardenLamps(p,glass,lights);
   group.add(garden);
@@ -186,10 +180,10 @@ export function nightLighting(p:Palette,levels:Level[],skyWidth:number,door:Fron
     for(const m of receivers)m.lightMap=spill;
   }
   const lenses=()=>lights.lenses;
-  /** Follow a new garden layout with the lanterns, pool lenses and their light on the ground. */
-  function layout(next:YardPlan){
+  /** Follow a new garden layout or another tree with the lanterns, pool lenses and their light on the ground. */
+  function layout(next:GardenLights){
     const visible=garden.visible;
-    lights=gardenLights(next);
+    lights=next;
     garden.removeFromParent();
     garden.traverse(o=>{if(o instanceof T.Mesh)o.geometry.dispose();});
     garden=gardenLamps(p,glass,lights);garden.visible=visible;group.add(garden);

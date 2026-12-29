@@ -1,4 +1,4 @@
-// The Garden and Stone panels in the built file: layouts, wind, water, stone and links.
+// The Garden and Stone panels in the built file: layouts, trees, green walls, wind, water, stone and links.
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
 import { existsSync } from 'node:fs';
@@ -64,7 +64,44 @@ try{
     const image=await view(page,`garden-${light.replace(' ','-').toLowerCase()}`);
     assert.ok((await compare(page,image,image)).colors>90,`${light} is blank`);
   }
+  const setting=key=>new URL(page.url()).searchParams.get(key);
+  // Bare walls look different from green ones.
+  const green=await view(page,'garden-green');
+  await page.locator('[data-green=garden]').click();await page.waitForTimeout(1500);
+  assert.equal(setting('greenWalls'),'wells');
+  assert.ok((await compare(page,green,await view(page,'garden-bare'))).changed>.02,'the ivy is still on the walls');
+  await page.locator('[data-green=wells]').click();assert.equal(setting('greenWalls'),'off');
+  await page.locator('[data-green=garden]').click();await page.locator('[data-green=wells]').click();assert.equal(setting('greenWalls'),null);
+  // Every place for a tree can be reached from the panel, also with the keyboard.
+  const places=page.locator('.treeMap [data-tree-slot]'),willow=page.locator('[data-tree-slot="plan.2"]');
+  assert.ok(await places.count()>=8);
+  await willow.focus();await page.keyboard.press('Enter');
+  await page.locator('.gardenPanel [data-tree-choice=olive]').click();await page.waitForTimeout(800);
+  assert.equal(setting('trees'),'plan.2.olive');
+  assert.match(await willow.getAttribute('aria-label'),/^Olive/);
+  await page.getByRole('button',{name:'Original trees'}).click();assert.equal(setting('trees'),null);
+  await willow.click();assert.ok(await page.locator('.treeRing.chosen').count()>10);
   await page.getByRole('button',{name:'Close garden options'}).click();
+  await page.waitForFunction(()=>[...document.querySelectorAll('.treeRing.chosen')].every(e=>e.style.display==='none'));
+
+  // A click on a tree opens the same choices beside it.
+  await page.locator('#viewpoint').selectOption('Garden terrace');await page.waitForTimeout(2500);
+  const scene=await page.locator('.scene').boundingBox(),card=page.locator('.treePicker');
+  assert.equal(await card.count(),0);
+  const spot=[scene.x+scene.width*.86,scene.y+scene.height*.33];
+  await page.mouse.move(...spot);await page.waitForFunction(()=>document.querySelector('.scene').style.cursor==='pointer');
+  const grown=await view(page,'tree-before');
+  await page.mouse.click(...spot);await card.waitFor();
+  const chosen=await card.locator('h2').innerText();assert.match(chosen,/Weeping willow/);
+  await card.locator('[data-tree-choice=pomegranate]').click();await page.waitForTimeout(2200);
+  assert.equal(setting('trees'),'plan.2.pomegranate');assert.match(await card.locator('h2').innerText(),/Pomegranate/);
+  assert.ok((await compare(page,grown,await view(page,'tree-replaced'))).changed>.04,'the same tree still stands there');
+  await card.getByRole('button',{name:'Remove'}).click();await page.waitForTimeout(900);assert.equal(setting('trees'),'plan.2.none');
+  await card.getByRole('button',{name:/^Original/}).click();assert.equal(setting('trees'),null);
+  await page.keyboard.press('Escape');await card.waitFor({state:'detached'});
+  // Dragging looks around and leaves the trees alone.
+  await page.mouse.move(...spot);await page.mouse.down();await page.mouse.move(spot[0]-120,spot[1],{steps:5});await page.mouse.up();await page.waitForTimeout(300);
+  assert.equal(await card.count(),0);
   assert.equal(suppliers.size,0,'nothing is fetched before the Stone panel opens');
 
   await page.locator('#viewpoint').selectOption('Stone facade');await page.waitForTimeout(1500);
@@ -89,12 +126,24 @@ try{
   assert.equal(await phone.locator('[data-yard-choice]').count(),6);await view(phone,'garden-phone');
   await phone.context().close();
 
-  const older=await open('?plan=placement');
+  // The gardens belong to every plan of the house, and stay when another plan is chosen.
+  const older=await open('?plan=placement&garden=east&trees=front.lemon');
   await older.getByRole('button',{name:'Garden',exact:true}).click();
-  await older.getByRole('button',{name:'Open Main garden'}).waitFor();
-  await older.locator('#viewpoint').selectOption('Pool garden');await older.waitForTimeout(1500);
-  const front=await view(older,'older-pool');assert.ok((await compare(older,front,front)).colors>90);
+  assert.equal(await older.locator('[data-yard-choice]').count(),6);
+  assert.equal(await older.locator('[data-yard-choice=east]').getAttribute('aria-pressed'),'true');
+  await older.waitForTimeout(1500);last=await view(older,'older-east');
+  await older.locator('[data-yard-choice=lawn]').click();await older.waitForTimeout(1500);
+  assert.ok((await compare(older,last,await view(older,'older-lawn'))).changed>.05);
+  await older.getByRole('button',{name:'Close garden options'}).click();
+  for(const stop of ['Pool garden','Lightwell facade']){
+    await older.locator('#viewpoint').selectOption(stop);await older.waitForTimeout(1500);
+    const image=await view(older,`older-${stop.replace(' ','-').toLowerCase()}`);assert.ok((await compare(older,image,image)).colors>90,stop);
+  }
+  await older.getByLabel('Plan option').selectOption('sketch');
+  await older.waitForURL(u=>u.searchParams.get('plan')==='sketch');
+  await older.locator('main[data-ready=yes]').waitFor({timeout:180000});
+  assert.deepEqual(['garden','trees'].map(k=>new URL(older.url()).searchParams.get(k)),['lawn','front.lemon']);
   await older.context().close();
   assert.deepEqual(problems,[]);
-  console.log('Passed: six gardens, wind, water by day and night, stone facade, links, phone and an older plan.');
+  console.log('Passed: six gardens on every plan, trees, green walls, wind, water by day and night, stone facade, links and phone.');
 }finally{await browser.close();}

@@ -13,7 +13,7 @@ import { isGardenIsland,islandLayout } from './gardenDesign';
 import { livingViews,sideLiving } from './living';
 import { southEntry,southFurniture,southLiving,southKitchen,southStops } from './south';
 import { insideDoorView,insideView } from './frontDoor';
-import { gardenOverview,yardStop } from './yardPlans';
+import { gardenOverview,yardStop,yardStops } from './yardPlans';
 
 const B: Level = mainPlan?mainBasement():{
   id:'B', name:'Basement', subtitle:'Lightwell rooms & lower apartment', ffl:-2.95, clear:2.72, offset:[0,0],
@@ -269,10 +269,10 @@ const lamp=G.items.find(i=>i.k==='lamp'&&i.style===1);
 if(lamp)G.stops.push(stop('Opal floor lamp',central?[5.95,15.05]:placedPoint(lamp,0,-1.70),[lamp.x,lamp.y],-.367,49));
 export const northPergola=stop('North pergola',[5.985,27.62],[5.985,16.16],.055,84,58);
 export const pergolaAbove=stop('Pergola from above',[7.46,27.62],[5.985,16.16],.055,84,58);
-export const gardenAbove=mainPlan?gardenOverview:stop('Garden from above',northPergola.pos,[site.plotWidth/2,(rearWell.y+site.yardEnd)/2]);
-G.stops.push(northPergola,pergolaAbove,gardenAbove);
+export const gardenAbove=gardenOverview;
+G.stops.push(northPergola,pergolaAbove,gardenAbove,...(mainPlan?[]:yardStops));
 // Keep the same stop objects, but stand clear of the pool and planting of the garden drawing.
-if(mainPlan)for(const s of G.stops)Object.assign(s,yardStop(s));
+for(const s of G.stops)Object.assign(s,yardStop(s));
 G.stops.push(stop('Living room wall',[3.67,4.64],[.22,4.82],-.11,84,65));
 if(!sketch)G.stops.push(stop('Front interior door',[6.09,4.55],[mainPlan?8.19:7.90,6.02],-.14,75));
 if(!mainPlan)G.stops.push(
@@ -281,7 +281,8 @@ if(!mainPlan)G.stops.push(
 );
 if(sideLiving(G))G.stops.push(...livingViews(G));
 B.stops.push(stop('Lightwell facade',[1.68,rearWell.Y-.29],[3.08,rearWell.y],-.08,88,70));
-if(!mainPlan)B.stops.push(
+if(mainPlan)B.stops.push(stop('Side lightwell',[12.78,15.35],[12.78,7.2],-.05,82));
+else B.stops.push(
   stop('Lower entrance',[12.91,10.03],[11.80,11.20],-.18,85,76),
   stop('Lightwell window',[12.91,9.90],[11.80,8.75],-.02,82,74),
   stop('Lightwell glazing',[9.28,12.95],[9.85,16.06],-.06,64,65),

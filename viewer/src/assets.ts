@@ -31,7 +31,8 @@ import stoneFace from './assets/stone-face.webp';
 import stoneReliefA from './assets/stone-relief-a.webp';
 import stoneReliefB from './assets/stone-relief-b.webp';
 import teak from './assets/deck-teak.webp';
-import { mainPlan } from './plans';
+import ivy from './assets/ivy-wall.webp';
+import ivyN from './assets/ivy-wall-normal.webp';
 import { unpack } from './plants';
 import type { BarkMaps } from './foliage';
 const boundaryUrls=import.meta.glob<string>('./assets/site/boundary-[158].webp',{eager:true,import:'default'});
@@ -43,7 +44,6 @@ async function scan(url:string,metres:number,normal=false) {
   return t;
 }
 const barkUrls=import.meta.glob<string>('./assets/bark-*.webp',{eager:true,import:'default'});
-// The rear garden belongs to 26-20 Main. The other drawings do not need its plants.
 async function loadPlants(){
   const picture=async(url:string,repeat=false,colour=true)=>{
     const t=await new T.TextureLoader().loadAsync(url);
@@ -54,13 +54,13 @@ async function loadPlants(){
   };
   const bark=async(name:string)=>({map:await picture(barkUrls[`./assets/bark-${name}.webp`],true),
     normalMap:await picture(barkUrls[`./assets/bark-${name}-normal.webp`],true,false)});
-  const [library,leaves,olive,shade,feather,plain,grass,grassN,soil,soilN,face,reliefA,reliefB,timber]=await Promise.all([unpack(plantUrl),picture(plantLeaves),
+  const [library,leaves,olive,shade,feather,plain,grass,grassN,soil,soilN,face,reliefA,reliefB,timber,climber,climberN]=await Promise.all([unpack(plantUrl),picture(plantLeaves),
     bark('olive'),bark('shade'),bark('feather'),bark('plain'),scan(turf,1.6),scan(turfN,1.6,true),scan(mulch,1.5),scan(mulchN,1.5,true),
-    scan(stoneFace,1,true),scan(stoneReliefA,1,true),scan(stoneReliefB,1,true),scan(teak,1.35)]);
-  return {library,leaves,bark:{olive,shade,feather,plain} satisfies BarkMaps,ground:{grass,grassN,soil,soilN},stone:{face,reliefA,reliefB,teak:timber}};
+    scan(stoneFace,1,true),scan(stoneReliefA,1,true),scan(stoneReliefB,1,true),scan(teak,1.35),scan(ivy,1.6),scan(ivyN,1.6,true)]);
+  return {library,leaves,bark:{olive,shade,feather,plain} satisfies BarkMaps,ground:{grass,grassN,soil,soilN},ivy:{map:climber,normalMap:climberN},stone:{face,reliefA,reliefB,teak:timber}};
 }
 export async function loadAssets(){
-  const plants=mainPlan?loadPlants():undefined;
+  const plants=loadPlants();
   const sitePhotos:Record<number,T.Texture>={};
   await Promise.all(Object.entries(boundaryUrls).map(async([path,url])=>{
     const key=Number(/boundary-(\d+)\.webp$/.exec(path)![1]);

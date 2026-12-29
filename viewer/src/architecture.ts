@@ -24,7 +24,7 @@ import { defaultEntry,northEntry,type Ceiling,type EntryDesign } from './homeDes
 import { ceilingPlan } from './ceiling';
 import { buildCurtains,buildEntry,buildCeilingSlab } from './homeGeometry';
 import { buildPergola } from './pergola';
-import { pergolaDefaults,type PergolaDesign } from './pergolaDesign';
+import { defaultPergola,type PergolaDesign } from './pergolaDesign';
 import { yardGrounds } from './yardPlans';
 import { welcomeWall } from './stairAccess';
 import { centralFittings,downlights } from './fixtures';
@@ -352,8 +352,8 @@ export function landingRails(l:Level,p:Palette){
 }
 function buildFloor(l:Level,p:Palette,paints?:StylePaints,skin?:Envelope){
   const floor=new Batch(),all=l.openBelow?floorTiles(l):floors.get(l.id)!;
-  // Main's rear garden is a separate model, rebuilt when another layout is chosen.
-  const surfaces=l.main&&l.id==='G'?tiles([...all,...yardGrounds.map(r=>({r,finish:null}))]):all;
+  // The rear garden is a separate model, rebuilt when another layout is chosen.
+  const surfaces=l.id==='G'?tiles([...all,...yardGrounds.map(r=>({r,finish:null}))]):all;
   for(const t of surfaces){
     if(t.finish==='grate'){
       const r=t.r;floor.box(r.x+.019,(r.y+r.Y)/2,-.067,.035,r.Y-r.y,.064,p.steel);
@@ -635,7 +635,7 @@ export function buildLevel(l:Level,p:Palette,style:ArmchairStyle='upholstered',d
   }
   /** Lift the roof infill to look at the terrace from above. */
   function openPergola(open:boolean){uncovered=open;pergola?.open(open);}
-  if(design.pergola)selectPergola({...pergolaDefaults(l.main?'main':''),...design});
+  if(design.pergola)selectPergola({...defaultPergola,...design});
   const guard=l.id==='F'?buildGuards([{line:landingLine(bridgeGuard),side:0}],p):undefined;
   const openRoof=l.id==='G'?buildCeiling(shared,p,ceilingMode,skin):undefined;
   if(guard){

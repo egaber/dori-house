@@ -12,10 +12,16 @@
 .yardPiece circle.yardFire{fill:#e58b3c;stroke:none}
 .yardTree circle{fill:#4f8a45;fill-opacity:.42;stroke:#3f7038;stroke-width:.03}
 .yardTree.olive circle{fill:#8c9f78;fill-opacity:.5}
-.yardTree.broad circle{fill:#2f7a4c;fill-opacity:.46}
-.yardTree.screen circle{fill:#3c6d3a;fill-opacity:.62}
+.yardTree.carob circle{fill:#2f7a4c;fill-opacity:.46}
+.yardTree.laurel circle{fill:#3c6d3a;fill-opacity:.62}
 .yardTree.willow circle{fill:#86a63c;fill-opacity:.55;stroke:#6b8730}
+.yardTree.lagerstroemia circle{fill:#c25b86;fill-opacity:.42;stroke:#9c3f69}
+.yardTree.lemon circle{fill:#a9a13a;fill-opacity:.5;stroke:#7f7a26}
+.yardTree.orange circle{fill:#c98a35;fill-opacity:.48;stroke:#97651f}
+.yardTree.pomegranate circle{fill:#b2594a;fill-opacity:.42;stroke:#8a3f33}
+.yardTree.empty circle{fill:#fff;fill-opacity:.35;stroke:#4d5b43;stroke-width:.05;stroke-dasharray:.16 .12}
 .yardTree circle.yardTrunk{fill:#4b3b2a;fill-opacity:1;stroke:none}
+.yardIvy rect{fill:#3f7a35}
 .yardWall{fill:#6f6a61}
 .yardGrate{fill:#6c7478;fill-opacity:.55;stroke:#4c5357;stroke-width:.03}
 .yardHouse{fill:#d8d2c6}
@@ -52,6 +58,39 @@
 .yardSun>div{display:grid;grid-template-rows:34px auto auto;justify-items:center;align-items:end;line-height:1.35}
 .yardSun i{display:block;width:22px;border-radius:4px 4px 0 0;background:#eab54a}
 .yardSun b{color:var(--cp-text);font-size:12.5px}
+.yardTrees,.yardGreen{display:grid;gap:9px}
+.yardTrees h3,.yardGreen h3{display:flex;justify-content:space-between;font-size:15px}
+.yardGreen h3 bdi{font-weight:400;font-size:13px;color:var(--cp-text-muted)}
+.yardTrees>p{font-size:12.5px;line-height:1.5;color:var(--cp-text-muted)}
+.treeMap{border-radius:8px;background:#efece5}
+.treeMap .yardTree{cursor:pointer;outline:none}
+.treeMap .yardTree circle:first-of-type{stroke:#2f4a29;stroke-width:.06;fill-opacity:.62}
+.treeMap .yardTree:hover circle:first-of-type,.treeMap .yardTree:focus-visible circle:first-of-type{stroke:var(--cp-accent);stroke-width:.12;fill-opacity:.8}
+.treeMap .yardTree[aria-pressed=true] circle:first-of-type{stroke:var(--cp-accent);stroke-width:.16;fill-opacity:.85}
+.treeActions{display:flex;flex-wrap:wrap;gap:6px}
+.treeActions button{display:inline-flex;align-items:center;gap:5px;min-height:34px;padding:0 11px;border:1px solid var(--cp-border);border-radius:8px;background:var(--cp-bg-elevated);color:var(--cp-text);font-size:12.5px;cursor:pointer}
+.treeActions button:disabled{opacity:.45;cursor:default}
+.treeActions button[aria-pressed=true]{border-color:var(--cp-accent);box-shadow:inset 0 0 0 1px var(--cp-accent)}
+.treeActions svg{width:15px;height:15px}
+.treeChoices{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:6px}
+.treeChoices button{display:grid;justify-items:center;align-content:start;gap:1px;min-width:0;padding:4px 4px 7px;border:1px solid var(--cp-border);border-radius:9px;background:var(--cp-bg-elevated);color:var(--cp-text);font-size:12px;line-height:1.3;text-align:center;cursor:pointer}
+.treeChoices button:hover{border-color:var(--cp-border-strong)}
+.treeChoices button[aria-pressed=true]{border-color:var(--cp-accent);box-shadow:inset 0 0 0 1px var(--cp-accent)}
+.treeChoices img{display:block;width:76px;height:76px;max-width:100%;object-fit:contain}
+.treeChoices b{font-weight:600}
+.treeChoices bdi{color:var(--cp-text-muted)}
+.treePicker{position:absolute;z-index:4;left:12px;top:12px;display:grid;gap:9px;width:322px;max-width:calc(100% - 24px);max-height:calc(100% - 24px);overflow:auto;overscroll-behavior:contain;padding:12px;border:1px solid var(--cp-border);border-radius:14px;background:var(--cp-bg-elevated);color:var(--cp-text);box-shadow:0 10px 34px rgba(0,0,0,.26)}
+.treePicker header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.treePicker h2{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;font-size:16px}
+.treePicker h2 bdi{font-weight:400;font-size:14px;color:var(--cp-text-muted)}
+.treePicker p{font-size:12.5px;line-height:1.45;color:var(--cp-text-muted)}
+.markLines .treeRing{stroke:#fff;stroke-width:2}
+.markLines .treeRing.chosen{stroke:var(--cp-accent);stroke-width:3}
+.markTag.treeTag{pointer-events:none}
+@container(max-width:640px){
+  .treePicker{left:8px!important;right:8px;top:auto!important;bottom:8px;width:auto;max-width:none;max-height:62%}
+  .treePicker .treeChoices{grid-auto-flow:column;grid-auto-columns:92px;grid-template-columns:none;overflow-x:auto;padding-bottom:2px}
+}
 .yardCover{display:flex;align-items:center;gap:8px;padding:10px 12px;border:1px solid var(--cp-border);border-radius:10px}
 .yardCover>div{display:grid;margin-inline-end:auto;font-size:13px;line-height:1.35}
 .yardCover span{font-size:12px;color:var(--cp-text-muted)}

@@ -22,6 +22,8 @@ async function open(options={},fallback=false,query=options.isMobile?'?plan=plac
   const ctx=await browser.newContext({offline:true,viewport:{width:1152,height:780},...options});
   ctx.on('request',r=>{if(/^(https?:|file:)/i.test(r.url())&&r.url().split('?')[0]!==url)requests.add(r.url().slice(0,200));});
   const page=await ctx.newPage();page.setDefaultTimeout(40000);
+  // Pictures are compared with each other, so leaves and water stand still.
+  await page.addInitScript(()=>localStorage.setItem('dori:breeze','off'));
   page.on('pageerror',e=>problems.push(e.message));
   if(!fallback)page.on('console',m=>{
     if(m.type()==='error'||m.type()==='warning'&&/GL_INVALID_|GL_OUT_OF_MEMORY|Framebuffer is incomplete/.test(m.text()))problems.push(m.text().slice(0,500));
@@ -393,7 +395,8 @@ async function checkSouth(p){
   assert.equal(await plan.locator('[data-hob=outdoor] circle').count(),2);
   assert.deepEqual(await plan.locator('[data-south-tall]').evaluateAll(bays=>bays.map(b=>Number(b.getAttribute('width')))),[.6,.6,.6,.6]);
   assert.equal(await plan.locator('[data-hob=south-island] circle').count(),4);
-  assert.equal(await plan.locator('.yardFeature').count(),2);
+  assert.equal(await plan.locator('.yardFeature').count(),1);
+  assert.equal(await plan.locator('[data-yard=plan] .yardWater').count(),1);
   await plan.getByRole('button',{name:'West window'}).click();
   await plan.locator('[data-south-dining=west]').waitFor();
   await choose('Close dialog');assert.equal(setting(p,'southDining'),null);
@@ -768,10 +771,11 @@ async function checkPergola(p,mobile=false){
   await press(button(p,'Pergola'));await layout();
   assert.equal(await p.locator('#viewpoint').inputValue(),'North pergola');
   assert.equal(setting(p,'pergola'),null);
+  await choose('Hide pergola');assert.equal(setting(p,'pergola'),'off');
   await choose('Above');
   const before=await render('off'),start=await pose(p);
   const bare=mobile?null:await photo('export-bare');
-  await choose('Add pergola');assert.equal(setting(p,'pergola'),'on');
+  await choose('Add pergola');assert.equal(setting(p,'pergola'),null);
   const open=await render('slats');assert.ok(different(open,before)>15);
   if(bare)assert.ok(different(bare,await photo('export-above'))>15,'The pergola is missing from the saved photo');
   await field('Slat gap').fill('14');await saved('pergolaGap','14');
@@ -810,7 +814,7 @@ async function checkPergola(p,mobile=false){
     await p.locator('dialog').getByText(/not open floor/).waitFor();
   }
   await p.keyboard.press('Escape');
-  await choose('Hide pergola');assert.equal(setting(p,'pergola'),null);
+  await choose('Hide pergola');assert.equal(setting(p,'pergola'),'off');
   assert.ok(different(before,await render('hidden'))<10);
   await choose('Add pergola');assert.equal(setting(p,'pergolaWidth'),'650');
   if(!mobile){
@@ -823,12 +827,12 @@ async function checkPergola(p,mobile=false){
     assert.equal(await button(panel,'East').getAttribute('aria-pressed'),'true');
     await tab('Materials');assert.equal(await panel.getByLabel('Custom roof color').inputValue(),'#485a44');
   }
-  await choose('Reset pergola');assert.equal(setting(p,'pergola'),'on');
-  assert.deepEqual([...new URL(p.url()).searchParams.keys()].filter(k=>k.startsWith('pergola')),['pergola']);
+  await choose('Reset pergola');
+  assert.deepEqual([...new URL(p.url()).searchParams.keys()].filter(k=>k.startsWith('pergola')),[]);
   await choose('Inside');assert.equal(await p.locator('#viewpoint').inputValue(),'Facing the garden');
   await render('inside');
   await choose('Garden');await render('garden');await photo('export');
-  await choose('Close pergola options');assert.equal(setting(p,'pergola'),'on');
+  await choose('Close pergola options');assert.equal(setting(p,'pergola'),null);
   if(mobile)assert.equal(setting(p,'clawpilotTheme'),'dark');
 }
 const eastOnly=process.argv.includes('--east');

@@ -5,7 +5,7 @@ import { ArchitecturalLight } from './ambient';
 import { separateGlass } from './glassLayer';
 import { Reality } from './reality';
 import { RoomLight } from './roomLight';
-import { nightLighting } from './night';
+import { gardenLights,nightLighting } from './night';
 import { fixtures } from './fixtures';
 import { positionDoors } from './doors';
 import { dimensions,png } from './photograph';
@@ -44,7 +44,12 @@ import { cabinetAt,type CabinetPart } from './cabinets';
 import { isGardenIsland,islandLayout,openingsFor,visibleWalls,withFitOut } from './gardenDesign';
 import { garden } from './garden';
 import { buildYard,yardMaterials,type Yard,type YardMaterials } from './yard';
-import { isYardView,yardPlan,type YardId } from './yardPlans';
+import { isYardView,yardPlan } from './yardPlans';
+import { gardenTrees,greenOn,picksHere,treeAt,type GardenChoice } from './gardenChoices';
+import { gardenFaces,wellFaces } from './gardenWalls';
+import { greenWall,ivyMaterial,type GreenWall } from './greenWalls';
+import { strike } from './treePicking';
+import { treeKind,type YardTree } from './trees';
 import { breeze,Glimpse,initialBreeze,rememberBreeze } from './breeze';
 import { Nursery } from './foliage';
 import { frontGarden,type FrontGarden } from './frontGarden';
@@ -55,7 +60,7 @@ import { photographedSite,initialSite,setSiteNight } from './site';
 import { southStreet } from './street';
 import type { SiteMode } from './site';
 import { levels,byId,layouts,bridgeView,officeView,bridgeDeck,roofView,roofFloorView,pergolaAbove,gardenAbove } from './levels';
-import { move,standing,tryStep,reachableBench,atOffice,closedOffice,onOfficeThreshold,walkLimits,clearAt,ensureNavigation } from './navigation';
+import { stairs,move,standing,tryStep,reachableBench,atOffice,closedOffice,onOfficeThreshold,walkLimits,clearAt,ensureNavigation } from './navigation';
 import type { Pose,BenchSpot } from './navigation';
 import { buildWalker,walkCamera } from './walker';
 import { inside,placedPoint,pools,sillOf } from './plan';
@@ -65,19 +70,18 @@ import { clearances,diningObstacles,fits,slide,stepAside,tableView,underTable } 
 import type { Obstacle } from './diningSpace';
 import type { Id, Pt, Level, Stop } from './plan';
 import { currentEdits,isEmpty } from './structure';
-import { modelUnreadable,parkingUnreadable,stonesUnreadable,stylesUnreadable,yardUnreadable } from './options';
+import { modelUnreadable,parkingUnreadable,stonesUnreadable,stylesUnreadable,gardenUnreadable } from './options';
 import { choose,selected,type Styles } from './designLibrary';
 import { StylePaints } from './styleMaps';
 import { setStone,type StonePicks } from './stones';
 
 export type Mode='walk'|'cutaway'|'house';
 export type Quality='standard'|'fast'|'insane';
-export interface Finishes extends GardenDesign,EntryDesign,HeightDesign,PergolaDesign,LivingDesign,NorthDiningDesign,FrontDoorDesign,CentralDesign,EastKitchenDesign,SwitchbackDesign {
+export interface Finishes extends GardenDesign,EntryDesign,HeightDesign,PergolaDesign,LivingDesign,NorthDiningDesign,FrontDoorDesign,CentralDesign,EastKitchenDesign,SwitchbackDesign,GardenChoice {
   furniture:Variations;
   styles:Styles;
   stones:StonePicks;
   parking:Parking;
-  yard:YardId;
   office:OfficeLayout;
   projection:Projection;
   roofFloor:RoofFloor;
@@ -86,12 +90,14 @@ export interface Finishes extends GardenDesign,EntryDesign,HeightDesign,PergolaD
 export interface Room { w:number; d:number; h:number|null }
 interface CabinetPreview { level:Id; label:string; blocked:boolean; opened:number }
 export interface Measuring { measuring:boolean; dimensions:boolean; tape:Reading|null; anchored:boolean; aligned:boolean; tapes:number; room:Room|null; cabinet:CabinetPreview|null }
-export interface State extends Finishes, Measuring { id:Id; mode:Mode; quality:Quality; light:Light; solar:SunPosition|null; zoom:number; minZoom:number; maxZoom:number; x:number; y:number; yaw:number; spot:string; locked:boolean; seated:boolean; canSit:false|'entry'|'garden'|'cinema'; officeOpen:boolean|null; cinemaBusy:boolean; breeze:boolean }
+/** A place for a tree that the visitor has chosen, and where they clicked on it. */
+export interface TreeChoice {slot:string;at?:Pt}
+export interface State extends Finishes, Measuring { tree:TreeChoice|null; id:Id; mode:Mode; quality:Quality; light:Light; solar:SunPosition|null; zoom:number; minZoom:number; maxZoom:number; x:number; y:number; yaw:number; spot:string; locked:boolean; seated:boolean; canSit:false|'entry'|'garden'|'cinema'; officeOpen:boolean|null; cinemaBusy:boolean; breeze:boolean }
 function lightingState(choice:Lighting){
   return typeof choice==='string'?{light:choice,solar:null}:{light:choice.sky,solar:choice};
 }
 const noMeasure:Measuring={measuring:false,dimensions:false,tape:null,anchored:false,aligned:false,tapes:0,room:null,cabinet:null};
-export const initial:State={...initialDesign,...noMeasure,...lightingState(initialLight??'day'),id:'G',mode:'walk',quality:'standard',rail:initialRail,chairs:initialChairs,site:initialSite,
+export const initial:State={...initialDesign,...noMeasure,tree:null,...lightingState(initialLight??'day'),id:'G',mode:'walk',quality:'standard',rail:initialRail,chairs:initialChairs,site:initialSite,
   stairs:initialStairs,railing:initialRailing,office:initialOffice,roofFloor:initialRoofFloor,
   projection:initialProjection,cinemaBusy:false,furniture:emptyVariations(),
   tvWall:initialTvWall,southTv:initialSouthTv,stairWall:initialStairWall,zoom:100,minZoom:50,maxZoom:200,x:11.19,y:11.75,yaw:0,spot:'Garden living',locked:false,seated:false,canSit:false,officeOpen:null,breeze:initialBreeze()};
@@ -136,10 +142,15 @@ export class Tour {
   private airs=0;
   private glimpse=new Glimpse();
   private engaged=false;
-  private yardPaint?:YardMaterials;
-  private nursery?:Nursery;
+  private yardPaint:YardMaterials;
+  private nursery:Nursery;
   private yard?:Yard;
   private front?:FrontGarden;
+  private ivy:T.Material;
+  private green:Partial<Record<'garden'|'wells',GreenWall>>={};
+  /** The place for a tree under the pointer. */
+  private pointed?:string;
+  private pointing=0;
   private realSite:T.Group;
   private street:ReturnType<typeof southStreet>;
   private sky:T.Texture;
@@ -211,11 +222,10 @@ export class Tour {
     this.walker=buildWalker(p);this.scene.add(this.walker.group);
     this.privacyMaterials=[p.frosted,p.reeded];
     this.terrace=roofFlooring(assets,p);this.terrace.select(this.state.roofFloor);
-    if(assets.plants){
-      this.yardPaint=yardMaterials(p,assets.plants);
-      this.nursery=new Nursery(assets.plants.library,assets.plants.leaves,assets.plants.bark);
-    }
-    this.night=nightLighting(p,levels,this.sky.image.width,this.state,this.yardPaint&&yardPlan(this.state.yard),this.yardPaint&&Object.values(this.yardPaint));
+    this.yardPaint=yardMaterials(p,assets.plants);
+    this.nursery=new Nursery(assets.plants.library,assets.plants.leaves,assets.plants.bark);
+    this.ivy=ivyMaterial(assets.plants.ivy);
+    this.night=nightLighting(p,levels,this.sky.image.width,this.state,this.lanterns(),Object.values(this.yardPaint));
     const envGenerator=new T.PMREMGenerator(this.renderer);
     this.environment=envGenerator.fromEquirectangular(this.sky);
     this.nightEnvironment=envGenerator.fromEquirectangular(this.night.sky);envGenerator.dispose();
@@ -226,7 +236,7 @@ export class Tour {
     else if(parkingUnreadable)this.message('Invalid parking layout in this address. Opened with the four default cars.');
     else if(stylesUnreadable)this.message('Unknown style selections in this address. Opened without the style overrides.');
     else if(stonesUnreadable)this.message('Unknown stone in this address. Opened with the original cladding.');
-    else if(yardUnreadable)this.message('Unknown garden layout in this address. Opened with the landscape plan.');
+    else if(gardenUnreadable)this.message('Unknown garden or tree in this address. Opened with the landscape plan.');
     else if(!initialLight)this.message('Invalid lighting or Israeli local time in this address. Opened with Daylight.');
     this.arrangeModels();
     if(byId.G.cinema){
@@ -236,10 +246,6 @@ export class Tour {
     this.steps=buildStairs(p,this.stylePaints);for(const q of this.steps)this.scene.add(q.full.group,q.cut.group);
     this.street=southStreet(p,assets);
     this.landscape=garden(this.groundPaints('G'),this.street.foliage);
-    if(this.yardPaint&&this.nursery){
-      this.front=frontGarden(this.yardPaint,this.nursery);
-      separateGlass(this.front.group);this.landscape.site.add(this.front.group);
-    }
     if(this.street.parking){
       this.street.parking.update(this.state.parking);
       this.landscape.court.group.add(this.street.parking.group);
@@ -249,7 +255,7 @@ export class Tour {
     clearWater(p.water,this.pool);
     this.pool.sunMatrix.value=this.sun.shadow.matrix;
     if(this.ripples){this.pool.ripples.value=this.ripples.slopes;this.pool.caustics.value=this.ripples.caustics;}
-    this.fitYard();
+    this.fitFront();this.fitWalls();this.fitYard();
     this.ripples?.update(this.renderer,breeze.time.value);
     this.scene.add(this.night.group);
     this.realSite=photographedSite(assets.sitePhotos);this.scene.add(this.realSite);
@@ -282,31 +288,51 @@ export class Tour {
     if(tableConflict)this.message('The saved dining position conflicts with this layout. The table is back at its starting position.');
     this.ready=this.prepareGraphics();
   }
-  /** Main's lawn and outdoor paving are the photographed ones of the rear garden. */
+  /** The lawn and the outdoor paving around the house are the photographed ones of the rear garden. */
   private groundPaints(id:Id):Palette{
     const {yardPaint:m,paints:p}=this;
-    return m&&id==='G'?{...p,grass:m.lawn,pavers:m.tile}:p;
+    return id==='G'?{...p,grass:m.lawn,pavers:m.tile}:p;
   }
+  private lanterns(){return gardenLights(yardPlan(this.state.yard),gardenTrees(this.state));}
   private get gardens(){return [this.yard,this.front].flatMap(g=>g?[g]:[]);}
   private fitYard(){
-    if(this.yardPaint&&this.nursery){
-      this.yard?.dispose();
-      this.yard=buildYard(yardPlan(this.state.yard),this.paints,this.yardPaint,this.nursery);
-      separateGlass(this.yard.group);
-      this.scene.add(this.yard.group);this.landscape.water.add(this.yard.water);
-    }
-    this.fitBasins();
-  }
-  private fitBasins(){
-    const [front]=pools.slice(-1),rear=this.yardPaint?yardPlan(this.state.yard).pool:pools.length>1?{water:pools[0],steps:[]}:undefined;
-    setBasins(this.pool,front,rear);
+    this.yard?.dispose();
+    this.yard=buildYard(this.state,this.paints,this.yardPaint,this.nursery);
+    this.scene.add(this.yard.group);this.landscape.water.add(this.yard.water);
+    const [front]=pools;
+    setBasins(this.pool,front,yardPlan(this.state.yard).pool);
     setPoolLamps(this.pool,this.night.lenses());
     this.glimpse.watch(this.landscape.water,m=>m.material===this.paints.water);
-    for(const {trees,lawn,beds} of this.gardens)for(const m of [...trees.map(t=>t.leaves),lawn.group,...beds])this.glimpse.watch(m);
+    this.settleLeaves();
+  }
+  private fitFront(){
+    this.front?.dispose();
+    this.front=frontGarden(this.state,this.yardPaint,this.nursery);
+    this.landscape.site.add(this.front.group);
+  }
+  /** Climbers on the walls that are to have them. The lightwells can change with the plan. */
+  private fitWalls(){
+    for(const part of ['garden','wells'] as const){
+      const on=greenOn(this.state,part);
+      if(!on||part==='wells'){this.green[part]?.dispose();delete this.green[part];}
+      if(!on||this.green[part])continue;
+      const green=this.green[part]=part==='garden'?greenWall('Green garden walls',gardenFaces,this.nursery,this.ivy,95):
+        greenWall('Green lightwells',wellFaces(byId.B,stairs.filter(s=>s.exterior).flatMap(s=>s.steps)),this.nursery,this.ivy,70);
+      this.scene.add(green.group);
+    }
+  }
+  /** New leaves go on the layer of cut-out pictures, and move while they are in sight. */
+  private settleLeaves(){
+    for(const {group,plants,lawn} of this.gardens){
+      separateGlass(group);
+      for(const m of [...plants.trees.map(t=>t.leaves),lawn.group,...plants.beds])this.glimpse.watch(m);
+    }
+    for(const green of Object.values(this.green))separateGlass(green.group);
+    for(const t of this.green.garden?.trees??[])this.glimpse.watch(t.leaves);
   }
   private get pools(){
     if(!this.landscape.water.visible)return [];
-    const rear=this.yardPaint&&yardPlan(this.state.yard).pool;
+    const rear=yardPlan(this.state.yard).pool;
     return rear?[...pools,rear.water]:pools;
   }
   private async prepareGraphics(){
@@ -404,7 +430,7 @@ export class Tour {
         if(this.state.seated||this.state.canSit){e.preventDefault();this.useBench();return;}
       }
       if(!keys.has(e.code)||e.target instanceof HTMLElement&&e.target.closest('button')&&e.code.startsWith('Arrow'))return;
-      e.preventDefault();this.pressed.add(e.code);this.drawSoon();
+      e.preventDefault();this.pressed.add(e.code);this.pointAt(undefined);this.drawSoon();
     },o);
     window.addEventListener('keyup',e=>this.pressed.delete(e.code),o);
     window.addEventListener('blur',()=>this.clearInput(),o);
@@ -452,6 +478,7 @@ export class Tour {
     for(const l of levels){const model=buildLevel(l,this.groundPaints(l.id),this.state.chairs,this.state,this.stylePaints);this.scene.add(model.group);this.models.set(l.id,model);}
     this.attachCinema();
     this.steps=buildStairs(p,this.stylePaints);for(const q of this.steps)this.scene.add(q.full.group,q.cut.group);
+    this.fitWalls();
     separateGlass(this.scene);
     for(const l of this.lighting.keys())this.lighting.set(l,fixtures(l,false,this.state));
     this.arrangeModels();
@@ -479,7 +506,7 @@ export class Tour {
     this.markSoon();
   }
   editFurniture(id:Id,drag:FurnitureDrag){
-    this.editingFurniture=true;
+    this.editingFurniture=true;this.state.tree=null;
     this.pause(false);
     const detach=bindFurniture(this.canvas,this.camera,this.orbit,this.picker,this.rooms[id],drag,
       ()=>({targets:openingsFor(this.rooms[id],this.state),cut:!this.wallView}));
@@ -558,16 +585,73 @@ export class Tour {
         if(at)this.moveTable([at[0]+drag.offset[0],at[1]+drag.offset[1]],drag.obstacles);
         return;
       }
-      if(e.target!==c||this.editingFurniture)return;
+      if(e.target!==c||this.editingFurniture){this.pointAt(undefined);return;}
       const over=this.tableEdit&&!this.disabled&&!this.state.measuring&&!this.state.cabinet&&!!this.grabTable(e.clientX,e.clientY);
-      const cursor=over?'move':'';if(c.style.cursor!==cursor)c.style.cursor=cursor;
+      this.pointFrom(e,!over);
+      const cursor=over?'move':this.pointed?'pointer':'';if(c.style.cursor!==cursor)c.style.cursor=cursor;
     },o);
+    c.addEventListener('pointerleave',()=>{window.clearTimeout(this.pointing);this.pointAt(undefined);},o);
     const drop=(e:PointerEvent)=>{
       if(!this.tableDrag||e.pointerId!==this.tableDrag.id)return;
       this.tableDrag=null;c.style.cursor='';this.orbit.enabled=!this.disabled&&this.state.mode!=='walk';
       window.clearTimeout(this.finishRefresh);this.refreshLighting();this.drawSoon();
     };
     c.addEventListener('pointerup',drop,o);c.addEventListener('pointercancel',drop,o);c.addEventListener('lostpointercapture',drop,o);
+  }
+  /** Places for trees in this garden: its own trees, before any choice. */
+  private places():YardTree[]{return gardenTrees({yard:this.state.yard,trees:{}});}
+  private get treesInReach(){
+    const s=this.state;
+    return !this.disabled&&s.mode!=='cutaway'&&!s.measuring&&!s.cabinet&&!this.tableEdit&&!this.editingFurniture;
+  }
+  /** Wait until the pointer rests. Finding what is in front of a tree takes a moment the first time. */
+  private pointFrom(e:PointerEvent,free:boolean){
+    window.clearTimeout(this.pointing);
+    if(!free||e.pointerType!=='mouse'||e.buttons||!this.treesInReach){this.pointAt(undefined);return;}
+    const r=this.canvas.getBoundingClientRect(),at:Pt=[e.clientX-r.left,e.clientY-r.top];
+    this.pointing=window.setTimeout(()=>{if(this.alive&&this.treesInReach)this.pointAt(this.treeUnder(at));},70);
+  }
+  private pointAt(slot:string|undefined){
+    if(slot===this.pointed)return;
+    this.pointed=slot;
+    if(!this.tableDrag)this.canvas.style.cursor=slot?'pointer':'';
+    this.markSoon();
+  }
+  /** The place whose tree is under a point of the view. A wall in front of it hides it, a window does not. */
+  private treeUnder(at:Pt):string|undefined{
+    const ray=this.rayAt(at);
+    if(!ray)return;
+    let slot:string|undefined,far=60;
+    for(const {plants} of this.gardens)for(const [key,{seed,tree}] of plants.grown){
+      const t=strike(ray.origin,ray.dir,seed.id,tree,this.nursery.plants);
+      if(t!==undefined&&t<far){far=t;slot=key;}
+    }
+    // An empty place is a patch of soil to plant in.
+    for(const {slot:key,x,y} of this.places())if(this.state.trees[key]==='none'){
+      const t=-(ray.origin.y+.02)/ray.dir.y;
+      if(t>0&&t<far&&Math.hypot(ray.origin.x+ray.dir.x*t-x,-ray.origin.z-ray.dir.z*t-y)<.5){far=t;slot=key;}
+    }
+    if(!slot)return;
+    const blocked=this.picker.cast(ray.origin,ray.dir,this.camera,this.camera.near,far-.2,m=>!Array.isArray(m.material)&&(m.material.transparent||!!(m.material as T.MeshPhysicalMaterial).transmission));
+    return blocked?undefined:slot;
+  }
+  /** Choose the place of a tree, from the plan or by a click on it. */
+  chooseTree(slot:string|null,at?:Pt){
+    if(!slot&&!this.state.tree)return;
+    this.state.tree=slot?{slot,at}:null;
+    this.emit();this.markSoon();
+  }
+  private treeMarks(m:Annotator){
+    const chosen=this.state.tree?.slot;
+    for(const slot of new Set([chosen,this.pointed]))if(slot){
+      const place=treeAt(slot);
+      if(!place)continue;
+      const now=gardenTrees(this.state).find(t=>t.slot===slot),r=now?.r??.5,n=30;
+      const at=(i:number)=>new T.Vector3(place.x+r*Math.cos(i/n*2*Math.PI),.05,-place.y-r*Math.sin(i/n*2*Math.PI));
+      for(let i=0;i<n;i++)m.line(at(i),at(i+1),slot===chosen?'treeRing chosen':'treeRing');
+      const name=now?treeKind(now.kind).name:'Empty place';
+      m.tag(new T.Vector3(place.x,now?Math.min(now.h*.55,2.1):.35,-place.y),slot===chosen?name:`${name} · click to ${now?'replace':'plant'}`,'treeTag',true);
+    }
   }
   private tableEdit=false;
   private tableDrag:{id:number;height:number;offset:Pt;obstacles:Obstacle[]}|null=null;
@@ -683,7 +767,7 @@ export class Tour {
     if(!on&&!this.state.cabinet)return;
     if(on&&this.state.mode==='house'){this.message('Use Walk or Cutaway to inspect cabinets.');return;}
     if(on){
-      this.measure(false);
+      this.measure(false);this.state.tree=null;
       if(!this.state.cabinet)this.picker.warm();
     }
     this.resetCabinets(on);this.emit();this.drawSoon();
@@ -737,8 +821,17 @@ export class Tour {
         this.toggleCabinet(document.pointerLockElement===c?[c.clientWidth/2,c.clientHeight/2]:local(e));
         return;
       }
-      if(!this.state.measuring)return;
-      if(document.pointerLockElement!==c)this.cursor=local(e);
+      const locked=document.pointerLockElement===c;
+      if(!this.state.measuring){
+        const at:Pt=locked?[c.clientWidth/2,c.clientHeight/2]:local(e);
+        if(!this.treesInReach)return;
+        const slot=this.treeUnder(at);
+        this.chooseTree(slot??null,at);
+        // The choices need the mouse back.
+        if(slot&&locked)document.exitPointerLock();
+        return;
+      }
+      if(!locked)this.cursor=local(e);
       this.placeTape();
     };
     c.addEventListener('pointerup',release,o);c.addEventListener('pointercancel',release,o);c.addEventListener('lostpointercapture',release,o);
@@ -754,7 +847,7 @@ export class Tour {
   }
   measure(on:boolean){
     if(this.state.measuring===on)return;
-    if(on)this.inspectCabinets(false);
+    if(on){this.inspectCabinets(false);this.state.tree=null;}
     this.state.measuring=on;this.anchor=null;this.aim=null;
     if(on){this.picker.warm();if(document.pointerLockElement!==this.canvas)this.cursor=null;}
     else this.tapes=[];
@@ -779,13 +872,16 @@ export class Tour {
     }
     this.markSoon();
   }
-  private pick(at:Pt){
+  private rayAt(at:Pt){
     const w=this.canvas.clientWidth,h=this.canvas.clientHeight;
     if(!w||!h)return null;
     this.camera.updateMatrixWorld();
     const ndc=new T.Vector2(at[0]/w*2-1,1-at[1]/h*2),origin=new T.Vector3().setFromMatrixPosition(this.camera.matrixWorld);
-    const dir=new T.Vector3(ndc.x,ndc.y,.5).unproject(this.camera).sub(origin).normalize();
-    return this.picker.cast(origin,dir,this.camera,this.camera.near,400);
+    return {origin,dir:new T.Vector3(ndc.x,ndc.y,.5).unproject(this.camera).sub(origin).normalize()};
+  }
+  private pick(at:Pt){
+    const ray=this.rayAt(at);
+    return ray&&this.picker.cast(ray.origin,ray.dir,this.camera,this.camera.near,400);
   }
   // Find the measured surface under the cursor, or the screen centre during free look.
   private target(){
@@ -837,6 +933,7 @@ export class Tour {
       if(this.editingFurniture)this.furnitureMarks(m);
       else if(s.dimensions)this.dimensionMarks(m);
       if(this.tableEdit)this.tableMarks(m);
+      if(this.treesInReach)this.treeMarks(m);
       m.end();
     }
     this.publish();
@@ -941,10 +1038,11 @@ export class Tour {
   // Nearby trees show every leaf. Distant ones draw fewer, slightly larger leaves.
   private tendTrees(){
     const eye=this.camera.position,budget=this.fast?.34:1;
-    for(const {trees,lawn} of this.gardens){
-      for(const t of trees)t.detail(Math.hypot(eye.x-t.group.position.x,Math.max(0,eye.y-2.6),eye.z-t.group.position.z),budget);
+    for(const {plants,lawn} of this.gardens){
+      for(const t of plants.trees)t.detail(Math.hypot(eye.x-t.group.position.x,Math.max(0,eye.y-2.6),eye.z-t.group.position.z),budget);
       lawn.tend(eye,this.fast?.55:1);
     }
+    for(const t of Object.values(this.green).flatMap(g=>g.trees))t.detail(eye.distanceTo(t.group.position),budget);
   }
   private render(sample:number,moving:boolean){
     // Reflections in still water keep up with the camera; ripples alone need them less often.
@@ -1038,6 +1136,7 @@ export class Tour {
   visit(id:Id,index:number){
     const l=this.rooms[id],stop=l.stops[index];
     if(!stop){this.message('This viewpoint is not defined. Choose another room.');return;}
+    this.state.tree=null;
     this.setStop(l,stop);
     this.state.mode=stop.name===livingAbove||stop===parkingAbove?'cutaway':stop===roofView||stop===pergolaAbove||stop===gardenAbove?'house':'walk';
     this.applyView();
@@ -1051,9 +1150,10 @@ export class Tour {
   }
   level(id:Id){
     if(this.state.mode==='house')this.state.mode='cutaway';
+    this.state.tree=null;
     const l=this.rooms[id];this.setStop(l,l.stops[0]);this.applyView();
   }
-  mode(m:Mode){this.stand();this.clearInput();if(document.pointerLockElement===this.canvas)document.exitPointerLock();this.state.mode=m;this.applyView();}
+  mode(m:Mode){this.state.tree=null;this.stand();this.clearInput();if(document.pointerLockElement===this.canvas)document.exitPointerLock();this.state.mode=m;this.applyView();}
   light(choice:Lighting){
     if(choice===(this.state.solar??this.state.light))return;
     const previous=this.state.light;
@@ -1136,12 +1236,12 @@ export class Tour {
     const gardenChanged=wallChanged||westChanged||bankChanged||doorMoved||northChanged||entryChanged||livingChanged||pergolaMoved||changed.some(key=>key==='glazing'||key==='worktopWindow'||key==='stools'||key==='southDining'||key==='southSetback');
     const arranging=changed.includes('furniture'),parkingChanged=changed.includes('parking');
     const checkLayout=arranging||gardenChanged||changed.includes('office');
-    const statureChanged=changed.includes('personHeight'),yardChanged=changed.includes('yard');
-    if(checkLayout||parkingChanged||glazingChanged||statureChanged||yardChanged){
+    const statureChanged=changed.includes('personHeight'),yardChanged=changed.includes('yard'),treesChanged=changed.includes('trees'),wallsChanged=changed.includes('greenWalls');
+    if(checkLayout||parkingChanged||glazingChanged||statureChanged||yardChanged||treesChanged){
       const problem=checkLayout&&variationProblem(next,next.furniture);
       if(problem&&!force){this.message(problem);return false;}
       if(arranging)this.stand();
-      const limits=checkLayout||parkingChanged||glazingChanged||yardChanged?walkLimits(next):{...this.limits,stature:next.personHeight/100};
+      const limits=checkLayout||parkingChanged||glazingChanged||yardChanged||treesChanged?walkLimits(next):{...this.limits,stature:next.personHeight/100};
       const {x,y,h}=this.pose;
       if(!arranging&&!this.seatedAt&&next.personHeight>this.state.personHeight&&!tryStep(this.pose,x,y,undefined,limits)){
         this.message('Step clear of the low opening before increasing person height.');return false;
@@ -1164,7 +1264,7 @@ export class Tour {
         return false;
       }
       this.limits=limits;
-      if((arranging||parkingChanged&&!this.seatedAt)&&!clearAt(x,y,h,limits)||yardChanged&&this.pose.id==='G'&&!isYardView(this.state.spot)&&!standing(byId.G,x,y,limits)){
+      if((arranging||(parkingChanged||treesChanged)&&!this.seatedAt)&&!clearAt(x,y,h,limits)||yardChanged&&this.pose.id==='G'&&!isYardView(this.state.spot)&&!standing(byId.G,x,y,limits)){
         const l=this.rooms[this.pose.id],pos:Pt=[x-l.offset[0],y-l.offset[1]];
         const clear=this.clearStop(l,{name:'Free walk',pos,look:[pos[0]-Math.sin(this.state.yaw),pos[1]+Math.cos(this.state.yaw)],pitch:this.pitch});
         this.pose={x:clear.pos[0]+l.offset[0],y:clear.pos[1]+l.offset[1],id:l.id,h:l.ffl};
@@ -1189,7 +1289,14 @@ export class Tour {
     const previous=this.rooms[this.state.id];
     Object.assign(this.state,change);
     if(parkingChanged)this.street.parking?.update(next.parking);
-    if(yardChanged){this.night.layout(yardPlan(next.yard));this.fitYard();}
+    if(yardChanged||treesChanged){this.night.layout(this.lanterns());this.reality?.invalidate();}
+    if(wallsChanged){this.fitFront();this.fitWalls();this.reality?.invalidate();}
+    if(yardChanged||wallsChanged)this.fitYard();
+    if(treesChanged){
+      for(const g of this.gardens)g.replant(this.state.trees);
+      this.settleLeaves();
+    }
+    if(yardChanged&&this.state.tree&&!this.places().some(t=>t.slot===this.state.tree!.slot))this.state.tree=null;
     if(parkingChanged||doorMoved||wallChanged||heightChanged||westChanged||glazingChanged||ceilingChanged||changed.some(k=>k==='glazing'||k==='worktopWindow'||k==='office'))this.reality?.invalidate();
     if(ceilingChanged){
       this.models.get('G')!.selectCeiling(next);
@@ -1405,7 +1512,7 @@ export class Tour {
       q.cut.select?.(flight?.construction??this.state.stairs,flight?.rail??railing);
     }
     const real=this.state.site==='real';
-    this.landscape.selectFoliage(real&&!!this.reality,m==='walk');
+    this.landscape.hedge.visible=real&&!!this.reality&&m==='walk';
     this.landscape.site.visible=m!=='cutaway';this.landscape.context.visible=m==='walk';
     this.landscape.water.visible=m!=='cutaway'||id==='G';
     this.landscape.court.group.visible=m!=='cutaway'||id==='G';
@@ -1416,9 +1523,12 @@ export class Tour {
     this.landscape.studio.visible=m==='house';
     if(this.yard){
       this.yard.group.visible=m!=='cutaway'||id==='G';
-      this.yard.plants.visible=m!=='cutaway';
-      ground.openPergola(m==='cutaway'||m==='house'&&this.state.spot===gardenAbove.name);
+      this.yard.plants.group.visible=m!=='cutaway';
     }
+    ground.openPergola(m==='cutaway'||m==='house'&&this.state.spot===gardenAbove.name);
+    const {garden:hedges,wells}=this.green;
+    if(hedges){hedges.group.visible=m!=='cutaway'||id==='G';hedges.plants.visible=m!=='cutaway';}
+    if(wells)wells.group.visible=m!=='cutaway';
     if(this.scene.fog instanceof T.FogExp2)this.scene.fog.density=real?.005:.0085;
     this.picker.invalidate();
     this.renderer.shadowMap.needsUpdate=true;this.refreshLighting();
@@ -1520,7 +1630,7 @@ export class Tour {
             this.officeHeld===false?closedOffice:undefined,this.limits);
           travel=Math.hypot(this.pose.x-x,this.pose.y-y);
           this.updateDoors();
-          if(this.pose.id!==this.state.id){this.state.id=this.pose.id;this.state.spot='Stair landing';this.visibility();this.emit();}
+          if(this.pose.id!==this.state.id){this.state.tree=null;this.state.id=this.pose.id;this.state.spot='Stair landing';this.visibility();this.emit();}
           else {
             const l=this.rooms[this.state.id],stop=l.stops.find(s=>s.name===this.state.spot);
             if(stop){
@@ -1563,16 +1673,16 @@ export class Tour {
     else if((this.refinement||this.state.breeze&&this.airing(now))&&!this.raf)this.raf=requestAnimationFrame(this.tick);
   };
   async dispose(){
-    window.clearTimeout(this.finishRefresh);window.clearTimeout(this.publishTimer);this.picker.dispose();
+    window.clearTimeout(this.finishRefresh);window.clearTimeout(this.publishTimer);window.clearTimeout(this.pointing);this.picker.dispose();
     this.alive=false;cancelAnimationFrame(this.raf);this.events.abort();this.ro.disconnect();this.orbit.dispose();
     // Three polls the material programs until compileAsync has settled.
     if(this.preparing)await Promise.allSettled([this.ready]);
     this.reality?.dispose();
-    const geometries=new Set<T.BufferGeometry>(),materials=new Set([...this.privacyMaterials,...Object.values(this.yardPaint??{})]),textures=new Set(this.terrace.maps.values());
+    const geometries=new Set<T.BufferGeometry>(),materials=new Set([...this.privacyMaterials,...Object.values(this.yardPaint),this.ivy]),textures=new Set(this.terrace.maps.values());
     this.stylePaints.collect(materials,textures);
     this.scene.traverse(obj=>{if(obj instanceof T.Mesh){geometries.add(obj.geometry);for(const m of Array.isArray(obj.material)?obj.material:[obj.material])materials.add(m);}});
     for(const g of geometries)g.dispose();for(const m of materials){for(const v of Object.values(m))if(v instanceof T.Texture)textures.add(v);m.dispose();}
-    for(const t of textures)t.dispose();this.sky.dispose();this.siteSky.dispose();this.night.dispose();this.nursery?.dispose();this.ripples?.dispose();this.poolMirror.dispose();this.environment.dispose();this.nightEnvironment.dispose();
+    for(const t of textures)t.dispose();this.sky.dispose();this.siteSky.dispose();this.night.dispose();this.nursery.dispose();this.ripples?.dispose();this.poolMirror.dispose();this.environment.dispose();this.nightEnvironment.dispose();
     this.sun.shadow.dispose();this.roomLight.dispose();this.lightingPass.dispose();this.renderer.dispose();
   }
 }

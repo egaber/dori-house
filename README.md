@@ -57,9 +57,9 @@ Representative manufacturer dimensions in metres (links open the specifications)
 
 These are scaled study models, not manufacturer CAD. Movement limits keep the body within its lane, clear of the path and the other car. They do not allow for extended mirrors, open doors or turning manoeuvres.
 
-### Garden · pool positions and planting
+### Garden · pool positions, trees and green walls
 
-Open **Garden** on 26-20 Main, or use `?view=garden`. The first card is traced from the [supplied garden drawing](./viewer/src/assets/garden-plan.webp). The other five are proposals inside the same walls. A weeping willow stands in the middle of **Landscape plan** and **Open lawn**.
+Open **Garden** with any plan of the house, or use `?view=garden`. The garden does not depend on the plan: it stays when you choose another one, and links can combine them, such as `?plan=central&view=garden&garden=lawn`. The first card is traced from the [supplied garden drawing](./viewer/src/assets/garden-plan.webp). The other five are proposals inside the same walls. A weeping willow is the main tree in all six.
 
 | Layout | Link | Pool |
 |---|---|---|
@@ -70,10 +70,13 @@ Open **Garden** on 26-20 Main, or use `?view=garden`. The first card is traced f
 | Plunge pool | `?view=garden&garden=compact` | 4.50 × 3.00 m in a timber deck |
 | Open lawn | `?view=garden&garden=lawn` | None |
 
+- **Trees:** click a tree in **Walk** or **Exterior** to replace it with a willow, olive, carob, Chinese pistache, lemon, orange, pomegranate, crape myrtle or bay laurel, or to remove it. An empty place can be planted again. The **Trees** plan in the panel offers the same choices by keyboard, and also reaches the tree beside the front pool. **Original trees** undoes the changes in this layout. Choices are kept per layout and saved in the link, for example `?view=garden&trees=plan.2.olive~front.none`.
+- **Green walls** grows ivy over the garden walls and inside the English courtyards (the basement lightwells). Each can be switched off: `greenWalls=garden`, `greenWalls=wells` or `greenWalls=off`. **View** takes you to them. Windows, doors, the grill and the outside basement stair stay clear.
 - **Compare all six layouts** lists the areas, the distance from the glass to the water and the hours of direct sun in June, March and December. Sun hours include the shade of this house, not of neighbours, trees or the pergola.
 - **Breeze** moves the leaves, grass and water while they are in view. It starts paused when the device asks for reduced motion, and the choice is remembered in this browser.
-- Trees, shrubs, climbers and flowers follow each layout. Species are suggestions, not a planting plan. The garden wall heights are assumptions.
-- The drawing uses the 16 December ground floor, with a second grate and an outside basement stair. The model keeps the 18 December house. No levels are given, so paving, deck and pool edge are flush at ±0.00.
+- Shrubs and flowers follow each layout. Species and sizes are suggestions, not a planting plan. A willow needs a lot of water and distance from pipes and the pool. The garden wall heights are assumptions.
+- The earlier plans have a wider lightwell behind the house and an outside basement stair, so the terrace paving starts beyond them there.
+- The drawing uses the 16 December ground floor, with a second grate and an outside basement stair. Main keeps the 18 December house. No levels are given, so paving, deck and pool edge are flush at ±0.00.
 
 Check pool setbacks, fencing, structure and drainage with the architect and the pool engineer.
 
@@ -323,13 +326,13 @@ Choose **Viewpoint → Roof flooring** or click **Roof flooring ↗** on level *
 
 ### North garden pergola
 
-Open **Pergola → Add pergola** to shade the paving outside the garden doors. **Garden** looks back across the lawn on Main or the rear pool on older layouts. **Above** lets you orbit over the roof, and **Inside** shows the view through the glass. **Hide** removes the pergola and its walking barriers but keeps your settings. **Reset** restores the starting design. On Main that is the 11.50 × 5.00 m terrace cover from the garden drawing. The other layouts start without a pergola, and **Add pergola** places a centered 8.00 × 3.20 × 3.00 m one.
+Every plan starts with the 11.50 × 5.00 m terrace cover from the garden drawing. Open **Pergola** to change it. **Garden** looks back at the house across the garden, **Above** lets you orbit over the roof, and **Inside** shows the view through the glass. **Hide** removes the pergola and its walking barriers but keeps your settings, and **Add pergola** brings it back. **Reset** restores the starting design.
 
 - **Roof:** choose fixed **Slats** (2–25 cm gap), **Louvers** (0° closed to 85° open), or **Fabric** (0–100% extension).
 - **Materials:** choose oak or aluminum separately for the frame and the rigid roof. The retractable roof is woven fabric. Choose natural, black, white or a custom color for each surface.
-- **Size:** drag or type the width (240–1189 cm), depth (180–320 cm, up to 500 cm on Main) and roof height above the paving (250–320 cm). Align the roof west, center or east along the facade. The area is the full footprint, not a calculation of shade. Clear height is measured under the beams.
+- **Size:** drag or type the width (240–1189 cm), depth (180–500 cm) and roof height above the paving (250–320 cm). Align the roof west, center or east along the facade. The area is the full footprint, not a calculation of shade. Clear height is measured under the beams.
 
-The interactive ground-floor plan shows the outline and posts. The selection appears in **Save image** and **Photo** and travels between plans in the URL, for example `?pergola=on&pergolaType=louvers&pergolaAngle=55&pergolaWidth=720`. The wall-side hangers and posts are illustrative, not a structural design. The original drawings are unchanged.
+The interactive ground-floor plan shows the outline and posts. The selection appears in **Save image** and **Photo** and travels between plans in the URL, for example `?pergolaType=louvers&pergolaAngle=55&pergolaWidth=720`. `pergola=off` hides it. The wall-side hangers and posts are illustrative, not a structural design. The original drawings are unchanged.
 
 ### North · TV wall · 16 Dec
 
@@ -517,7 +520,7 @@ Run `npm run test:browser -- --solar` to compare seasonal and hourly shadows off
 
 Run `npm run test:browser -- --parking` to check the offline driveway views, car controls, floor plan, saved designs, switching drawings and touch layout.
 
-Run `npm run test:garden` for the six gardens, the breeze, the pool by day and night, the stone facade, links and phone layout.
+Run `npm run test:garden` for the six gardens, replacing trees, the green walls, the breeze, the pool by day and night, the stone facade, links and phone layout.
 
 Run `npm run test:browser -- --heights` to compare eye levels, third-person walking, glazing clearance, measured ceilings, perimeter lighting and curtains. It also checks reload, reset and touch controls in both interfaces.
 
@@ -540,6 +543,7 @@ Run `npm run test:browser -- --heights` to compare eye levels, third-person walk
 - [`stairRails.ts`](./viewer/src/stairRails.ts): rail paths, landing guards, posts, brackets, cables, bars, glass panels, iron loops and oak slats.
 - [`architecture.ts`](./viewer/src/architecture.ts), [`interiors.ts`](./viewer/src/interiors.ts), [`bedroom.ts`](./viewer/src/bedroom.ts), [`garden.ts`](./viewer/src/garden.ts): building, furniture, primary suite and landscape rendering.
 - [`roof.ts`](./viewer/src/roof.ts): pitched attic section, gables, white timber and individual clay tiles. [`south.ts`](./viewer/src/south.ts) and [`patio.ts`](./viewer/src/patio.ts): south house layout and poolside furniture.
+- [`yardPlans.ts`](./viewer/src/yardPlans.ts), [`trees.ts`](./viewer/src/trees.ts) and [`gardenChoices.ts`](./viewer/src/gardenChoices.ts): the six gardens on each plot, the kinds of trees, and what is chosen and saved. [`gardenWalls.ts`](./viewer/src/gardenWalls.ts) finds the walls to cover and [`greenWalls.ts`](./viewer/src/greenWalls.ts) grows the ivy. [`garden.test.ts`](./viewer/tests/garden.test.ts) checks them on four plans.
 - [`doors.ts`](./viewer/src/doors.ts): frames, hinged leaves, steel glazing and door motion.
 - [`frontDoor.ts`](./viewer/src/frontDoor.ts), [`entranceLeaves.ts`](./viewer/src/entranceLeaves.ts) and [`frontDoorMesh.ts`](./viewer/src/frontDoorMesh.ts): front door choices, opening and window trimming, the four leaf designs and the rebuilt east wall.
 - [`entry.ts`](./viewer/src/entry.ts) and [`kitchen.ts`](./viewer/src/kitchen.ts): recessed seating, fitted storage and the kitchen/appliance assemblies.
@@ -578,7 +582,7 @@ after pushing changes that should appear on the website.
 
 The wall finishes use Poly Haven's CC0 [Stone Wall](https://polyhaven.com/a/stone_wall) and [Wood Textured Concrete](https://polyhaven.com/a/wood_textured_concrete). The stone uses colour-graded diffuse, occlusion, normal and depth data. The concrete uses the scan turned horizontally, with board seams and form-tie impressions added. The maps are embedded locally.
 
-The garden uses CC0 plant scans from Poly Haven, reduced and recoloured: [Island Tree 01](https://polyhaven.com/a/island_tree_01), [Island Tree 02](https://polyhaven.com/a/island_tree_02), [Tree Small 02](https://polyhaven.com/a/tree_small_02), [Gazania](https://polyhaven.com/a/flower_gazania), [Periwinkle](https://polyhaven.com/a/periwinkle_plant), [Fern 02](https://polyhaven.com/a/fern_02) and [Anthurium](https://polyhaven.com/a/anthurium_botany_01). Its bark, stone and deck use [Bark Willow 02](https://polyhaven.com/a/bark_willow_02), [Rock 08](https://polyhaven.com/a/rock_08), [Rock 2](https://polyhaven.com/a/rock_2) and [Teak Veneer](https://polyhaven.com/a/teak_veneer). Leaves, turf and mulch come from ambientCG, also [CC0](https://docs.ambientcg.com/license/): LeafSet 001, 003, 013, 024 and 029, Grass 004 and Ground 048. The other trees, including the weeping willow, the shrubs and the climbers are grown by [`grow.py`](./viewer/tools/plants/grow.py), and several flowers and the willow’s twigs are composed from pieces of these photographs.
+The garden uses CC0 plant scans from Poly Haven, reduced and recoloured: [Island Tree 01](https://polyhaven.com/a/island_tree_01), [Island Tree 02](https://polyhaven.com/a/island_tree_02), [Tree Small 02](https://polyhaven.com/a/tree_small_02), [Gazania](https://polyhaven.com/a/flower_gazania), [Periwinkle](https://polyhaven.com/a/periwinkle_plant), [Fern 02](https://polyhaven.com/a/fern_02) and [Anthurium](https://polyhaven.com/a/anthurium_botany_01). Its bark, stone and deck use [Bark Willow 02](https://polyhaven.com/a/bark_willow_02), [Rock 08](https://polyhaven.com/a/rock_08), [Rock 2](https://polyhaven.com/a/rock_2) and [Teak Veneer](https://polyhaven.com/a/teak_veneer). Leaves, turf and mulch come from ambientCG, also [CC0](https://docs.ambientcg.com/license/): LeafSet 001, 003, 013, 024 and 029, Grass 004 and Ground 048. The other trees, including the weeping willow, the shrubs and the climbers are grown by [`grow.py`](./viewer/tools/plants/grow.py), and several flowers and the willow’s twigs are composed from pieces of these photographs. The green walls are laid leaf by leaf from LeafSet 029 by [`ivywall.py`](./viewer/tools/plants/ivywall.py).
 
 Stone photographs belong to the suppliers named in the Stone panel and are shown from their own sites.
 

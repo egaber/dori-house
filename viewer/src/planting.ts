@@ -1,21 +1,28 @@
 import { random } from './materials';
 import type { HerbKind } from './plants';
 import type { SpeciesId } from './foliage';
-import { groundAt,yard,yardGrounds,type YardPlan,type YardTree } from './yardPlans';
+import { isScreen,type TreeId,type YardTree } from './trees';
+import { groundAt,yard,yardGrounds,yardPlan,type YardId,type YardPlan } from './yardPlans';
 
 /** What grows in a garden, in plan metres. Tall plants stand at the walls, low ones at the edges. */
 export interface Shrub {id:SpeciesId;x:number;y:number;h:number;r:number;turn:number}
+/** A tree in one of the places for trees. */
+export interface Seedling extends Shrub {slot:string}
 /** A plant trained on a garden wall. `turn` points it into the garden. */
 export interface Climber {id:SpeciesId;x:number;y:number;turn:number;width:number;height:number}
 export interface Clump {kind:HerbKind;x:number;y:number;size:number;turn:number;hue:number;stretch:number;level?:number}
 /** Leaves of one picture that have dropped under the trees. */
 export interface Litter {picture:string;length:number;tint:[number,number,number];spots:Omit<Clump,'kind'>[]}
-export interface Planting {trees:Shrub[];shrubs:Shrub[];climbers:Climber[];clumps:Clump[];litter:Litter[]}
+export interface Planting {trees:Seedling[];shrubs:Shrub[];climbers:Climber[];clumps:Clump[];litter:Litter[]}
 
-const kinds:Record<YardTree['crown'],SpeciesId[]>={light:['feather','citrus','myrtle'],broad:['shade'],olive:['olive'],screen:['column'],willow:['willow']};
-const speciesAt=(y:YardPlan,i:number)=>{const choice=kinds[y.trees[i].crown];return choice[i%choice.length];};
+/** The scanned or grown plant that stands for each kind of tree. */
+export const grownAs:Record<TreeId,SpeciesId>={willow:'willow',olive:'olive',carob:'shade',pistache:'feather',lemon:'citrus',orange:'orange',pomegranate:'pomegranate',lagerstroemia:'myrtle',laurel:'column'};
+/** A tree as the nursery needs it. Its turn belongs to the place, so a tree that comes back looks the same. */
+export const seedling=({slot,kind,x,y,h,r}:YardTree):Seedling=>
+  ({slot,id:grownAs[kind],x,y,h,r:r*(isScreen(kind)?1.15:1.25),turn:Number(slot.split('.')[1]??1)*2.4+x});
 
-function drift(seed:number){
+/** Soft noise from 0 to 1 over the plan. */
+export function drift(seed:number){
   const h=(i:number,j:number)=>{const v=Math.sin(i*127.1+j*311.7+seed*17.3)*43758.5453;return v-Math.floor(v);},s=(t:number)=>t*t*(3-2*t);
   return (x:number,y:number)=>{
     const i=Math.floor(x),j=Math.floor(y),u=s(x-i),v=s(y-j);
@@ -28,7 +35,16 @@ const habit:Record<HerbKind,{room:number;clear:number;size:[number,number]}>={
   arum:{room:.33,clear:.25,size:[.75,1.0]},fern:{room:.28,clear:.18,size:[.78,1.08]},
   gazania:{room:.17,clear:.09,size:[.85,1.15]},vinca:{room:.16,clear:.09,size:[.80,1.10]},mondo:{room:.15,clear:.07,size:[.75,1.15]},
 };
-export function plantingFor(y:YardPlan):Planting{
+type Beds=Pick<Planting,'shrubs'|'climbers'|'clumps'>;
+const sown=new Map<YardId,Beds>();
+/** Another tree changes nothing in the beds around it. `ivy` leaves out the climbers that a green wall replaces. */
+export function plantingFor(y:YardPlan,trees:readonly YardTree[]=y.trees,ivy=true):Planting{
+  let beds=sown.get(y.id);
+  if(!beds)sown.set(y.id,beds=sow(yardPlan(y.id)));
+  const climbers=ivy?beds.climbers:beds.climbers.filter(c=>c.id!=='ivy');
+  return {...beds,climbers,trees:trees.map(seedling),litter:litterFor(y,trees,climbers)};
+}
+function sow(y:YardPlan):Beds{
   const seed=y.id.length*31+y.id.charCodeAt(0),r=random(9000+seed),patch=drift(seed),pitch=.13;
   const bed=(u:number,v:number)=>groundAt(y,u,v)==='bed';
   const spots:{x:number;y:number;clear:number;wall:number;shade:boolean;q:number}[]=[];
@@ -46,10 +62,10 @@ export function plantingFor(y:YardPlan):Planting{
       clear=d;
     }
     if(!clear)continue;
-    const shade=Y<yard.y||y.trees.some(t=>t.crown!=='olive'&&Math.hypot(t.x-x,t.y-Y)<t.r*.62);
+    const shade=Y<yard.y||y.trees.some(t=>t.kind!=='olive'&&Math.hypot(t.x-x,t.y-Y)<t.r*.62);
     spots.push({x,y:Y,clear,wall:Math.min(x-yard.x,yard.X-x,yard.Y-Y),shade,q:r()});
   }
-  const taken=[...y.trees.map(t=>({x:t.x,y:t.y,room:t.crown==='screen'?.40:.20})),
+  const taken=[...y.trees.map(t=>({x:t.x,y:t.y,room:isScreen(t.kind)?.40:.20})),
     ...y.fittings.filter(f=>f.k==='shower').map(f=>({x:f.x,y:f.y,room:.45}))];
   const fits=(x:number,v:number,room:number)=>taken.every(t=>Math.hypot(t.x-x,t.y-v)>(t.room+room)*.88);
   const order=[...spots].sort((a,b)=>a.q-b.q),shrubs:Shrub[]=[],clumps:Clump[]=[];
@@ -74,9 +90,7 @@ export function plantingFor(y:YardPlan):Planting{
   grow((s,n)=>s.shade?undefined:n<.36?'agapanthus':'lavender');
   grow((s,n)=>s.shade?(n>.45?'vinca':'mondo'):n>.60?'gazania':n>.36?'mondo':'vinca');
   clumps.push(...boxed(y,r));
-  const climbers=climbersFor(y,r);
-  const trees=y.trees.map((t,i):Shrub=>({id:speciesAt(y,i),x:t.x,y:t.y,h:t.h,r:t.r*(t.crown==='screen'?1.15:1.25),turn:i*2.4+t.x}));
-  return {trees,shrubs,climbers,clumps,litter:litterFor(y,climbers,r)};
+  return {shrubs,climbers:climbersFor(y,r),clumps};
 }
 
 /** Raised planters and the bowl on the terrace table. */
@@ -95,9 +109,10 @@ function boxed(y:YardPlan,r:()=>number):Clump[]{
   return out;
 }
 const tops={flag:.004,slab:.004,coping:.018,deck:.023,lawn:.012,bed:-.040};
-function litterFor(y:YardPlan,climbers:Climber[],r:()=>number):Litter[]{
+/** What has dropped from each tree and climber. It stays the same while others are replaced. */
+function litterFor(y:YardPlan,trees:readonly YardTree[],climbers:Climber[]):Litter[]{
   const drop:Partial<Record<SpeciesId,[string,number,[number,number,number]]>>={
-    shade:['laurel',.078,[1.9,1.25,.55]],citrus:['laurel',.082,[2.1,1.6,.5]],feather:['leaflet',.055,[2.2,1.7,.5]],myrtle:['birch',.058,[2.2,1.1,.5]],
+    shade:['laurel',.078,[1.9,1.25,.55]],citrus:['laurel',.082,[2.1,1.6,.5]],orange:['laurel',.082,[2.1,1.6,.5]],pomegranate:['birch',.048,[2.5,1.9,.5]],feather:['leaflet',.055,[2.2,1.7,.5]],myrtle:['birch',.058,[2.2,1.1,.5]],
     bougainvillea:['bract',.034,[1,1,1]],willow:['strap',.085,[2.0,1.5,.45]],
   };
   const out=new Map<string,Litter>();
@@ -106,13 +121,14 @@ function litterFor(y:YardPlan,climbers:Climber[],r:()=>number):Litter[]{
     if(!d)return;
     const [picture,length,tint]=d,key=picture+tint.join();
     if(!out.has(key))out.set(key,{picture,length,tint,spots:[]});
+    const r=random(5100+Math.round(x*37+v*101));
     for(let i=0;i<count;i++){
       const a=r()*6.28,q=reach*Math.sqrt(r())*(.35+.95*r()),X=x+Math.cos(a)*q,Y=v+Math.sin(a)*q,on=groundAt(y,X,Y);
       if(!on||on==='water'||on==='grate'||y.fittings.some(f=>Math.hypot(f.x-X,f.y-Y)<Math.max(f.w,f.d)*.55))continue;
       out.get(key)!.spots.push({x:X,y:Y,level:tops[on],size:.7+.5*r(),turn:r()*6.28,hue:r()*1.6-.8,stretch:.3+1.1*r()});
     }
   };
-  y.trees.forEach((t,i)=>scatter(speciesAt(y,i),t.x,t.y,t.r*1.25,Math.round(26*t.r)));
+  for(const t of trees)scatter(grownAs[t.kind],t.x,t.y,t.r*1.25,Math.round(26*t.r));
   for(const c of climbers)scatter(c.id,c.x+Math.sin(c.turn)*.55,c.y-Math.cos(c.turn)*.55,1.25,34);
   return [...out.values()].filter(l=>l.spots.length);
 }
@@ -127,7 +143,7 @@ function climbersFor(y:YardPlan,r:()=>number):Climber[]{
     const [x,v]=at(t),along=(p:{x:number;y:number})=>turn?p.y:p.x,off=(p:{x:number;y:number})=>turn?Math.abs(p.x-x):Math.abs(p.y-v);
     // It needs soil at its foot and no hedge in front of it.
     if([-.9,0,.9].filter(d=>{const [u,w]=at(t+d);return groundAt(y,u+foot[0],w+foot[1])==='bed';}).length<2)continue;
-    if(y.trees.some(q=>q.crown==='screen'&&off(q)<1.2&&Math.abs(along(q)-t)<1.15))continue;
+    if(y.trees.some(q=>isScreen(q.kind)&&off(q)<1.2&&Math.abs(along(q)-t)<1.15))continue;
     out.push({id:'ivy',x,y:v,turn,width:.86+.26*r(),height:.90+.12*r()});
   }
   // One or two of them flower: the ones seen across the water, or across the lawn.

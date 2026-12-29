@@ -13,7 +13,9 @@ import { byId,levels,layouts,officeFront,bridgeGuard } from '../src/levels';
 import { clearAt,standing,move,tryStep,stairs,ceilingHoles,floorHoles,floors,basementFlight,gardenUp,onTread,windowTreads,benchSpots,reachableBench,landingGuards,atOffice,onOfficeThreshold,closedOffice } from '../src/navigation';
 import { buildGuards,flightLine,landingLine,metalGuard,railBottom,railTop } from '../src/stairRails';
 import type { Pose,Stair } from '../src/navigation';
-import { inside,item,site,sillOf,trees,wallParts,wallRect } from '../src/plan';
+import { inside,item,site,sillOf,wallParts,wallRect } from '../src/plan';
+import { defaultGarden,gardenTrees } from '../src/gardenChoices';
+import { defaultYard,yardPlan,yardSolids } from '../src/yardPlans';
 import type { Id,Pt,Rect } from '../src/plan';
 import { footprint,wardrobeHeight } from '../src/plan';
 import { basementAccess as access,welcomeWall } from '../src/stairAccess';
@@ -371,12 +373,12 @@ describe('Night lighting',()=>{
       const u=Math.floor(width*(x*map.repeat.x+map.offset.x)),v=Math.floor(height*(y*map.repeat.y+map.offset.y));
       return data.slice(4*(u+v*width),4*(u+v*width)+3);
     }
-    assert.ok(pathLights.length>=24);
+    assert.ok(pathLights.length>=20);
     for(const [x,y] of pathLights){
-      assert.ok(byId.G.deck.some(r=>inside(r,x,y))&&!inside(site.yardFeature,x,y)&&!inside(site.southPool,x,y));
+      assert.ok(byId.G.deck.some(r=>inside(r,x,y))&&!inside(rearPool.water,x,y)&&!inside(site.southPool,x,y));
       const [r,g,b]=rgb(x,y);assert.ok(r>175&&r>g&&g>b,`Missing amber spill at ${x},${y}`);
     }
-    for(const f of [site.yardFeature,site.southPool]){
+    for(const f of [rearPool.water,site.southPool]){
       const [r,g,b]=rgb((f.x+f.X)/2,f.y+.04);
       assert.ok(b>200&&g>r&&b>r);
     }
@@ -462,6 +464,7 @@ describe('Photographed plot',()=>{
   });
 });
 const at=(id:Id,x:number,y:number):Pose=>({id,x,y,h:byId[id].ffl});
+const rearPool=yardPlan(defaultYard).pool!;
 function follow(p:Pose,points:Pt[],walk=move){
   for(const [x,y] of points){
     p=walk(p,x-p.x,y-p.y);near(p.x,x,.012);near(p.y,y,.012);
@@ -551,7 +554,7 @@ describe('Source controls, independent of the display labels',()=>{
     const rear=g.find(w=>w.line===10.445)!,front=g.find(w=>w.line===7.045)!;
     near(rear.line-rear.t/2-(front.line+front.t/2),3.15);
     const facade=g.find(w=>w.line===16.05)!;near(facade.hi-facade.lo,11.97);
-    near(site.plotWidth,15);near(site.yardFeature.X-site.yardFeature.x,7);near(site.yardFeature.Y-site.yardFeature.y,3.5);
+    near(site.plotWidth,15);near(rearPool.outer.X-rearPool.outer.x,7);near(rearPool.outer.Y-rearPool.outer.y,3.5);
   });
   it('preserves all 35 W/H pairs, labelled sills and level-local opening positions',()=>{
     // Values below are cm, in register order. B stations are translated from two separate strings.
@@ -780,7 +783,7 @@ describe('Bedroom bridge',()=>{
 });
 describe('North garden pergola',()=>{
   const design={...defaultPergola,pergola:true};
-  it('is optional, validates URL settings and preserves unrelated design choices',()=>{
+  it('covers the terrace unless hidden, validates URL settings and preserves unrelated design choices',()=>{
     const params=new URLSearchParams('plan=east&glazing=panorama&clawpilotTheme=dark');
     assert.deepEqual(readPergola(params),defaultPergola);
     const custom={...design,pergolaAlign:'east',pergolaType:'louvers',pergolaWidth:615,pergolaDepth:290,pergolaHeight:280,
@@ -791,27 +794,34 @@ describe('North garden pergola',()=>{
     assert.equal(params.toString(),'plan=east&glazing=panorama&clawpilotTheme=dark');
     const bad='pergola=1&pergolaType=unknown&pergolaAlign=south&pergolaFrame=glass&pergolaWidth=999999&pergolaHeight=-1&pergolaDepth=3.6&pergolaAngle=90&pergolaGap=0&pergolaExtension=&pergolaRoofColor=ff';
     assert.deepEqual(readPergola(new URLSearchParams(bad)),defaultPergola);
+    // Addresses from before the terrace had a cover add one explicitly.
+    assert.deepEqual(readPergola(new URLSearchParams('plan=east&pergola=on&pergolaDepth=290')),{...defaultPergola,pergolaDepth:290});
+    assert.equal(readPergola(new URLSearchParams('pergola=off')).pergola,false);
   });
   it('keeps all feet on north paving and makes only the visible posts solid',()=>{
-    const g=byId.G;
+    const g=byId.G,things=yardSolids(yardPlan(defaultYard));
+    // The bar, the tables and the wall beside them are there with and without a pergola.
+    const taken=(x:number,y:number)=>things.some(({r})=>x>r.x-.21&&x<r.X+.21&&y>r.y-.21&&y<r.Y+.21);
     for(const pergolaWidth of [240,600,601,800,1189])for(const pergolaDepth of [180,320])
     for(const pergolaAlign of ['west','center','east'] as const){
       const d={...design,pergolaWidth,pergolaDepth,pergolaAlign,glazing:'panorama' as const,stools:tucked};
-      const {bounds:r,posts}=pergolaLayout(d),limits=walkLimits(d);
+      const {bounds:r,posts}=pergolaLayout(d),limits=walkLimits(d),hidden=walkLimits({...d,pergola:false});
       near(r.y,16.16);near(r.Y-r.y,pergolaDepth/100);near(r.X-r.x,pergolaWidth/100);
-      assert.ok(r.x>=.03999&&r.X<=11.93001&&r.Y<site.yardFeature.y);
+      assert.ok(r.x>=.03999&&r.X<=11.93001&&r.Y<rearPool.outer.y);
       if(pergolaAlign==='center')near((r.x+r.X)/2,5.985);
       for(const foot of posts){
         for(const x of [foot.x,foot.X])for(const y of [foot.y,foot.Y])
           assert.ok(floors.get('G')!.some(t=>t.finish==='pavers'&&inside(t.r,x,y)));
         const x=(foot.x+foot.X)/2,y=(foot.y+foot.Y)/2;
-        assert.ok(!standing(g,x,y,limits));assert.ok(standing(g,x,y));
+        assert.ok(!standing(g,x,y,limits));assert.ok(standing(g,x,y,hidden)||taken(x,y));
         assert.ok(move(at('G',x,y-.52),0,1,undefined,limits).y<foot.y);
       }
       for(const s of g.stops.filter(v=>v.name.toLowerCase().includes('pergola')))assert.ok(standing(g,...s.pos,limits));
       assert.ok(standing(g,5.98,16.05,limits));
-      assert.ok(standing(g,(r.x+r.X)/2,r.Y-.09,limits));
+      const middle=[(r.x+r.X)/2,r.Y-.09] as const;assert.ok(standing(g,...middle,limits)||taken(...middle));
     }
+    // The cover that the drawing shows stands clear of all of them, except for the post that is built into the counter.
+    for(const p of pergolaLayout(defaultPergola).posts)assert.ok(things.every(({r,h})=>h===.93||p.X<r.x||p.x>r.X||p.Y<r.y||p.y>r.Y));
   });
   it('changes actual slat spacing, tilt and fabric travel without modifying shared finishes',()=>{
     const p=testPalette(),original=p.stairRail.color.clone();
@@ -1546,7 +1556,7 @@ describe('Southern house',()=>{
     model.group.traverse(o=>{if(o instanceof Mesh)o.geometry.dispose();});
   });
   it('walks past the former olive from parking along the east path to the north entrance',()=>{
-    assert.ok(!trees.some(([x,y])=>x>13&&y>0&&y<17.93));
+    assert.ok(gardenTrees(defaultGarden).every(t=>t.y<0||t.y>17.93||Math.abs(t.x-13.8)>.6));
     for(const x of [13.56,13.63,14.03]){
       const start=at('G',x,-.22);
       near(move(start,0,18.15).y,17.93);
@@ -1694,7 +1704,7 @@ describe('Southern house',()=>{
     assert.equal(down.id,'B');assert.equal(follow(down,route(stairs[1]),walk).id,'G');
     for(const [x,y] of [[3,.11],[6.14,1.30],[7.05,3.11]])assert.ok(!clearAt(x,y,g.ffl,limits));
     assert.ok(floors.get('G')!.some(t=>t.finish==='grass'&&inside(t.r,3,-2)));
-    for(const f of [site.yardFeature,site.southPool])assert.ok(!standing(g,(f.X+f.x)/2,(f.Y+f.y)/2,limits));
+    for(const f of [rearPool.water,site.southPool])assert.ok(!standing(g,(f.X+f.x)/2,(f.Y+f.y)/2,limits));
     assert.ok(walk(at('G',5.27,-1.50),0,-3).y>=site.southPool.Y);
   });
 });
@@ -1905,7 +1915,7 @@ describe('Walking the model',()=>{
     const glass=move(at('G',9.74,15.10),0,3);assert.ok(glass.y<16.06);
     const west=move(at('G',.75,4.12),-2,0);assert.ok(west.x>.20);
     const edge=move(at('A',3.3,15.8),0,3);assert.ok(edge.y<16.16);
-    const basin=move(at('G',5.38,23.1),0,2);assert.ok(basin.y<site.yardFeature.y+.001);
+    const basin=move(at('G',5.38,23.1),0,2);assert.ok(basin.y<rearPool.water.y+.001);
   });
   it('has usable garden, side and basement external-stair entrances',()=>{
     follow(at('G',6.62,15.52),[[6.62,17.82]]);

@@ -8,7 +8,7 @@ import { livingKeys,readLiving,writeLiving } from './living';
 import { readNorthDining,writeNorthDining } from './northDining';
 import { readParking,writeParking } from './parking';
 import { readStyles,writeStyles } from './designLibrary';
-import { readYard,writeYard } from './yardPlans';
+import { readGarden,writeGarden } from './gardenChoices';
 import { readStones,writeStones } from './stones';
 import { pergolaKeys,readPergola,writePergola } from './pergolaDesign';
 import { lightingKeys,readLighting,writeLighting } from './solar';
@@ -45,7 +45,7 @@ const fields=[
   'islandEnd','worktop','islandFront','glazing','southDining','southSetback','stools',
   ...entryKeys,...heightKeys,...frontDoorKeys,...livingKeys,...pergolaKeys,...lightingKeys,
   'eastCabinets','eastOffset','worktopWindow','northTable','northSeats','northChairs',
-  'centralTv','tvHeight','westWall','railColor','screen','projector','model','parking','styles','garden','stone',
+  'centralTv','tvHeight','westWall','railColor','screen','projector','model','parking','styles','garden','trees','greenWalls','stone',
 ] as const;
 type Setting=typeof fields[number]|keyof typeof presets;
 const allowed=new Set<string>([...fields,...Object.keys(presets)]);
@@ -58,9 +58,14 @@ export interface PlanSnapshot {
 // The viewer tolerates bad links by clamping or falling back to defaults.
 // A saved design must instead survive a full reader/writer cycle unchanged.
 function check(settings:URLSearchParams,plan:Base){
-  // Saved before Main's terrace was covered. Keep its smaller pergola in today's terms.
-  if(plan==='main'&&settings.get('pergola')==='on')writePergola(settings,readPergola(settings,plan),plan);
+  // Saved when a pergola had to be added. Now the terrace has one unless it is hidden.
+  if(settings.get('pergola')==='on')settings.delete('pergola');
+  const garden=readGarden(settings);
+  if(!garden)invalid();
+  // A layout can later take over a tree that was chosen for it.
+  writeGarden(settings,garden);
   const out=new URLSearchParams(),door=readFrontDoor(settings);
+  writeGarden(out,garden);
   writeDesign(out,readDesign(settings,plan),plan);
   writeEntry(out,readEntry(settings));
   writeHeights(out,readHeights(settings));
@@ -72,7 +77,7 @@ function check(settings:URLSearchParams,plan:Base){
   writeStones(out,stones);
   writeFrontDoor(out,door);
   writeEastKitchen(out,readEastKitchen(settings,plan==='east',door));
-  writePergola(out,readPergola(settings,plan),plan);
+  writePergola(out,readPergola(settings));
   const light=readLighting(settings);
   if(!light)invalid();
   writeLighting(out,light);
@@ -83,9 +88,6 @@ function check(settings:URLSearchParams,plan:Base){
     const parking=readParking(settings.get('parking'));
     if(!parking)invalid();
     writeParking(out,parking);
-    const yard=readYard(settings.get('garden'));
-    if(!yard)invalid();
-    writeYard(out,yard);
   }
   if(switchback[plan]&&settings.get('westWall')==='off')out.set('westWall','off');
   if(plan==='central'&&settings.get('centralTv')==='on')out.set('centralTv','on');

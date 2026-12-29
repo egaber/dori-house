@@ -2,19 +2,20 @@ import { BufferAttribute,Mesh } from 'three';
 import { Batch } from './batch';
 import { random } from './materials';
 import type { Palette } from './materials';
-import { pools,site,trees } from './plan';
+import { frontTreeAt,pools,site } from './plan';
 import { mainPlan } from './plans';
 import { courtyard } from './courtyard';
 import type { Foliage } from './courtyard';
 import { streetPlanting } from './streetPlanting';
+import { frontBoundary,frontWallHeight } from './gardenWalls';
 
-export type Canopy={leaves:Batch;spray:ReturnType<typeof streetPlanting>['spray']};
-export function olive(b:Batch,x:number,y:number,h:number,seed:number,p:Palette,canopy?:Canopy){
+/** A simple olive for the plots around this one. */
+function olive(b:Batch,x:number,y:number,h:number,seed:number,p:Palette){
   const r=random(seed), S=h/3.5;
-  function leaves(batch:Batch,tx:number,ty:number,tz:number){
+  function leaves(tx:number,ty:number,tz:number){
     for(let q=0;q<31;q++){
       const ang=r()*6.28,off=Math.sqrt(r())*.34*S, lx=tx+Math.cos(ang)*off,ly=ty+Math.sin(ang)*off,lz=tz+(r()-.47)*.44*S;
-      batch.leaf(lx,ly,lz,ang,(.10+r()*.14)*S,(.052+r()*.062)*S,(r()-.40)*.27*S,[p.leaf,p.leafLight,p.leafDark][q%3]);
+      b.leaf(lx,ly,lz,ang,(.10+r()*.14)*S,(.052+r()*.062)*S,(r()-.40)*.27*S,[p.leaf,p.leafLight,p.leafDark][q%3]);
     }
   }
   b.at(x,y,.012,0,()=>{
@@ -27,22 +28,10 @@ export function olive(b:Batch,x:number,y:number,h:number,seed:number,p:Palette,c
       for(let k=0;k<8;k++){
         const a2=r()*6.28,dist=(.22+r()*.54)*S,tx=bx+Math.cos(a2)*dist,ty=by+Math.sin(a2)*dist,tz=base+(.27+r()*.58)*S;
         b.rod(bx,by,base,tx,ty,tz,.018*S,p.bark,.005*S,5);
-        if(canopy){
-          // Both crowns share the same branch tips. Their separate batches are in world coordinates.
-          const X=x+tx,Y=y+ty,Z=tz+.012;
-          leaves(canopy.leaves,X,Y,Z);
-          canopy.spray(X,Y,Z+.09*S,1.12*S,.87*S,a2,false);
-          canopy.spray(X,Y,Z,.86*S,.68*S,a2+1.57,k%4===0);
-        }else leaves(b,tx,ty,tz);
+        leaves(tx,ty,tz);
       }
     }
   });
-}
-export function grassClump(b:Batch,x:number,y:number,s:number,seed:number,p:Palette){
-  const r=random(seed);
-  for(let j=0;j<27;j++){
-    const a=r()*6.28,v=r()*.12*s;b.leaf(x+Math.cos(a)*v,y+Math.sin(a)*v,.035,a,(.13+r()*.27)*s,(.018+r()*.038)*s,(.24+r()*.36)*s,j%3?p.leafLight:p.leaf);
-  }
 }
 function swimmingPools(p:Palette){
   const b=new Batch(),basin=new Batch();
@@ -68,9 +57,7 @@ function swimmingPools(p:Palette){
 }
 export function garden(p:Palette,foliage:Foliage){
   const b=new Batch(),context=new Batch(),studio=new Batch(),boundary=new Batch(),neighbours=new Batch();
-  const leaves=new Batch(),crowns=new Batch(),corner=new Batch();
-  const materials={...foliage,trunk:p.bark,bark:p.bark,leaf:p.leaf,leafDark:p.leafDark};
-  const {spray}=streetPlanting(crowns,materials);
+  const corner=new Batch(),materials={...foliage,trunk:p.bark,bark:p.bark,leaf:p.leaf,leafDark:p.leafDark};
   // Ground outside the plot must not cap the basement or its two open lightwells.
   for(const x of [-100,site.plotWidth+100]){
     context.box(x,site.front+100,-.36,200,200,.32,p.grass);
@@ -83,30 +70,13 @@ export function garden(p:Palette,foliage:Foliage){
   for(const x of [-.035,w+.035])studio.box(x,cy,-3.22,.07,depth+.12,3.225,p.concrete);
   for(const y of [front-.035,yardEnd+.035])studio.box(cx,y,-3.22,w+.13,.07,3.225,p.concrete);
   studio.box(cx,11,-3.25,200,200,.025,p.roof);
-  // Main draws its own garden walls inside the rear plot line; see yard.ts.
-  if(mainPlan)boundary.box(-.095,(front+16.16)/2,-.06,.18,16.16-front,1.30,p.plaster);
-  else{
-    for(const x of [-.095,w+.09])boundary.box(x,cy,-.06,.18,depth,1.30,p.plaster);
-    boundary.box(cx,28.18,-.06,w+.36,.18,1.49,p.plaster);boundary.box(cx,28.18,1.43,w+.39,.22,.06,p.stone);
-    for(let j=0;j<5;j++)boundary.box(cx,28.15,1.55+j*.08,w-.02,.058,.040,p.walnut);
-  }
-  if(!mainPlan)for(let j=0;j<3;j++)b.box(5.27,-1.12-j*.72,.006,1.16,.54,.026,p.pavers,.008);
-  if(!mainPlan)for(let j=0;j<4;j++)b.box(10.20,.64+j*.67,.006,1.12,.52,.026,p.pavers,.008);
+  // The walls of the rear garden stand inside the plot line; see yard.ts.
+  for(const r of frontBoundary)boundary.block(r,-.06,frontWallHeight+.06,p.plaster);
   if(!mainPlan){
-    for(let j=0;j<4;j++)b.box(10.03,20.78+j*1.41,.006,2.29,.89,.032,p.pavers);
-    for(let j=0;j<5;j++)b.box(14.03,8.3+j*1.61,.011,1.26,.94,.038,p.pavers);
+    for(let j=0;j<4;j++)b.box(10.20,.64+j*.67,.006,1.12,.52,.026,p.pavers,.008);
+    for(let j=0;j<3;j++)b.box(14.03,8.3+j*1.61,.011,1.26,.94,.038,p.pavers);
   }
-  // The nursery grows Main's front olive; see frontGarden.ts.
-  for(const [x,y,h,seed] of trees){
-    b.cyl(x,y,.012,.53,.53,.04,p.stone,36);
-    if(mainPlan)continue;
-    olive(b,x,y,h,seed,p,{leaves,spray});
-    b.cyl(x,y,.052,.455,.45,.012,p.walnut,36);
-  }
-  if(!mainPlan){
-    for(let j=0;j<28;j++)grassClump(b,.46+j*.514,27.68,.73+(j%4)*.11,j+733,p);
-    for(let j=0;j<12;j++)grassClump(b,14.68,16.9+j*.88,1.12-(j%3)*.10,j+5,p);
-  }
+  b.cyl(...frontTreeAt,.012,.53,.53,.04,p.stone,36);
   for(const [x,y,h,s] of [[-5,33,5.2,103],[6,38,5.65,177],[18,33,5.3,217],[2,-13,4.6,197],[13,-16,5.1,93]])olive(neighbours,x,y,h,s,p);
   for(const [x,y,h,s] of [[17.5,10.7,4.5,367],[19.2,15.4,5.8,291],[16.9,17.7,3.32,913],[-3.3,17.6,4.54,423],[11,31,4.2,516]])
     olive(neighbours,x,y,h,s,p);
@@ -119,11 +89,7 @@ export function garden(p:Palette,foliage:Foliage){
     edge.spray(x,28.04,z,1.58+.52*r(),1.38+.44*r(),r()*.36-.18,true,.4);
     edge.spray(x,27.86,z+.34,1.71+.48*r(),1.07+.43*r(),r()*.48-.24,false,.53);
   }
-  const plot=b.finish('Site and garden'),plain=leaves.finish('Olive leaves'),photo=crowns.finish('Olive sprays'),rear=corner.finish('Rear hedge');
-  plot.add(plain,photo,rear);
-  function selectFoliage(detailed:boolean,walk:boolean){
-    plain.visible=!detailed;photo.visible=detailed;rear.visible=detailed&&walk;
-  }
-  selectFoliage(false,false);
-  return {court:courtyard(p,foliage),site:plot,selectFoliage,water:swimmingPools(p),boundary:boundary.finish('Proposed boundary walls'),context:context.finish('Surrounding ground'),neighbours:neighbours.finish('Illustrative surroundings'),studio:studio.finish('Study plinth')};
+  const plot=b.finish('Site and garden'),hedge=corner.finish('Rear hedge');
+  hedge.visible=false;plot.add(hedge);
+  return {court:courtyard(p,foliage),site:plot,hedge,water:swimmingPools(p),boundary:boundary.finish('Proposed boundary walls'),context:context.finish('Surrounding ground'),neighbours:neighbours.finish('Illustrative surroundings'),studio:studio.finish('Study plinth')};
 }

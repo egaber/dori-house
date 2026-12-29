@@ -30,11 +30,13 @@ import { doorViews,writeFrontDoor } from './frontDoor';
 import { PergolaPanel } from './PergolaPanel';
 import { SolarPanel } from './SolarPanel';
 import { clock,defaultSun,writeLighting,type Lighting } from './solar';
-import { pergolaKeys,writePergola } from './pergolaDesign';
+import { writePergola } from './pergolaDesign';
 import { DiningPanel } from './DiningPanel';
 import { ParkingPanel } from './ParkingPanel';
 import { GardenPanel } from './GardenPanel';
-import { isYardView,writeYard } from './yardPlans';
+import { TreePicker } from './TreePicker';
+import { writeGarden } from './gardenChoices';
+import { isYardView } from './yardPlans';
 import { HeightsPanel } from './HeightsPanel';
 import { writeParking } from './parking';
 import { selected,writeStyles } from './designLibrary';
@@ -79,12 +81,11 @@ function viewUrl(finish:State,designOnly=false){
   if(switchbackPlan&&finish.openWest)url.searchParams.set('westWall','off');
   else url.searchParams.delete('westWall');
   writeLiving(url.searchParams,finish);
-  writePergola(url.searchParams,finish,selectedPlan.id);
+  writePergola(url.searchParams,finish);
   writeNorthDining(url.searchParams,finish,selectedPlan.id);
   if(mainPlan)writeParking(url.searchParams,finish.parking);
   else url.searchParams.delete('parking');
-  if(mainPlan)writeYard(url.searchParams,finish.yard);
-  else url.searchParams.delete('garden');
+  writeGarden(url.searchParams,finish);
   if(selectedPlan.id==='central'&&finish.centralTv)url.searchParams.set('centralTv','on');
   else url.searchParams.delete('centralTv');
   writeTvHeight(url.searchParams,finish.tvHeight);
@@ -135,14 +136,11 @@ function viewUrl(finish:State,designOnly=false){
   }
   return url;
 }
-function choosePlan(id:string,finish:State,open?:'parking'|'garden'){
+function choosePlan(id:string,finish:State,open?:'parking'){
   const url=viewUrl(finish),nextCentral=isCentralPlan(id);
   url.searchParams.set('plan',id);
   url.searchParams.delete('furniture');
   url.searchParams.delete('parking');
-  url.searchParams.delete('garden');
-  // Each drawing has its own terrace, and its own starting pergola.
-  if((id==='main')!==mainPlan)for(const key of pergolaKeys)url.searchParams.delete(key);
   // Plan editor changes belong to the drawing they were made on.
   url.searchParams.delete('model');
   if(id==='sketch'||sketch||id==='main'||mainPlan){
@@ -255,6 +253,7 @@ function App(){
   const {appearance,studio,target,toggle}=useAppearance(message);
   const [focused,setFocused]=useState(false);
   const studioTool=designOpen==='finishes'||designOpen==='site'?designOpen:null;
+  const closeTree=useCallback(()=>{tour.current?.chooseTree(null);canvas.current?.focus({preventScroll:true});},[]);
   function closeStyles(){
     setDesignOpen(null);
     // The compact layout hides the room shelf until the panel unmounts.
@@ -338,7 +337,7 @@ function App(){
     }else if(which==='stone'){
       if(s.mode!=='house'&&!(s.id==='G'&&s.mode==='walk'&&stoneViews.includes(s.spot)))viewWall(south?'South TV & fire':mainPlan||northTv||s.centralTv?'TV & fireplace':'Garden living');
     }else if(which==='garden'){
-      if(mainPlan&&!(s.id==='G'&&isYardView(s.spot)))viewWall(gardenAbove.name);
+      if(!(s.id==='G'&&isYardView(s.spot)))viewWall(gardenAbove.name);
     }else if(which==='heights'){
       if(s.mode!=='walk')viewWall('Facing the garden');
     }else if(which==='dining'){
@@ -409,6 +408,8 @@ function App(){
     }else if(centralViewId(s)!==(saved&&Object.hasOwn(centralViews,saved)?saved:undefined))saveView(s);
   },[ready,s.spot,s.mode]);
   useEffect(()=>{tour.current?.editTable(designOpen==='dining');},[designOpen,ready]);
+  // A tree chosen on the plan of the Garden panel belongs to that panel.
+  useEffect(()=>{if(designOpen!=='garden'&&tour.current?.state.tree&&!tour.current.state.tree.at)tour.current.chooseTree(null);},[designOpen]);
   // The table also moves by dragging in 3D. Save its position once the drag settles.
   useEffect(()=>{
     if(!ready||!tour.current)return;
@@ -635,7 +636,7 @@ function App(){
     {room('dining','Dining',s.northSeats===8?'North house · eight-place oak table':'North house round oak dining table',<Utensils/>)}
     {room('entry','Entry','North entry: front door, wardrobe and bench',<DoorClosed/>)}
     {room('parking','Parking',mainPlan?'South entrance and parking for both houses':'View parking on 26-20 Main',<CarFront/>)}
-    {room('garden','Garden',mainPlan?'Rear garden: pool position, lawn, deck and planting':'View the garden layouts on 26-20 Main',<Trees/>)}
+    {room('garden','Garden','Rear garden: pool position, trees, green walls, lawn and deck · גינה',<Trees/>)}
     {room('stairs','Stairs','Stairs, railings and bedroom bridge',
       <svg className="lucide" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round"><path d="M2 21h6v-5h6v-5h6V6h2M3 14 18 2M5 13v8M17 3v8"/></svg>)}
     {room('heights','Heights','Walking height and view, glazing, gypsum ceiling, LEDs and curtains',<Ruler/>)}
@@ -702,6 +703,7 @@ function App(){
     <section className="viewport" aria-label="Architectural viewer">
       <canvas ref={canvas} className="scene" tabIndex={0} aria-label="3D house. Use W A S D to move and arrow keys or drag to look. Scroll or pinch to zoom."/>
       <div ref={marks} className="marks" aria-hidden="true"/>
+      {s.tree?.at&&<TreePicker choice={s.tree} trees={s.trees} select={trees=>chooseFinish({trees})} close={closeTree}/>}
       {(!ready&&!error)&&<div className="splash" role="status">{studio?<span className="studioMark"/>:<Mark/>}<h2>{s.quality==='insane'?'Preparing Insane Reality':'Opening the house'}</h2><p>Preparing surfaces and lighting on all four levels.</p><progress aria-label="Preparing graphics"/></div>}
       {error&&<div className="splash"><Box/><h2>3D could not start</h2><p>Open this file in a current desktop browser with WebGL 2 and graphics acceleration enabled.</p><details><summary>Technical detail</summary>{error}</details><button className="primary" onClick={()=>open('plan')}>Explore the floor plans</button></div>}
       {!studio&&<div className="sceneChoices">
@@ -800,8 +802,7 @@ function App(){
       openMain={mainPlan?undefined:()=>{if(plans.canLeave())choosePlan('main',s,'parking');}}
       select={(parking,dragging)=>{const t=tour.current;if(t?.finishes({parking}))saveView(t.state,dragging);}}/>}
     {designOpen==='garden'&&<GardenPanel design={s} spot={s.id==='G'?s.spot:''} select={chooseFinish} visit={viewWall} cover={()=>toggleDesign('pergola')} close={()=>setDesignOpen(null)}
-      breeze={s.breeze} air={on=>tour.current?.setBreeze(on)}
-      openMain={mainPlan?undefined:()=>{if(plans.canLeave())choosePlan('main',s,'garden');}}/>}
+      tree={s.tree} chooseTree={slot=>tour.current?.chooseTree(slot)} breeze={s.breeze} air={on=>tour.current?.setBreeze(on)}/>}
     {designOpen==='living'&&<LivingPanel design={s} select={chooseFinish} visit={viewWall} arrange={()=>arrange('G')} close={()=>setDesignOpen(null)}/>}
     {designOpen==='dining'&&<DiningPanel design={{...s,...northDiningAt(s)}} select={chooseFinish} notice={message} close={()=>setDesignOpen(null)}
       place={to=>{const t=tour.current;if(t){t.placeTable(to);saveView(t.state);}}}
@@ -928,7 +929,8 @@ function App(){
           {switchbackPlan&&<p>The U-shaped stair has railings instead of a middle wall. In <b>Stairs</b>, click <b>West stair wall</b> for the side view, then turn it off to open the ground floor to the stair.</p>}
           <p>Open <b>Entry</b> to try wardrobe depths from 30 to 60 cm at the north entrance. <b>Bench + 1</b> keeps one 60 cm wardrobe. Drag the bench in the sketch or choose <b>By door</b> or <b>60 cm in</b>. With <b>Bench only</b> the first bay stays clear when the bench moves in. <b>Oak cubbies</b> replaces the stair-side cabinet or extends a shorter run. Reset restores the original full run at 60 cm.</p>
           <p>In <b>Entry → Front door</b>, choose a <b>Paneled</b>, <b>Rustic</b> (with a window), <b>Modern</b> or <b>Glazed</b> door, a single leaf or <b>Leaf + half</b>, its width and height, and a wood, paint or custom color. <b>Outside</b> and <b>Inside</b> show both faces.</p>
-          <p>Choose <b>Pergola → Add pergola</b> to shade the north terrace. Adjust the roof, materials, colors and dimensions. Use <b>Above</b> to see the roof, <b>Inside</b> to check the view through the glass, and <b>Hide</b> to compare without losing your settings.</p>
+          <p>Open <b>Garden</b> to choose one of six gardens for any plan of the house. Click a tree in the view, or on the small plan in the panel, to put another kind in its place or remove it. <b>Green walls</b> grows ivy over the garden walls and inside the English courtyards.</p>
+          <p>The north terrace has a pergola. Choose <b>Pergola</b> to adjust the roof, materials, colors and dimensions. Use <b>Above</b> to see the roof, <b>Inside</b> to check the view through the glass, and <b>Hide</b> to compare without losing your settings.</p>
           <p>Click <b>Garden facade</b> in Kitchen to face the glazing. {mainPlan?<>Choose <b>Plan openings</b> for the two 4 m windows or <b>Panorama</b> to widen the glazing on both sides of the fixed 2.05 m TV wall.</>:<>Keep the plan spacing, narrow the wall between adjacent windows to <b>30 cm</b> or <b>10 cm</b>, or choose <b>Panorama</b> to remove those dividers. The TV wall keeps its chosen height.</>}</p>
           <p>In <b>Styles</b>, start with <b>By designer</b> for a coordinated interpretation, or <b>By element</b> to change just one surface, level, flight or kitchen. Search in English or Hebrew, for example <bdi>שעם</bdi> for cork. Use View or Exterior to inspect the result. The curved arrows compare the previous choice and restore plan finishes. Use My plans to save variations. Reference links need the internet; designs work offline.</p>
           <p>Click <b>TV wall</b> or <b>Stair wall</b> in {studio?<b>Finishes</b>:'the bottom bar'} to face that wall. The finish buttons keep your camera still. Compare the original oak and stone, natural stone or exposed concrete around the same fireplace. The main stair wall switches independently between the wall finish and exposed concrete.</p>

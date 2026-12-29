@@ -117,7 +117,8 @@ export class Picker {
     };
     this.warming=window.setTimeout(step,40);
   }
-  cast(origin:T.Vector3,direction:T.Vector3,camera:T.Camera,near=0,far=Infinity):Hit|null{
+  /** The first visible surface along a ray. Meshes that `skip` names are passed through. */
+  cast(origin:T.Vector3,direction:T.Vector3,camera:T.Camera,near=0,far=Infinity,skip?:(m:T.Mesh)=>boolean):Hit|null{
     this.ray.set(origin,direction);this.ray.near=near;this.ray.far=far;this.ray.camera=camera;
     if(Number.isFinite(far)){
       this.segment.min.copy(origin).addScaledVector(direction,far);
@@ -126,7 +127,7 @@ export class Picker {
     }
     let best:T.Intersection|null=null;
     for(const m of this.list()){
-      if(!m.layers.test(camera.layers))continue;
+      if(!m.layers.test(camera.layers)||skip?.(m))continue;
       const g=m.geometry;if(!g.boundingSphere)g.computeBoundingSphere();
       this.sphere.copy(g.boundingSphere!).applyMatrix4(m.matrixWorld);
       if(!this.ray.ray.intersectsSphere(this.sphere))continue;

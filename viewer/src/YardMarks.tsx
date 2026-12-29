@@ -1,6 +1,11 @@
+import type { KeyboardEvent } from 'react';
+import { rearTrees } from './gardenChoices';
+import type { WallFace } from './gardenWalls';
+import { byId } from './levels';
 import { rearWell } from './plan';
 import type { Pt,Rect } from './plan';
-import { barCounter,yard,yardGrounds,type Fitting,type YardPlan } from './yardPlans';
+import { treeKind,type TreePicks,type YardTree } from './trees';
+import { barCounter,yardGrounds,yardWalls,type Fitting,type YardPlan } from './yardPlans';
 import './yardPanel.css';
 
 const box=(r:Rect)=>({x:r.x,y:r.y,width:r.X-r.x,height:r.Y-r.y});
@@ -23,9 +28,22 @@ function FittingMark({f}:{f:Fitting}){
     {k==='chair'&&<path d={`M${-w/2+.05} ${d/2-.10}H${w/2-.05}`}/>}
   </g>;
 }
+export function TreeMark({t:{x,y,r,kind}}:{t:YardTree}){
+  return <g className={`yardTree ${kind}`}><title>{treeKind(kind).name}</title><circle cx={x} cy={y} r={r}/><circle cx={x} cy={y} r=".07" className="yardTrunk"/></g>;
+}
+/** A climber along walls, on the side that it covers. */
+export function IvyMarks({faces}:{faces:readonly WallFace[]}){
+  const deep=.13;
+  return <g className="yardIvy"><title>Green wall · ivy</title>
+    {faces.map(({axis,line,out,lo,hi},i)=>{
+      const near=Math.min(line,line+out*deep);
+      return <rect key={i} {...(axis==='x'?{x:lo,y:near,width:hi-lo,height:deep}:{x:near,y:lo,width:deep,height:hi-lo})}/>;
+    })}
+  </g>;
+}
 
 /** The rear garden in plan metres, y up. Used on the plan and in the layout cards. */
-export function YardMarks({plan,fittings=true}:{plan:YardPlan;fittings?:boolean}){
+export function YardMarks({plan,trees=plan.trees}:{plan:YardPlan;trees?:readonly YardTree[]}){
   const pool=plan.pool,patches=(deck:boolean)=>plan.patches.map((p,i)=>(p.kind==='deck')===deck&&
     <polygon key={i} className={`yard-${p.kind}`} points={points(p.shape)}/>);
   return <g data-yard={plan.id}>
@@ -37,13 +55,10 @@ export function YardMarks({plan,fittings=true}:{plan:YardPlan;fittings?:boolean}
       {pool.steps.map((s,i)=><rect key={i} {...box(s.r)} className="yardStep"/>)}
     </g>}
     {patches(true)}
-    {fittings&&<>
-      <rect {...box(barCounter.back)} className="yardPiece"/>
-      {plan.fittings.map((f,i)=><FittingMark key={i} f={f}/>)}
-      {plan.trees.map((t,i)=><g key={i} className={`yardTree ${t.crown}`}><title>{t.crown==='screen'?'Evergreen screen':t.crown==='willow'?'Weeping willow':'Tree'}</title>
-        <circle cx={t.x} cy={t.y} r={t.r}/><circle cx={t.x} cy={t.y} r=".07" className="yardTrunk"/></g>)}
-    </>}
-    <path className="yardWall" d={`M0 ${yard.y}H${yard.x}V${yard.Y}H${yard.X}V${yardGrounds[2].y}H15.40V28.06H0Z`}/>
+    <rect {...box(barCounter.back)} className="yardPiece"/>
+    {plan.fittings.map((f,i)=><FittingMark key={i} f={f}/>)}
+    {trees.map(t=><TreeMark key={t.slot} t={t}/>)}
+    {yardWalls.map((r,i)=><rect key={i} {...box(r)} className="yardWall"/>)}
   </g>;
 }
 
@@ -54,17 +69,42 @@ export function poolSize({pool}:YardPlan){
   const {x,y,X,Y}=pool.outer,w=X-x,d=Y-y;
   return `${Math.max(w,d).toFixed(2)} × ${Math.min(w,d).toFixed(2)} m`;
 }
+const house=byId.G.floor.reduce((X,r)=>Math.max(X,r.X),0);
+const glass=byId.G.walls.filter(w=>w.axis==='x'&&w.line>15.9).flatMap(w=>w.gaps);
+function Miniature({plan,trees}:{plan:YardPlan;trees?:readonly YardTree[]}){
+  return <>
+    <rect x="0" y="14.7" width={house} height="1.24" className="yardHouse"/>
+    <rect x="0" y="15.94" width={house} height=".22" className="yardFacade"/>
+    {glass.map(g=><rect key={g.at} x={g.at} y="15.96" width={g.w} height=".18" className="yardGlass"/>)}
+    <YardMarks plan={plan} trees={trees}/>
+    <rect {...box(rearWell)} className="yardGrate"/>
+  </>;
+}
+const west=yardWalls[0].x,frame=`${west-.1} -28.2 15.6 13.4`;
 /** A complete miniature: the rear rooms, their glass and the garden behind them. */
-export function YardMap({plan}:{plan:YardPlan}){
+export function YardMap({plan,trees}:{plan:YardPlan;trees?:readonly YardTree[]}){
   const pool=plan.pool&&labelAt(plan.pool.water),tall=plan.pool&&plan.pool.outer.Y-plan.pool.outer.y>plan.pool.outer.X-plan.pool.outer.x;
-  return <svg className="yardMap" viewBox="-.1 -28.2 15.6 13.4" aria-hidden="true">
-    <g transform="scale(1 -1)">
-      <rect x="0" y="14.7" width="11.89" height="1.24" className="yardHouse"/>
-      <rect x="0" y="15.94" width="11.89" height=".22" className="yardFacade"/>
-      {[[.92,4.92],[6.97,10.97]].map(([x,X])=><rect key={x} x={x} y="15.96" width={X-x} height=".18" className="yardGlass"/>)}
-      <YardMarks plan={plan}/>
-      <rect {...box(rearWell)} className="yardGrate"/>
-    </g>
+  return <svg className="yardMap" viewBox={frame} aria-hidden="true">
+    <g transform="scale(1 -1)"><Miniature plan={plan} trees={trees}/></g>
     {pool&&<text transform={`translate(${pool[0]} ${-pool[1]})${tall?' rotate(-90)':''}`} dy=".22" textAnchor="middle">{poolSize(plan)}</text>}
+  </svg>;
+}
+
+/** The places for trees in a garden, to choose one from. An empty place shows as a dashed circle. */
+export function TreeMap({plan,picks,chosen,choose}:{plan:YardPlan;picks:TreePicks;chosen?:string;choose:(slot:string)=>void}){
+  const now=new Map(rearTrees(plan.id,picks).map(t=>[t.slot,t]));
+  return <svg className="yardMap treeMap" viewBox={frame} role="group" aria-label="Trees in the rear garden">
+    <g transform="scale(1 -1)">
+      <Miniature plan={plan} trees={[]}/>
+      {plan.trees.map((place,i)=>{
+        const t=now.get(place.slot),r=t?.r??.5,name=t?treeKind(t.kind).name:'Empty place';
+        const press=(e:KeyboardEvent)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();choose(place.slot);}};
+        return <g key={place.slot} className={`yardTree ${t?.kind??'empty'}`} role="button" tabIndex={0} aria-pressed={place.slot===chosen} aria-label={`${name}, place ${i+1}`}
+          data-tree-slot={place.slot} onClick={()=>choose(place.slot)} onKeyDown={press}>
+          <title>{`${name} · click to ${t?'replace':'plant'}`}</title>
+          <circle cx={place.x} cy={place.y} r={r}/><circle cx={place.x} cy={place.y} r=".10" className="yardTrunk"/>
+        </g>;
+      })}
+    </g>
   </svg>;
 }

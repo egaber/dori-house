@@ -1,16 +1,18 @@
-import { inside,placedPoint,placedRect,rect,rearWell,stop } from './plan';
+import { externalWell,inside,placedPoint,placedRect,rect,rearWell,stop } from './plan';
 import type { Item,Pt,Rect,Stop } from './plan';
+import { mainPlan } from './plans';
 import { mapBearing,sunAt } from './solar';
+import { treeKind,type TreeId,type YardTree } from './trees';
 
-// Rear garden of 26-20 Main, in plan metres. "Landscape plan" is traced from the
-// supplied garden drawing; the other layouts are proposals inside the same walls.
+// The rear garden, in plan metres. "Landscape plan" is traced from the supplied garden
+// drawing; the other layouts are proposals inside the same walls. All of them are drawn on
+// the plot of 26-20 Main. The earlier drawings have the same 15 m between the garden walls,
+// starting 20 cm farther west, and a side lightwell that reaches past the back of the house.
 export type YardId='plan'|'lane'|'terrace'|'east'|'compact'|'lawn';
 export type Ground='flag'|'slab'|'deck'|'lawn'|'bed';
 export interface Patch {kind:Ground;shape:Pt[]}
 export interface PoolStep {r:Rect;depth:number}
 export interface YardPool {outer:Rect;water:Rect;steps:PoolStep[]}
-export type Crown='light'|'broad'|'olive'|'screen'|'willow';
-export interface YardTree {x:number;y:number;h:number;r:number;crown:Crown}
 export type YardPiece='bar'|'stool'|'dining'|'chair'|'sofa'|'armchair'|'coffee'|'sunbed'|'lounge'|'side'|'shower'|'planter'|'bench'|'firepit';
 export interface Fitting {k:YardPiece;x:number;y:number;w:number;d:number;a:number;h:number}
 export interface YardView {pos:Pt;look:Pt;pitch?:number;fov?:number}
@@ -19,15 +21,21 @@ export interface YardPlan {
   pool?:YardPool;patches:Patch[];trees:YardTree[];fittings:Fitting[];lights:Pt[];
   views:Record<YardViewName,YardView>;
 }
+/** A tree without a kind is one of three light, feathery ones, in turn. */
+interface Spot extends Pick<YardTree,'x'|'y'|'h'|'r'> {kind?:TreeId}
+type Drawn=Omit<YardPlan,'trees'>&{trees:Spot[]};
 
+const aside=(x:number)=>mainPlan?x:+(x-.20).toFixed(4);
+const moved=(r:Rect)=>rect(aside(r.x),r.y,aside(r.X),r.Y);
 export const yardWallHeight=1.60;
-export const yard=rect(.20,16.16,15.20,27.86);
-// East of the side lightwell. The paving in front of the north entrance stays.
-export const sideGarden=rect(13.87,12.90,15.20,16.16);
-export const terrace=rect(.20,16.16,11.70,21.17);
-export const yardGrounds=[
-  rect(yard.x,rearWell.Y,yard.X,yard.Y),rect(rearWell.X,yard.y,yard.X,rearWell.Y),sideGarden,
-];
+export const yard=moved(rect(.20,16.16,15.20,27.86));
+export const yardWalls=[rect(0,16.16,.20,28.06),rect(.20,27.86,15.20,28.06),rect(15.20,6.92,15.40,28.06)].map(moved);
+// What the house leaves to the garden, with a strip east of the side lightwell. The paving in front of the
+// north entrance stays. The earlier drawings keep a paved edge along the grate, and the head of the outside stair.
+const strip=rect(mainPlan?13.87:13.41,12.90,yard.X,mainPlan?yard.y:externalWell.Y);
+export const yardGrounds=mainPlan?[
+  rect(yard.x,rearWell.Y,yard.X,yard.Y),rect(rearWell.X,yard.y,yard.X,rearWell.Y),strip,
+]:[rect(yard.x,externalWell.Y,yard.X,yard.Y),strip];
 export const yardTerraceViews=['Garden terrace','Outdoor bar','Terrace dining'] as const;
 export const yardLayoutViews=['Garden view','Far end of the garden','Stone facade','In the garden','Garden glazing','Real site · rear gate',
   'Real site · timber neighbour','Real site · garden panorama','North pergola','Pergola from above','Garden from above'] as const;
@@ -73,10 +81,10 @@ const cornerSteps=(east:boolean,north:boolean,bench=1.7)=>({x,y,X,Y}:Rect):PoolS
 const fit=(k:YardPiece,x:number,y:number,w:number,d:number,h:number,a=0):Fitting=>({k,x,y,w,d,a,h});
 export const barCounter={
   // The return closes the cook's aisle against the west wall.
-  main:rect(1.20,18.37,2.16,21.18),back:rect(.20,20.47,1.20,21.18),base:.62,grill:rect(.29,20.52,1.17,21.10),sink:[1.52,18.72] as Pt,
+  main:moved(rect(1.20,18.37,2.16,21.18)),back:moved(rect(.20,20.47,1.20,21.18)),base:.62,grill:moved(rect(.29,20.52,1.17,21.10)),sink:[aside(1.52),18.72] as Pt,
 };
 const diningChairs=[-.87,-.29,.29,.87];
-export const terraceSet:Fitting[]=[
+const terraceSet:Fitting[]=[
   fit('bar',1.68,19.775,.96,2.81,.93),
   ...[18.80,19.42,20.04,20.66].map(y=>fit('stool',2.14,y,.38,.38,.79,-90)),
   fit('dining',3.89,19.48,2.34,1.00,.76,90),
@@ -88,13 +96,14 @@ export const terraceSet:Fitting[]=[
 const sunbed=(x:number,y:number,a:number)=>fit('sunbed',x,y,.68,1.94,.42,a);
 const lounge=(x:number,y:number,a:number)=>fit('lounge',x,y,.72,.86,.78,a);
 const side=(x:number,y:number,w=.46)=>fit('side',x,y,w,w,.40);
-const tree=(x:number,y:number,r:number,h:number,crown:Crown='light'):YardTree=>({x,y,r,h,crown});
+const tree=(x:number,y:number,r:number,h:number,kind?:TreeId):Spot=>({x,y,r,h,kind});
 
 const paving=[patch('flag',rearWell.X,16.16,11.70,rearWell.Y),patch('flag',.20,rearWell.Y,11.70,21.17)];
 const sidePath=[[14.42,16.42,.36],[14.70,15.60,.32],[14.34,14.86,.34],[14.68,14.10,.32],[14.36,13.36,.35]].map(([x,y,r])=>octagon(x,y,r));
-// The five octagons at the terrace corner and the turn into the side path.
-const steppingStones=[[12.08,18.30,.40],[12.72,18.75,.33],[13.33,18.20,.38],[12.70,17.75,.33],[12.05,17.50,.36],[13.90,17.25,.36]]
-  .map(([x,y,r])=>octagon(x,y,r));
+// The five octagons at the terrace corner and the turn into the side path. The earlier drawings
+// have the outside stair there, so its visitors step from the head of it to the terrace.
+const steppingStones=(mainPlan?[[12.08,18.30,.40],[12.72,18.75,.33],[13.33,18.20,.38],[12.70,17.75,.33],[12.05,17.50,.36],[13.90,17.25,.36]]:
+  [[12.12,18.32,.40],[12.76,18.02,.33],[13.40,18.30,.36],[13.98,17.86,.32],[14.24,17.12,.34]]).map(([x,y,r])=>octagon(x,y,r));
 const eastEdge:Pt[]=[[13.95,16.16],[14.05,16.9],[14.42,17.6],[14.60,18.6],[14.68,19.8],[14.72,21.5],[14.75,22.5]];
 const sideTree=tree(14.72,12.98,.95,3.5);
 const eastTrees=[tree(14.75,18.05,1.25,4.1),tree(14.78,21.60,1.20,3.9),tree(14.75,25.00,1.20,4.2),sideTree];
@@ -108,7 +117,7 @@ const corner:YardView={pos:[13.35,20.35],look:[10.75,15.2],pitch:.07,fov:88};
 const fromAbove=(pos:Pt):Pick<Record<YardViewName,YardView>,'Pergola from above'|'Garden from above'>=>
   ({'Pergola from above':{pos,look:[5.985,16.16]},'Garden from above':{pos,look:[7.70,21.75]}});
 
-const plan:YardPlan={
+const plan:Drawn={
   id:'plan',name:'Landscape plan',he:'תוכנית הגינה שצורפה',
   note:'The supplied drawing: covered terrace in natural stone, a 7.00 × 3.50 m pool, timber deck, three sunbeds and an east lawn, with a weeping willow in the middle.',
   pros:['The pool keeps its distance from the living room','Sunbeds, deck and shower are beside the water'],
@@ -127,7 +136,7 @@ const plan:YardPlan={
     ...steppingStones,...sidePath,
   ],
   trees:[tree(2.00,21.90,1.30,3.7),tree(9.25,26.95,1.35,4.4),tree(9.95,22.70,1.85,5.4,'willow'),
-    tree(4.60,27.56,.75,3.3,'screen'),tree(6.20,27.56,.75,3.5,'screen'),tree(8.00,27.56,.75,3.3,'screen'),
+    tree(4.60,27.56,.75,3.3,'laurel'),tree(6.20,27.56,.75,3.5,'laurel'),tree(8.00,27.56,.75,3.3,'laurel'),
     tree(13.45,27.42,1.0,3.3,'olive'),...eastTrees],
   fittings:[...terraceSet,lounge(1.05,27.33,14),lounge(2.92,27.33,-14),
     sunbed(10.80,26.32,-90),sunbed(10.80,24.78,-90),sunbed(10.80,23.90,-90),side(11.50,25.55),fit('shower',12.72,27.62,.32,.32,2.25)],
@@ -140,12 +149,12 @@ const plan:YardPlan={
     'Garden glazing':{pos:[6.30,23.02],look:[6.10,16.05],pitch:.045,fov:80},
     'Real site · rear gate':{pos:[8.42,20.7],look:[7.5,28.1],pitch:.05,fov:84},
     'Real site · timber neighbour':{pos:[12.8,19.9],look:[16,14.4],pitch:.12},
-    'Real site · garden panorama':{pos:[8.55,26.6],look:[8.0,17.2],pitch:.03,fov:96},
+    'Real site · garden panorama':{pos:[8.35,25.2],look:[7.6,17.2],pitch:.03,fov:96},
     'North pergola':{pos:[5.985,23.08],look:[5.985,16.16],pitch:.03,fov:96},
   },
 };
 
-const lane:YardPlan={
+const lane:Drawn={
   id:'lane',name:'Lap pool',he:'בריכת שחייה לאורך הקיר האחורי',
   note:'An 11.00 × 2.90 m pool along the rear wall, with a wide lawn between the water and the terrace.',
   pros:['Long enough for swimming lengths','A full-width lawn beside the terrace'],
@@ -159,24 +168,24 @@ const lane:YardPlan={
     ...[21.33,21.93,22.53].map(y=>patch('slab',5.05,y,7.75,y+.46)),
     patch('slab',10.90,26.96,11.90,27.86),...steppingStones,...sidePath,
   ],
-  trees:[tree(1.45,21.75,1.10,3.2,'olive'),tree(10.35,21.52,.95,2.9,'olive'),
-    ...[1.5,3.4,5.3,7.2,9.1].map(x=>tree(x,27.48,.75,3.4,'screen')),tree(13.6,27.58,.9,3.7),...eastTrees.filter(t=>t.y<24)],
+  trees:[tree(1.45,21.75,1.10,3.2,'olive'),tree(10.30,22.35,1.80,5.3,'willow'),
+    ...[1.5,3.4,5.3,7.2,9.1].map(x=>tree(x,27.48,.75,3.4,'laurel')),tree(13.6,27.58,.9,3.7),...eastTrees.filter(t=>t.y<24)],
   fittings:[...terraceSet,...[12.90,14.40].map(x=>sunbed(x,25.55,0)),side(13.65,26.05),fit('shower',11.40,27.66,.32,.32,2.25)],
   lights:[[.70,21.5],[3.4,21.5],[9.2,21.5],[11.4,21.4],[.35,24.2],[.35,26.2],[2.45,27.55],[6.25,27.55],[10.2,27.55],[12.6,27.55],[14.55,19.7],[14.95,22.7],[14.05,16.62],[14.98,14.5]],
   views:{...terraceViews,...fromAbove([6.4,23.52]),
     'Garden view':{pos:[6.35,20.98],look:[6.9,26.8],pitch:-.17,fov:96},
-    'Far end of the garden':{pos:[12.62,23.62],look:[4.4,21.4],pitch:-.12,fov:94},
+    'Far end of the garden':{pos:[1.30,23.50],look:[10.6,22.2],pitch:-.08,fov:94},
     'Stone facade':corner,
     'In the garden':{pos:[12.75,22.6],look:[7.6,15.9],pitch:.05,fov:84},
     'Garden glazing':{pos:[6.35,23.52],look:[6.10,16.05],pitch:.045,fov:80},
     'Real site · rear gate':{pos:[8.42,20.7],look:[7.5,28.1],pitch:.05,fov:84},
     'Real site · timber neighbour':{pos:[12.8,19.9],look:[16,14.4],pitch:.12},
-    'Real site · garden panorama':{pos:[12.05,23.52],look:[7.6,17.0],pitch:.03,fov:96},
+    'Real site · garden panorama':{pos:[2.60,23.52],look:[7.9,17.0],pitch:.03,fov:96},
     'North pergola':{pos:[5.985,23.50],look:[5.985,16.16],pitch:.03,fov:96},
   },
 };
 
-const terraceSide:YardPlan={
+const terraceSide:Drawn={
   id:'terrace',name:'Terrace pool',he:'בריכה צמודה למרפסת',
   note:'The water starts at the edge of the covered terrace. The lawn and a fire corner move to the back.',
   pros:['One step from the dining table to the water','Easy to watch from the kitchen and living room'],
@@ -190,7 +199,7 @@ const terraceSide:YardPlan={
     {kind:'slab',shape:Array.from({length:28},(_,i):Pt=>{const a=i*Math.PI/14;return [2.85+1.72*Math.cos(a),26.10+1.62*Math.sin(a)];})},
     ...steppingStones,...sidePath,
   ],
-  trees:[tree(.88,22.6,1.0,3.4,'olive'),tree(.72,24.95,.95,3.5),tree(7.3,27.45,1.1,3.9),tree(10.4,27.45,1.15,4.2,'broad'),tree(13.6,27.35,.95,3.5),...eastTrees],
+  trees:[tree(.88,22.6,1.0,3.4,'olive'),tree(.72,24.95,.95,3.5),tree(7.3,27.45,1.1,3.9),tree(12.15,26.30,1.75,5.2,'willow'),tree(13.6,27.35,.95,3.5),...eastTrees],
   fittings:[...terraceSet,...[22.02,23.12,24.22].map(y=>sunbed(12.12,y,-90)),side(12.70,22.57,.34),
     fit('firepit',2.85,26.10,.84,.84,.38),fit('bench',2.02,27.20,1.25,.42,.44,38),fit('bench',3.68,27.20,1.25,.42,.44,-38)],
   lights:[[.55,21.6],[.62,23.9],[.55,26.7],[4.8,27.5],[8.8,27.45],[12.0,27.5],[9.95,24.77],[1.9,24.77],[14.55,19.7],[14.55,23.4],[14.5,26.3],[14.05,16.62],[14.98,14.5]],
@@ -202,12 +211,12 @@ const terraceSide:YardPlan={
     'Garden glazing':{pos:[6.30,24.77],look:[6.10,16.05],pitch:.035,fov:78},
     'Real site · rear gate':{pos:[9.92,20.86],look:[7.5,28.1],pitch:.05,fov:84},
     'Real site · timber neighbour':{pos:[12.8,19.9],look:[16,14.4],pitch:.12},
-    'Real site · garden panorama':{pos:[10.1,26.3],look:[7.2,17.2],pitch:.03,fov:96},
+    'Real site · garden panorama':{pos:[9.4,26.3],look:[7.0,17.2],pitch:.03,fov:96},
     'North pergola':{pos:[5.985,24.77],look:[5.985,16.16],pitch:.035,fov:92},
   },
 };
 
-const east:YardPlan={
+const east:Drawn={
   id:'east',name:'Side pool',he:'בריכה לאורך הקיר המזרחי',
   note:'A long pool runs from the terrace corner to the rear wall. The whole centre stays open as one lawn.',
   pros:['A clear view from the living room over the grass','Winter sun on the water until noon'],
@@ -220,8 +229,8 @@ const east:YardPlan={
     patch('slab',11.80,26.90,14.50,27.26),patch('deck',7.90,24.00,10.95,27.26),
     ...[21.33,21.93].map(y=>patch('slab',5.05,y,7.75,y+.46)),...sidePath.slice(1),
   ],
-  trees:[tree(1.95,21.62,.95,3.2,'olive'),tree(.75,24.5,.9,3.5),tree(3.1,27.45,1.05,3.8),tree(6.3,27.45,1.05,4.0,'broad'),
-    ...[18.9,20.6,22.3,24.0,25.7].map(y=>tree(14.86,y,.62,3.3,'screen')),sideTree],
+  trees:[tree(1.95,21.62,.95,3.2,'olive'),tree(.75,24.5,.9,3.5),tree(3.1,27.45,1.05,3.8),tree(5.20,25.95,1.85,5.4,'willow'),
+    ...[18.9,20.6,22.3,24.0,25.7].map(y=>tree(14.86,y,.62,3.3,'laurel')),sideTree],
   fittings:[...terraceSet,...[24.58,25.66,26.74].map(y=>sunbed(9.40,y,90)),side(8.75,25.12,.34),fit('shower',11.35,27.60,.32,.32,2.25)],
   lights:[[.70,21.5],[3.5,21.36],[.45,23.4],[.45,26.4],[4.7,27.5],[8.9,27.55],[12.9,27.55],[14.84,18.1],[14.84,21.45],[14.84,24.85],[14.98,14.5]],
   views:{...terraceViews,...fromAbove([6.4,23.3]),
@@ -229,15 +238,15 @@ const east:YardPlan={
     'Far end of the garden':{pos:[7.45,26.45],look:[12.4,20.6],pitch:-.12,fov:98},
     'Stone facade':{pos:[14.55,17.0],look:[11.3,13.4],pitch:.08,fov:92},
     'In the garden':{pos:[10.2,23.6],look:[6.9,15.9],pitch:.045,fov:84},
-    'Garden glazing':{pos:[6.35,24.3],look:[6.10,16.05],pitch:.04,fov:78},
+    'Garden glazing':{pos:[6.35,23.45],look:[6.10,16.05],pitch:.045,fov:80},
     'Real site · rear gate':{pos:[8.42,20.7],look:[7.5,28.1],pitch:.05,fov:84},
     'Real site · timber neighbour':{pos:[11.35,21.9],look:[16,17.4],pitch:.12},
-    'Real site · garden panorama':{pos:[7.3,25.9],look:[7.9,17.2],pitch:.03,fov:96},
-    'North pergola':{pos:[5.985,24.6],look:[5.985,16.16],pitch:.035,fov:92},
+    'Real site · garden panorama':{pos:[7.75,25.4],look:[7.9,17.2],pitch:.03,fov:96},
+    'North pergola':{pos:[5.985,23.35],look:[5.985,16.16],pitch:.03,fov:96},
   },
 };
 
-const compact:YardPlan={
+const compact:Drawn={
   id:'compact',name:'Plunge pool',he:'בריכה קטנה ומדשאה גדולה',
   note:'A 4.50 × 3.00 m pool in a timber deck at the rear corner, with raised beds and the most play space.',
   pros:['Lower excavation, heating and running costs','Room for ball games and a vegetable garden'],
@@ -250,7 +259,7 @@ const compact:YardPlan={
     ...[21.33,21.93,22.53].map((y,i)=>patch('slab',5.05,y,7.75,y+(i===2?.37:.46))),
     ...steppingStones,...sidePath,
   ],
-  trees:[tree(1.75,21.62,.95,3.2,'olive'),tree(8.55,27.48,1.05,4.1,'broad'),...[1.4,3.1,4.8].map(x=>tree(x,27.70,.6,3.2,'screen')),
+  trees:[tree(1.75,21.62,.95,3.2,'olive'),tree(8.90,26.10,1.75,5.2,'willow'),...[1.4,3.1,4.8].map(x=>tree(x,27.70,.6,3.2,'laurel')),
     tree(14.75,18.05,1.25,4.1),tree(14.78,21.6,1.2,3.9),sideTree],
   fittings:[...terraceSet,sunbed(6.55,24.62,-90),sunbed(6.55,25.66,-90),side(6.0,26.4),
     ...[10.55,12.75].map(x=>fit('planter',x,26.55,1.80,.80,.62)),fit('planter',14.62,26.42,.80,1.80,.62)],
@@ -263,12 +272,12 @@ const compact:YardPlan={
     'Garden glazing':{pos:[6.35,23.45],look:[6.10,16.05],pitch:.045,fov:80},
     'Real site · rear gate':{pos:[8.42,20.7],look:[7.5,28.1],pitch:.05,fov:84},
     'Real site · timber neighbour':{pos:[12.8,19.9],look:[16,14.4],pitch:.12},
-    'Real site · garden panorama':{pos:[9.6,26.2],look:[7.4,17.2],pitch:.03,fov:96},
+    'Real site · garden panorama':{pos:[6.90,23.35],look:[8.2,17.0],pitch:.03,fov:96},
     'North pergola':{pos:[5.985,23.35],look:[5.985,16.16],pitch:.03,fov:96},
   },
 };
 
-const lawn:YardPlan={
+const lawn:Drawn={
   id:'lawn',name:'Open lawn',he:'מדשאה ללא בריכה',
   note:'No rear pool. One lawn for the whole garden, a weeping willow in the middle, an olive and a sitting corner. The front house keeps its own pool.',
   pros:['The most lawn and the lowest building cost','A pool can still be added later'],
@@ -279,7 +288,7 @@ const lawn:YardPlan={
     ...paving,...[21.33,21.93,22.53].map(y=>patch('slab',5.05,y,7.75,y+.46)),
     patch('deck',.50,24.90,3.90,27.40),...steppingStones,...sidePath,
   ],
-  trees:[tree(1.85,21.75,1.25,3.7,'olive'),tree(7.35,25.10,1.90,5.5,'willow'),tree(5.0,27.5,.95,3.6),tree(10.2,27.45,1.15,4.2,'broad'),tree(12.9,27.5,.95,3.6),...eastTrees],
+  trees:[tree(1.85,21.75,1.25,3.7,'olive'),tree(7.35,25.10,1.90,5.5,'willow'),tree(5.0,27.5,.95,3.6),tree(10.2,27.45,1.15,4.2,'carob'),tree(12.9,27.5,.95,3.6),...eastTrees],
   fittings:[...terraceSet,lounge(1.25,26.62,28),lounge(3.05,26.62,-28),side(2.15,26.72),fit('bench',2.15,25.32,1.50,.42,.44,180)],
   lights:[[.70,21.5],[3.3,21.40],[.35,25.6],[4.15,27.5],[7.7,27.5],[11.6,27.5],[14.55,19.7],[14.55,23.4],[14.5,26.3],[14.05,16.62],[14.98,14.5]],
   views:{...terraceViews,...fromAbove([9.2,23.6]),
@@ -295,7 +304,29 @@ const lawn:YardPlan={
   },
 };
 
-export const yardPlans=[plan,lane,terraceSide,east,compact,lawn] as const;
+/** The part of a shape inside a rectangle. */
+function clip(shape:Pt[],r:Rect):Pt[]{
+  return ([[0,r.x,1],[0,r.X,-1],[1,r.y,1],[1,r.Y,-1]] as const).reduce((points,[k,edge,sign])=>points.flatMap((p,i)=>{
+    const q=points[(i||points.length)-1],keep=(p[k]-edge)*sign>=0;
+    if(keep===(q[k]-edge)*sign>=0)return keep?[p]:[];
+    const t=(edge-q[k])/(p[k]-q[k]),cross:Pt=[q[0]+(p[0]-q[0])*t,q[1]+(p[1]-q[1])*t];
+    return keep?[cross,p]:[cross];
+  }),shape);
+}
+const extent=(shape:Pt[])=>Math.abs(shape.reduce((sum,[x,y],i)=>{const [u,v]=shape[(i||shape.length)-1];return sum+u*y-x*v;},0))/2;
+/** Put a layout on this plot, clear of its lightwells. */
+function settle(y:Drawn):YardPlan{
+  const point=([u,v]:Pt):Pt=>[aside(u),v],light=['pistache','lemon','lagerstroemia'] as const;
+  const patches=y.patches.map(p=>({...p,shape:p.shape.map(point)}));
+  return {...y,
+    pool:y.pool&&{outer:moved(y.pool.outer),water:moved(y.pool.water),steps:y.pool.steps.map(s=>({...s,r:moved(s.r)}))},
+    patches:mainPlan?patches:patches.flatMap(p=>yardGrounds.map(g=>({...p,shape:clip(p.shape,g)})).filter(q=>extent(q.shape)>.01)),
+    trees:y.trees.map((t,i)=>({...t,slot:`${y.id}.${i}`,x:aside(t.x),kind:t.kind??light[i%3]})),
+    fittings:y.fittings.map(f=>({...f,x:aside(f.x)})),lights:y.lights.map(point),
+    views:Object.fromEntries(Object.entries(y.views).map(([name,v])=>[name,{...v,pos:point(v.pos),look:point(v.look)}])) as YardPlan['views'],
+  };
+}
+export const yardPlans=[plan,lane,terraceSide,east,compact,lawn].map(settle);
 export const defaultYard:YardId='plan';
 export const yardPlan=(id:YardId):YardPlan=>yardPlans.find(y=>y.id===id)!;
 /** The same named viewpoint, moved clear of the pool and furniture of the chosen layout. */
@@ -307,14 +338,6 @@ export const isYardView=(name:string)=>Object.hasOwn(plan.views,name);
 /** Above the whole garden. Links use view=garden. */
 export const gardenOverview=yardStop(stop('Garden from above',[0,0],[0,1]));
 export const yardStops=[...yardTerraceViews,'Garden view','Far end of the garden','Stone facade'].map(name=>yardStop(stop(name,[0,0],[0,1])));
-export function readYard(value:string|null):YardId|null{
-  if(value===null)return defaultYard;
-  return yardPlans.find(y=>y.id===value)?.id??null;
-}
-export function writeYard(params:URLSearchParams,id:YardId){
-  if(id===defaultYard)params.delete('garden');
-  else params.set('garden',id);
-}
 
 function within(shape:Pt[],x:number,y:number){
   let odd=false;
@@ -327,7 +350,7 @@ function within(shape:Pt[],x:number,y:number){
 export type Surface=Ground|'water'|'coping'|'grate';
 /** Topmost finish at a point. Beds fill whatever is left inside the garden walls. */
 export function groundAt(y:YardPlan,u:number,v:number):Surface|undefined{
-  if(inside(rearWell,u,v))return 'grate';
+  if(inside(rearWell,u,v)||inside(externalWell,u,v))return 'grate';
   if(!yardGrounds.some(r=>inside(r,u,v)))return;
   let top:Ground|undefined;
   for(const p of y.patches)if(within(p.shape,u,v))top=p.kind;
@@ -341,14 +364,14 @@ export const fittingRect=(f:Fitting)=>placedRect(fittingItem(f),rect(-f.w/2,-f.d
 export const fittingPoint=(f:Fitting,u:number,v:number)=>placedPoint(fittingItem(f),u,v);
 
 /** Boxes that a visitor walks around. Loungers and turned chairs use their bounds. */
-export function yardSolids(y:YardPlan):{r:Rect;h:number}[]{
+export function yardSolids(y:YardPlan,trees:readonly YardTree[]=y.trees):{r:Rect;h:number}[]{
   const tidy=(r:Rect,m:number)=>rect(r.x+m,r.y+m,r.X-m,r.Y-m);
   return [
-    ...y.trees.map(t=>{const m=t.crown==='screen'?.34:.17;return {r:rect(t.x-m,t.y-m,t.x+m,t.y+m),h:2.1};}),
+    ...trees.map(t=>{const m=treeKind(t.kind).stem;return {r:rect(t.x-m,t.y-m,t.x+m,t.y+m),h:2.1};}),
     ...y.fittings.filter(f=>f.k!=='shower').map(f=>({r:f.a%90?tidy(fittingRect(f),.07):fittingRect(f),h:f.h})),
     {r:barCounter.back,h:.93},
     ...y.fittings.filter(f=>f.k==='shower').map(f=>({r:rect(f.x-.06,f.y-.06,f.x+.06,f.y+.06),h:f.h})),
-    ...[rect(0,16.16,.20,28.06),rect(0,27.86,15.40,28.06),rect(15.20,6.92,15.40,28.06)].map(r=>({r,h:yardWallHeight})),
+    ...yardWalls.map(r=>({r,h:yardWallHeight})),
   ];
 }
 
@@ -394,10 +417,10 @@ export function sunHours(area:Rect,date:string){
 
 const measured=new Map<YardId,ReturnType<typeof measure>>();
 function measure(y:YardPlan){
-  const a=areas(y),water=y.pool?.water,glass=rect(.92,16.16,10.97,16.16);
+  const a=areas(y),water=y.pool?.water,glass=rect(.92,16.16,mainPlan?10.97:11.02,16.16);
   const distance=water&&Math.hypot(Math.max(0,water.x-glass.X,glass.x-water.X),water.y-glass.Y);
   const sunny=water??bounds(y.patches.find(p=>p.kind==='lawn')!.shape);
-  return {water:a.water,lawn:a.lawn,paving:a.flag+a.slab+a.coping,deck:a.deck,planting:a.bed,terrace:(terrace.X-terrace.x)*(terrace.Y-terrace.y)-(rearWell.X-rearWell.x)*(rearWell.Y-rearWell.y),
+  return {water:a.water,lawn:a.lawn,paving:a.flag+a.slab+a.coping,deck:a.deck,planting:a.bed,
     distance,sun:sunDays.map(([date])=>sunHours(sunny,date))};
 }
 export function yardFacts(id:YardId){

@@ -29,6 +29,50 @@ function direction(u:number,v:number,out:T.Vector3){
   return out.set(x-(x>=0?t:-t),y-(y>=0?t:-t),z).normalize();
 }
 
+/** A leaf that something other than a plant carries, such as a wall. */
+export interface LooseLeaf {
+  /** The petiole, the way the leaf points, the way its upper side looks, and the way out of the foliage. */
+  at:T.Vector3;along:T.Vector3;face:T.Vector3;up:T.Vector3;
+  length:number;hue:number;
+  /** Open sky above it, 0 to 1. */
+  sky:number;
+}
+/** Writes leaves into the vertex buffers that the foliage shader reads. */
+function leafWriter(n:number,longest:number,[W,H]:[number,number],crease:number,droop:number){
+  const at=new Float32Array(n*18),offset=new Int8Array(n*24),normal=new Int8Array(n*24),crown=new Int8Array(n*24),uv=new Uint16Array(n*12);
+  const index=new Uint32Array(n*leafIndices),q=new T.Vector3();
+  return {
+    /** `x`, `y` and `z` point across the leaf, along it and out of its upper side. */
+    put(j:number,p:T.Vector3,x:T.Vector3,y:T.Vector3,z:T.Vector3,length:number,[bx,by,bw,bh]:LeafBox,mirror:number,hue:number,up:T.Vector3,sky:number){
+      const half=length*bw/bh/2;
+      for(let k=0;k<6;k++){
+        const [s,t]=corners[k],v=j*6+k;
+        p.toArray(at,v*3);
+        q.copy(y).multiplyScalar(t*length).addScaledVector(x,s*half).addScaledVector(z,Math.abs(s)*half*crease-t*t*length*droop).divideScalar(longest);
+        offset.set([byte(q.x),byte(q.y),byte(q.z),byte(hue)],v*4);
+        q.copy(z).addScaledVector(x,-s*crease*1.3).addScaledVector(y,(t-.35)*.22).normalize();
+        normal.set([byte(q.x),byte(q.y),byte(q.z),0],v*4);
+        crown.set([byte(up.x),byte(up.y),byte(up.z),sky],v*4);
+        uv[v*2]=Math.round((bx+(s*mirror+1)/2*bw)/W*65535);uv[v*2+1]=Math.round((by+(1-t)*bh)/H*65535);
+      }
+      for(let k=0;k<leafIndices;k++)index[j*leafIndices+k]=j*6+halves[k];
+    },
+    finish(){
+      const g=new T.BufferGeometry();
+      g.setAttribute('position',new T.BufferAttribute(at,3));
+      g.setAttribute('leafOffset',new T.BufferAttribute(offset,4,true));
+      g.setAttribute('normal',new T.BufferAttribute(normal,4,true));
+      g.setAttribute('leafCrown',new T.BufferAttribute(crown,4,true));
+      g.setAttribute('uv',new T.BufferAttribute(uv,2,true));
+      g.setIndex(new T.BufferAttribute(index,1));
+      g.userData={leaves:n,longest};
+      g.computeBoundingBox();g.boundingBox!.expandByScalar(longest);
+      g.boundingSphere=g.boundingBox!.getBoundingSphere(new T.Sphere());
+      return g;
+    },
+  };
+}
+
 interface Leaves {count:number;at:Float32Array;sky:Uint8Array;along:Float32Array}
 /** Petiole of every leaf, how much open sky it sees, and the size of the whole crown. */
 export interface Crown extends Leaves {height:number;reach:number;trunk:boolean}
@@ -76,47 +120,36 @@ export class PlantLibrary {
   leaves(kind:CrownKind,pictures:string,scale=1,bloom=false):T.BufferGeometry{
     const key=`${kind}/${pictures}/${scale}`,known=this.made.get(key);
     if(known)return known;
-    const whole=this.crown(kind),h=bloom?this.head.crowns[kind].bloom!:this.head.crowns[kind],c=bloom?this.unfold(h):whole,n=c.count,r=random(4409),boxes=this.head.atlas[pictures],[W,H]=this.head.size;
+    const whole=this.crown(kind),h=bloom?this.head.crowns[kind].bloom!:this.head.crowns[kind],c=bloom?this.unfold(h):whole,n=c.count,r=random(4409),boxes=this.head.atlas[pictures];
     const roll=this.u8(h.roll,n),len=this.u8(h.len,n),order=Uint32Array.from({length:n},(_,i)=>i);
     for(let i=n-1;i>0;i--){const j=Math.floor(r()*(i+1)),t=order[i];order[i]=order[j];order[j]=t;}
     const longest=Math.max(...boxes.map(b=>Math.max(1,b[2]/b[3]*.5+fold)))*h.leaf*scale;
-    const at=new Float32Array(n*18),offset=new Int8Array(n*24),normal=new Int8Array(n*24),crown=new Int8Array(n*24),uv=new Uint16Array(n*12);
-    const index=new Uint32Array(n*leafIndices),y=new T.Vector3(),a=new T.Vector3(),b=new T.Vector3(),x=new T.Vector3(),z=new T.Vector3(),q=new T.Vector3(),up=new T.Vector3();
-    const middle=whole.height*.62,tall=whole.height*.5,flat=kind==='climber'||kind==='bougain',crease=bloom?0:fold;
+    const y=new T.Vector3(),a=new T.Vector3(),b=new T.Vector3(),x=new T.Vector3(),z=new T.Vector3(),p=new T.Vector3(),up=new T.Vector3();
+    const middle=whole.height*.62,tall=whole.height*.5,flat=kind==='climber'||kind==='bougain',sheet=leafWriter(n,longest,this.head.size,bloom?0:fold,bloom?0:.10);
     for(let j=0;j<n;j++){
-      const i=order[j],turn=roll[i]/256*2*Math.PI,[bx,by,bw,bh]=boxes[Math.floor(r()*boxes.length)],hue=r()*2-1;
+      const i=order[j],turn=roll[i]/256*2*Math.PI,box=boxes[Math.floor(r()*boxes.length)],hue=r()*2-1;
       y.fromArray(c.along,i*3);
       a.set(Math.abs(y.y)<.9?0:1,Math.abs(y.y)<.9?1:0,0).cross(y).normalize();b.crossVectors(y,a);
       x.copy(a).multiplyScalar(Math.cos(turn)).addScaledVector(b,Math.sin(turn));z.crossVectors(x,y);
-      const length=len[i]/255*h.leaf*scale,half=length*bw/bh/2,mirror=r()<.5?-1:1;
-      const px=c.at[i*3],py=c.at[i*3+1],pz=c.at[i*3+2];
+      const length=len[i]/255*h.leaf*scale,mirror=r()<.5?-1:1,{x:px,y:py,z:pz}=p.fromArray(c.at,i*3);
       // Climbers face away from their wall, other crowns away from their middle.
       if(flat)up.set(px*.12,.35+.25*py,1).normalize();
       else up.set(px/whole.reach,(py-middle)/tall*.9+.25,pz/whole.reach).normalize();
-      for(let k=0;k<6;k++){
-        const [s,t]=corners[k],v=j*6+k;
-        at[v*3]=px;at[v*3+1]=py;at[v*3+2]=pz;
-        q.copy(y).multiplyScalar(t*length).addScaledVector(x,s*half).addScaledVector(z,Math.abs(s)*half*crease-t*t*length*(bloom?0:.10)).divideScalar(longest);
-        offset.set([byte(q.x),byte(q.y),byte(q.z),byte(hue)],v*4);
-        q.copy(z).addScaledVector(x,-s*crease*1.3).addScaledVector(y,(t-.35)*.22).normalize();
-        normal.set([byte(q.x),byte(q.y),byte(q.z),0],v*4);
-        crown.set([byte(up.x),byte(up.y),byte(up.z),c.sky[i]>>1],v*4);
-        uv[v*2]=Math.round((bx+(s*mirror+1)/2*bw)/W*65535);uv[v*2+1]=Math.round((by+(1-t)*bh)/H*65535);
-      }
-      for(let k=0;k<leafIndices;k++)index[j*leafIndices+k]=j*6+halves[k];
+      sheet.put(j,p,x,y,z,length,box,mirror,hue,up,c.sky[i]>>1);
     }
-    const g=new T.BufferGeometry();
-    g.setAttribute('position',new T.BufferAttribute(at,3));
-    g.setAttribute('leafOffset',new T.BufferAttribute(offset,4,true));
-    g.setAttribute('normal',new T.BufferAttribute(normal,4,true));
-    g.setAttribute('leafCrown',new T.BufferAttribute(crown,4,true));
-    g.setAttribute('uv',new T.BufferAttribute(uv,2,true));
-    g.setIndex(new T.BufferAttribute(index,1));
-    g.userData={leaves:n,longest};
-    g.computeBoundingBox();g.boundingBox!.expandByScalar(longest);
-    g.boundingSphere=g.boundingBox!.getBoundingSphere(new T.Sphere());
+    const g=sheet.finish();
     this.made.set(key,g);
     return g;
+  }
+  /** Leaves of one picture on something other than a plant, in random order like those of a crown. */
+  loose(pictures:string,leaves:readonly LooseLeaf[],seed:number):T.BufferGeometry{
+    const boxes=this.head.atlas[pictures],r=random(seed),longest=Math.max(...boxes.map(b=>Math.max(1,b[2]/b[3]*.5+fold)))*Math.max(...leaves.map(l=>l.length));
+    const sheet=leafWriter(leaves.length,longest,this.head.size,fold,.16),x=new T.Vector3(),z=new T.Vector3(),order=leaves.map((leaf)=>({leaf,rank:r()})).sort((a,b)=>a.rank-b.rank);
+    order.forEach(({leaf:l},j)=>{
+      x.crossVectors(l.along,l.face).normalize();z.crossVectors(x,l.along);
+      sheet.put(j,l.at,x,l.along,z,l.length,boxes[Math.floor(r()*boxes.length)],r()<.5?-1:1,l.hue,l.up,Math.round(l.sky*127));
+    });
+    return sheet.finish();
   }
   /** One low plant. Its instances are placed by the foliage shader. */
   herb(kind:HerbKind):T.BufferGeometry{

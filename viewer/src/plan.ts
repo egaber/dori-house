@@ -110,19 +110,18 @@ export interface Level {
   stops: Stop[]; dims: Control[]; notes: string;
 }
 export const site = {
-  plotWidth:mainPlan?15.40:15, yardEnd:28.1, front:mainPlan?-5.855:-5.8, yardFeature:rect(1.0,23.65,8.0,27.15),
+  plotWidth:mainPlan?15.40:15, yardEnd:28.1, front:mainPlan?-5.855:-5.8,
   southPool:mainPlan?rect(.22,-5.30,6.72,-3.10):rect(.45,-5.08,6.95,-3.28),
 };
-export const pools=mainPlan?[site.southPool]:[site.yardFeature,site.southPool];
+// The rear garden and its pool are chosen in yardPlans.ts, on every plan.
+export const pools=[site.southPool];
 export const southLawns=mainPlan?[rect(0,-1.858,2.07,-1.18),rect(2.07,-1.858,9.09,0),rect(8.30,-4.755,9.09,-1.858)]:
   [rect(0,-2.95,7.48,-.72),rect(9.55,site.front,site.plotWidth,3.05),rect(12,3.05,site.plotWidth,6.92)];
-// Main's rear garden is chosen in yardPlans.ts.
-export const rearLawn=mainPlan?undefined:rect(0,20.25,15,site.yardEnd);
 export const externalWell=mainPlan?rect(11.89,7.12,13.67,15.96):rect(11.9,7.15,13.21,17.62);
 export const rearWell=mainPlan?rect(.20,16.16,6.77,17.44):rect(.2,16.16,11.70,17.42);
 export const frontWells=mainPlan?[rect(.20,-.98,1.87,0),rect(9.49,1.82,11.69,3.00)]:[];
 export const mainWells=[rearWell,externalWell,...frontWells];
 // Attic-local opening over the first-floor service balcony, also cut through the tiles.
 export const mainServiceVoid=rect(.90,3.88,2.48,6.58);
-export const trees=mainPlan?[[.95,-1.85,2.85,92]] as const:
-  [[2.08,21.05,3.68,42],[12.35,24.88,4.3,353],[13.88,19.73,2.92,79],[.95,-1.85,2.85,92]] as const;
+/** The bed of the tree beside the front pool. */
+export const frontTreeAt:Pt=[.95,-1.85];

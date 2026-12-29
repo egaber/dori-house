@@ -4,8 +4,7 @@ import { FinishSwitch } from './KitchenPanel';
 import { northPergola,pergolaAbove } from './levels';
 import { readRailFinish } from './options';
 import { pergolaColor } from './pergola';
-import { pergolaDefaults,pergolaLayout,rangesFor } from './pergolaDesign';
-import { selectedPlan } from './options';
+import { defaultPergola,pergolaLayout,pergolaRanges } from './pergolaDesign';
 import type { PergolaColor,PergolaDesign,PergolaMaterial,PergolaMeasure } from './pergolaDesign';
 
 type Select=(change:Partial<PergolaDesign>)=>void;
@@ -21,7 +20,7 @@ const fields={
 } as const;
 
 function Measure({field,design,select}:{field:PergolaMeasure;design:PergolaDesign;select:Select}){
-  const [min,max]=rangesFor(selectedPlan.id)[field],[label,unit]=fields[field],value=design[field];
+  const [min,max]=pergolaRanges[field],[label,unit]=fields[field],value=design[field];
   const [draft,setDraft]=useState<string|null>(null);
   const valid=(v:number)=>Number.isInteger(v)&&v>=min&&v<=max;
   const invalid=draft!==null&&(draft===''||!valid(Number(draft)));
@@ -74,7 +73,7 @@ export function PergolaPanel({design:d,select,visit,close}:{
       <div><h2>North pergola</h2><span>Garden facade · G</span></div>
       {d.pergola&&<><button className="hidePergola" aria-label="Hide pergola" onClick={()=>select({pergola:false})}><EyeOff/>Hide</button>
         <button className="iconButton" aria-label="Reset pergola" title="Restore the original pergola settings"
-          onClick={()=>select({...pergolaDefaults(selectedPlan.id),pergola:true})}><RotateCcw/></button></>}
+          onClick={()=>select(defaultPergola)}><RotateCcw/></button></>}
       <button className="iconButton" aria-label="Close pergola options" onClick={close}><X/></button>
     </div>
     <div className="pergolaStats">

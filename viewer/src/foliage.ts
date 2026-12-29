@@ -95,7 +95,8 @@ function leafMaterial(map:T.Texture,name:string,look:LeafLook,uniforms?:CrownUni
       vec3 transformed = vec3(position);
       vCrown = (viewMatrix*vec4(leafTurn*leafCrown.xyz,0.)).xyz;
       vLeaf = vec2(leafCrown.w,leafHue());
-      vPlace = vec3(leafWorld.x,leafHeight,leafWorld.z);`);
+      // No lantern shines down into a lightwell.
+      vPlace = vec3(leafWorld.x,leafWorld.y<-.5?9.:leafHeight,leafWorld.z);`);
     v=replace(v,chunk('project_vertex'),project);
     s.vertexShader=replace(v,chunk('worldpos_vertex'),'vec4 worldPosition = leafWorld;');
     let f=replace(s.fragmentShader,chunk('common'),`${chunk('common')}
@@ -163,13 +164,22 @@ export function swaying<M extends T.Material>(m:M,key:string){
 
 export type BarkMaps=Record<'olive'|'shade'|'feather'|'plain',{map:T.Texture;normalMap:T.Texture}>;
 /** `least` is the smallest share of leaves drawn from afar. Few long withies cannot be thinned as much as a crown of small leaves. */
-export interface Species {crown:CrownKind;leaf:string;size?:number;bark:keyof BarkMaps;look:LeafLook;bloom?:{picture:string;look:LeafLook};fruit?:number;least?:number}
+export interface Species {crown:CrownKind;leaf:string;size?:number;bark:keyof BarkMaps;look:LeafLook;bloom?:{picture:string;look:LeafLook};fruit?:Fruit;least?:number}
+type Fruit=keyof typeof fruits;
+/** What hangs in the crowns: how many, their colour, gloss, width and height in metres, and a small point below or a crown. */
+const fruits={
+  lemon:{count:34,color:0xf1c232,gloss:.48,w:.029,h:.036,tip:.007,flare:0},
+  orange:{count:44,color:0xf08a1c,gloss:.52,w:.037,h:.036,tip:0,flare:0},
+  pomegranate:{count:26,color:0xb5322b,gloss:.45,w:.043,h:.041,tip:0,flare:.020},
+} as const;
 const petal=(r:number,g:number,b:number):LeafLook=>({through:[r,g,b],pale:0,gloss:.7});
 export const species={
   olive:{crown:'olive',leaf:'olivetwig',bark:'olive',look:{through:[.72,.78,.42],pale:.40,gloss:.66}},
   shade:{crown:'shade',leaf:'laurel',bark:'shade',look:{through:[2.1,1.6,.55],pale:.12,gloss:.56}},
   feather:{crown:'feather',leaf:'leaflet',bark:'feather',look:{through:[2.1,1.7,.6],pale:.15,gloss:.60}},
-  citrus:{crown:'citrus',leaf:'laurel',bark:'plain',look:{through:[2.2,1.8,.5],pale:.10,gloss:.54},fruit:34},
+  citrus:{crown:'citrus',leaf:'laurel',bark:'plain',look:{through:[2.2,1.8,.5],pale:.10,gloss:.54},fruit:'lemon'},
+  orange:{crown:'citrus',leaf:'laurel',bark:'plain',look:{through:[2.0,1.7,.5],pale:.10,gloss:.50,tint:[.88,.95,.92]},fruit:'orange'},
+  pomegranate:{crown:'myrtle',leaf:'birch',size:.82,bark:'plain',look:{through:[2.2,1.8,.5],pale:.08,gloss:.54,tint:[.86,.98,.66]},fruit:'pomegranate'},
   myrtle:{crown:'myrtle',leaf:'birch',bark:'plain',look:{through:[2.1,1.7,.55],pale:.10,gloss:.60},bloom:{picture:'crape',look:petal(1.1,.9,1)}},
   column:{crown:'column',leaf:'laurel',size:.92,bark:'plain',look:{through:[1.7,1.5,.6],pale:.10,gloss:.58}},
   willow:{crown:'willow',leaf:'willow',bark:'plain',look:{through:[1.9,1.8,.6],pale:.26,gloss:.62},least:.5},
@@ -197,8 +207,7 @@ export interface HerbSpot {x:number;y:number;size:number;turn:number;hue?:number
 export class Nursery {
   private barks=new Map<string,T.MeshStandardMaterial>();
   private woodShadow=swaying(new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking}),'bark shadow');
-  private lemon=swaying(new T.MeshStandardMaterial({name:'Lemons',color:0xf1c232,roughness:.48}),'fruit');
-  private lemons?:T.BufferGeometry;
+  private harvest=new Map<Fruit,T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>>();
   constructor(readonly plants:PlantLibrary,readonly atlas:T.Texture,private bark:BarkMaps){}
   private wood(kind:keyof BarkMaps){
     let m=this.barks.get(kind);
@@ -227,11 +236,15 @@ export class Nursery {
       g.setDrawRange(0,Math.ceil(count*share)*leafIndices);
     }};
   }
-  private fruit(count:number){
-    if(this.lemons)return this.lemons;
-    const {at,sky,count:n,height}=this.plants.crown('citrus'),r=random(77),one=new T.SphereGeometry(1,12,9),p=one.attributes.position,pos:number[]=[],index:number[]=[],v=new T.Vector3(),turn=new T.Euler();
-    // A small nipple at the lower end tells a lemon from an orange.
-    for(let i=0;i<p.count;i++){const y=p.getY(i);p.setXYZ(i,p.getX(i)*.029,y*.036-(y<-.9?.007:0),p.getZ(i)*.029);}
+  private fruit(kind:Fruit,crown:CrownKind){
+    const known=this.harvest.get(kind);
+    if(known)return known;
+    const {count,color,gloss,w,h,tip,flare}=fruits[kind],{at,sky,count:n,height}=this.plants.crown(crown),r=random(77),one=new T.SphereGeometry(1,12,9),p=one.attributes.position,pos:number[]=[],index:number[]=[],v=new T.Vector3(),turn=new T.Euler();
+    // A small nipple at the lower end tells a lemon from an orange. A pomegranate keeps the calyx of its flower there.
+    for(let i=0;i<p.count;i++){
+      const y=p.getY(i),low=y<-.9,open=low&&flare?(y<-.99?0:1.15):1;
+      p.setXYZ(i,p.getX(i)*w*open,y*h-(low?tip+(y<-.99?0:flare):0),p.getZ(i)*w*open);
+    }
     for(let k=0,tries=0;k<count&&tries<9000;tries++){
       const i=Math.floor(r()*n),y=at[i*3+1];
       if(sky[i]<90||sky[i]>225||y<height*.30||y>height*.82)continue;
@@ -244,7 +257,10 @@ export class Nursery {
     one.dispose();
     const g=new T.BufferGeometry();
     g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setIndex(index);g.computeVertexNormals();
-    return this.lemons=g;
+    const fruit=new T.Mesh(g,swaying(new T.MeshStandardMaterial({name:`Fruit, ${kind}`,color,roughness:gloss}),'fruit'));
+    fruit.name=`Fruit, ${kind}`;fruit.receiveShadow=true;
+    this.harvest.set(kind,fruit);
+    return fruit;
   }
   place(id:SpeciesId,at:T.Vector3,scale:T.Vector3,turn:number):Tree{
     const s:Species=species[id],group=new T.Group(),leaves=this.foliage(id,this.plants.leaves(s.crown,s.leaf,s.size),s.look,s.least);
@@ -253,10 +269,7 @@ export class Nursery {
     if(s.bloom)all.push(this.foliage(`${id} in flower`,this.plants.leaves(s.crown,s.bloom.picture,1,true),s.bloom.look,.45));
     group.name=id;group.position.copy(at);group.rotation.y=turn;group.scale.copy(scale);
     group.add(wood,...all.map(a=>a.mesh));
-    if(s.fruit){
-      const fruit=new T.Mesh(this.fruit(s.fruit),this.lemon);
-      fruit.name='Lemons';fruit.receiveShadow=true;group.add(fruit);
-    }
+    if(s.fruit)group.add(this.fruit(s.fruit,s.crown).clone());
     // Shrubs are looked at from above and up close, but there are many of them.
     const near=s.crown==='shrub'?3.2:s.crown==='climber'||s.crown==='bougain'?4.4:5.2;
     return {group,leaves:leaves.mesh,
@@ -267,6 +280,8 @@ export class Nursery {
       dispose(){for(const {mesh} of all){mesh.geometry.dispose();mesh.material.dispose();mesh.customDepthMaterial!.dispose();}},
     };
   }
+  /** Leaves on something other than a plant. `keep` draws only a share of them. */
+  clothe(name:string,leaves:T.BufferGeometry,look:LeafLook){return this.foliage(name,leaves,look);}
   tree(id:SpeciesId,x:number,y:number,height:number,reach:number,turn:number){
     const c=this.plants.crown(species[id].crown),w=reach/c.reach;
     // The scans stand on a plate of ground, which belongs below ours.
@@ -292,7 +307,7 @@ export class Nursery {
     return m;
   }
   dispose(){
-    for(const m of [...this.barks.values(),this.woodShadow,this.lemon])m.dispose();
-    this.lemons?.dispose();
+    for(const m of [...this.barks.values(),this.woodShadow])m.dispose();
+    for(const {geometry,material} of this.harvest.values()){geometry.dispose();material.dispose();}
   }
 }

@@ -6,6 +6,7 @@ import type { Rect } from './plan';
 import { bins,driveGate,foyer,gardenGate,poolBed,southBeds,southWalls } from './south';
 import { mainPlan } from './plans';
 import { bays,bayLength,bayWidth } from './parking';
+import { courtWallHeight as height } from './gardenWalls';
 import { streetPlanting } from './streetPlanting';
 import type { StreetMaterials } from './streetMaterials';
 
@@ -139,7 +140,6 @@ function entrance(b:Batch,p:Palette){
 
 export function courtyard(p:Palette,foliage:Foliage){
   const b=new Batch();
-  const height=mainPlan?1.25:2.01;
   for(const wall of southWalls){
     b.block(wall,-.05,height+.05,p.plaster);
     b.block(wall,height,.016,p.gunmetal);

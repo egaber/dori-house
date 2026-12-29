@@ -6,13 +6,14 @@ import { growLawn,untiled } from './lawn';
 import type { Palette } from './materials';
 import { tiles } from './navigation';
 import { gardenSeat,gardenTable } from './patio';
+import { greenOn,rearTrees,type GardenChoice } from './gardenChoices';
 import { rect } from './plan';
 import type { Pt,Rect } from './plan';
 import { counterStool } from './seating';
 import { deckBoards,poolRim,stonePaving } from './paving';
-import type { Nursery } from './foliage';
-import { plantingFor,type Planting } from './planting';
-import { barCounter,groundAt,yardGrounds,yardWallHeight,type Fitting,type PoolStep,type YardPlan } from './yardPlans';
+import type { Nursery,Tree } from './foliage';
+import { plantingFor,type Litter,type Planting,type Seedling } from './planting';
+import { barCounter,groundAt,yardGrounds,yardPlan,yardWallHeight,yardWalls,type Fitting,type PoolStep,type YardPlan } from './yardPlans';
 
 export function yardMaterials(p:Palette,{ground:scans,stone}:GardenScans){
   const limestone={tones:[0xc6bcab,0xb9ae9b,0xd2cabb,0xb1a692],mortar:0x958b7a,contrast:.50,stain:.28} as const;
@@ -102,7 +103,7 @@ function ground(y:YardPlan,p:Palette,m:YardMaterials){
 
 function walls(p:Palette,m:YardMaterials){
   const b=new Batch(),h=yardWallHeight;
-  for(const r of [rect(0,16.16,.20,28.06),rect(.20,27.86,15.20,28.06),rect(15.20,6.92,15.40,28.06)]){
+  for(const r of yardWalls){
     b.block(r,-.10,h+.10,p.plaster);
     const wide=r.X-r.x>r.Y-r.y;
     b.box((r.x+r.X)/2,(r.y+r.Y)/2,h,r.X-r.x+(wide?0:.05),r.Y-r.y+(wide?.05:0),.045,m.slab,.006);
@@ -138,9 +139,10 @@ function bar({p,m,b}:Shape){
   b.box(u,v,.931,.42,.36,.006,m.steel,.003);b.box(u,v,.9365,.375,.315,.003,p.gunmetal);
   b.cyl(u-.215,v,.93,.022,.026,.04,p.chrome,20);
   b.tube([[u-.215,v,.96],[u-.215,v,1.20],[u-.15,v,1.27],[u-.07,v,1.25],[u-.05,v,1.17]],.011,p.chrome,false,28);
-  b.cyl(1.62,19.32,.93,.15,.075,.055,p.travertine,28);
-  for(let i=0;i<6;i++){const a=i*1.05,q=i?.065:0;b.ball(1.62+q*Math.cos(a),19.32+q*Math.sin(a),.955,.072,.072,.068,i%3?p.brass:p.leafLight,10);}
-  for(const [cx,cy] of [[1.93,18.82],[1.93,19.44],[1.93,20.06]]){
+  b.cyl(r.x+.42,19.32,.93,.15,.075,.055,p.travertine,28);
+  for(let i=0;i<6;i++){const a=i*1.05,q=i?.065:0;b.ball(r.x+.42+q*Math.cos(a),19.32+q*Math.sin(a),.955,.072,.072,.068,i%3?p.brass:p.leafLight,10);}
+  for(const cy of [18.82,19.44,20.06]){
+    const cx=r.x+.73;
     b.cyl(cx,cy,.931,.052,.052,.005,p.stoolOak,20);
     b.turned(cx,cy,.936,[[.001,0],[.032,.003],[.038,.13],[.035,.13],[.029,.01],[.001,.01]],p.smokedGlass,20);
   }
@@ -231,26 +233,45 @@ function fittings(y:YardPlan,p:Palette,m:YardMaterials){
   return b.finish('Garden furniture');
 }
 
+type Bed=ReturnType<Nursery['bed']>;
+const clear=(beds:Bed[])=>{for(const m of beds){m.removeFromParent();m.geometry.dispose();m.material.dispose();m.customDepthMaterial?.dispose();}};
 /** Puts a planting scheme in the ground. */
 export function plant({trees,shrubs,climbers,clumps,litter}:Planting,nursery:Nursery){
-  const group=new Group(),all=[...trees,...shrubs].map(s=>nursery.tree(s.id,s.x,s.y,s.h,s.r,s.turn));
+  const group=new Group(),grow=(s:Seedling|Planting['shrubs'][number])=>nursery.tree(s.id,s.x,s.y,s.h,s.r,s.turn),grown=new Map<string,{seed:Seedling;tree:Tree}>();
+  const small=[...shrubs.map(grow),...climbers.map(c=>nursery.place(c.id,new Vector3(c.x,-.04,-c.y),new Vector3(c.width,c.height,1),c.turn))];
+  const herbs=[...new Set(clumps.map(c=>c.kind))].map(kind=>nursery.bed(kind,clumps.filter(c=>c.kind===kind)));
+  let fallen:Bed[]=[];
   group.name='Garden plants';
-  for(const c of climbers)all.push(nursery.place(c.id,new Vector3(c.x,-.04,-c.y),new Vector3(c.width,c.height,1),c.turn));
-  const beds=[...new Set(clumps.map(c=>c.kind))].map(kind=>nursery.bed(kind,clumps.filter(c=>c.kind===kind)));
-  for(const {picture,length,tint,spots} of litter)for(const v of [0,1])beds.push(nursery.litter(picture,v,length,tint,spots.filter((_,i)=>i%2===v)));
-  group.add(...all.map(t=>t.group),...beds);
-  return {group,trees:all,beds,dispose(){
-    for(const t of all)t.dispose();
-    for(const m of beds){m.geometry.dispose();m.material.dispose();m.customDepthMaterial?.dispose();}
+  if(small.length+herbs.length)group.add(...small.map(t=>t.group),...herbs);
+  /** Digs out the trees that are no longer wanted, plants the new ones and drops their leaves. The others stay. */
+  function replant(wanted:readonly Seedling[],litter:readonly Litter[]){
+    for(const [slot,{seed,tree}] of grown){
+      if(wanted.some(s=>s.slot===slot&&s.id===seed.id))continue;
+      tree.group.removeFromParent();tree.dispose();grown.delete(slot);
+    }
+    for(const seed of wanted)if(!grown.has(seed.slot)){
+      const tree=grow(seed);
+      grown.set(seed.slot,{seed,tree});group.add(tree.group);
+    }
+    clear(fallen);
+    fallen=litter.flatMap(({picture,length,tint,spots})=>[0,1].map(v=>nursery.litter(picture,v,length,tint,spots.filter((_,i)=>i%2===v))));
+    if(fallen.length)group.add(...fallen);
+  }
+  replant(trees,litter);
+  return {group,grown,replant,get trees(){return [...[...grown.values()].map(g=>g.tree),...small];},get beds(){return [...herbs,...fallen];},dispose(){
+    for(const {tree} of grown.values())tree.dispose();
+    for(const t of small)t.dispose();
+    clear([...herbs,...fallen]);
   }};
 }
 
-export function buildYard(y:YardPlan,p:Palette,m:YardMaterials,nursery:Nursery){
-  const plants=plant(plantingFor(y),nursery),lawn=growLawn(yardGrounds,(u,v)=>groundAt(y,u,v)==='lawn',-.014,m.lawn.map!),group=new Group(),water=pool(y,p,m);
+export function buildYard(d:GardenChoice,p:Palette,m:YardMaterials,nursery:Nursery){
+  const y=yardPlan(d.yard),scheme=(trees:GardenChoice['trees'])=>plantingFor(y,rearTrees(d.yard,trees),!greenOn(d,'garden')),plants=plant(scheme(d.trees),nursery);
+  const lawn=growLawn(yardGrounds,(u,v)=>groundAt(y,u,v)==='lawn',-.014,m.lawn.map!),group=new Group(),water=pool(y,p,m);
   group.name=`Rear garden · ${y.name}`;
   plants.group.add(lawn.group);
   group.add(ground(y,p,m),walls(p,m),fittings(y,p,m),plants.group);
-  return {id:y.id,group,water,plants:plants.group,trees:plants.trees,beds:plants.beds,lawn,dispose(){
+  return {id:y.id,group,water,plants,lawn,replant(trees:GardenChoice['trees']){const next=scheme(trees);plants.replant(next.trees,next.litter);},dispose(){
     plants.dispose();lawn.dispose();
     for(const root of [group,water]){
       root.removeFromParent();

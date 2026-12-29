@@ -29,7 +29,7 @@ const east={plan:'east',light:'night',glazing:'gap10',worktop:'marble',islandEnd
   entryBench:'after',entryEnd:'oak',doorLeaf:'half',doorWidth:'105',doorHeight:'260',doorHalf:'35',
   doorStyle:'glazed',doorColor:'petrol',eastCabinets:'on',eastOffset:'10',worktopWindow:'400',westWall:'off',
   northSofa:'garden',chairLayout:'split',coffeeGap:'60',northTable:'2.43,14.00',northSeats:'6',northChairs:'diagonal',
-  pergola:'on',pergolaType:'fabric',pergolaAlign:'east',pergolaFrame:'oak',pergolaRoof:'aluminum',
+  pergolaType:'fabric',pergolaAlign:'east',pergolaFrame:'oak',pergolaRoof:'aluminum',
   pergolaRoofColor:'123abc',pergolaFrameColor:'natural',pergolaWidth:'1100',pergolaDepth:'250',pergolaHeight:'290',
   pergolaGap:'15',pergolaAngle:'0',pergolaExtension:'0',office:'bridge',railColor:'001234',stairs:'steel',
   railing:'iron',chairs:'sling',site:'study',tvWall:'concrete',southTv:'original',stairWall:'concrete',
@@ -62,6 +62,19 @@ test('base-specific defaults, color formats and v1 moves round-trip exactly',asy
     assert.equal((await importJSON(exportJSON('test',p))).params.toString(),p.toString());
   }
   assert.equal(capturePlan(design('view=foo'),'sketch').toString(),'plan=sketch');
+});
+
+test('gardens, trees and green walls are saved with every plan, and plans from before keep their pergola',async()=>{
+  for(const plan of ['main','central','sketch']){
+    const p=design(`plan=${plan}&garden=lawn&trees=lawn.1.olive~front.none&greenWalls=wells`);p.sort();
+    assert.equal((await importJSON(exportJSON('test',p))).params.toString(),p.toString(),plan);
+  }
+  // The defaults leave no trace, and a tree picked again in its own place is not a change.
+  assert.equal(capturePlan(design('plan=central&garden=plan&trees=plan.2.willow')).toString(),'plan=central');
+  for(const q of ['garden=moat','trees=plan.2.palm','trees=plan.99.olive','trees=plan.2.olive~plan.2.lemon','trees=','greenWalls=all'])
+    assert.throws(()=>capturePlan(design(`plan=east&${q}`)),{code:'invalid'},q);
+  const older=capturePlan(design('plan=placement&pergola=on&pergolaType=louvers'));
+  assert.deepEqual(Object.fromEntries(older),{plan:'placement',pergolaType:'louvers'});
 });
 
 test('designer looks, individual overrides and scoped resets survive named plans and portable JSON',async()=>{

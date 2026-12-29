@@ -1,4 +1,4 @@
-import { groundClearCm,inside,placedPoint,placedRect,rect,trees,wallRect,site } from './plan';
+import { frontTreeAt,groundClearCm,inside,placedPoint,placedRect,rect,wallRect,site } from './plan';
 import type { Item,Level,Rect } from './plan';
 import { withEntry } from './entry';
 import { westOpen,westRimFor } from './switchback';
@@ -57,7 +57,7 @@ export function placementTest(l:Level,d:Design,piece:Piece,pieces=piecesFor(l,d)
     if(l.main)add('refuse enclosure',binBay);
     for(const r of southBeds)add('planting',r);
     for(const r of southWalls)add('garden wall',r);
-    for(const [x,y] of trees)add('tree',rect(x-.53,y-.53,x+.53,y+.53));
+    const [x,y]=frontTreeAt;add('tree',rect(x-.53,y-.53,x+.53,y+.53));
   }
   for(const {item:i} of withEntry(l,d,withFitOut(l,d,l.items.filter(i=>!movable(i))))){
     if('mountCm' in i||i.k==='art'||i.k==='wallTv')continue;

@@ -30,8 +30,10 @@ import { frontBody,frontEntrance,hobZones,islandSeats,islandLayout,isGardenRun,i
 import { defaultFrontDoor,isFrontGap } from './frontDoor';
 import { FrontDoorPlan } from './FrontDoorPanel';
 import { FootprintChanges } from './AreaComparison';
-import { YardMarks } from './YardMarks';
-import { defaultYard,yardPlan,type YardId } from './yardPlans';
+import { IvyMarks,TreeMark,YardMarks } from './YardMarks';
+import { yardPlan } from './yardPlans';
+import { defaultGarden,frontTrees,greenOn,rearTrees,type GardenChoice } from './gardenChoices';
+import { gardenFaces,wellFaces } from './gardenWalls';
 import type { GardenDesign,GroundOptions } from './gardenDesign';
 import { wallParts,wallRect,doorSpan,footprint,placedRect,mainWells,pools,southLawns,wardrobeFront,installed,inside } from './plan';
 import { apron,bins,diningChairs,driveGate,drivePaving,foyer,gardenGate,outdoorFit,shoeBench,southBeds,southSeating,southWalls,tableDiameter } from './south';
@@ -165,7 +167,7 @@ function RoofJoints({decks,finish}:{decks:Rect[];finish:RoofFloor}){
   </g>;
 }
 // rev changes when the plan editor edits the level in place, so the memo redraws.
-export const Drawing=memo(function Drawing({l,mini,structure=false,stools,glazing,southDining,southSetback,roofFloor,parking,yard=defaultYard,rev:_rev,...entry}:{l:Level;mini:boolean;structure?:boolean;roofFloor:RoofFloor;parking:Parking;yard?:YardId;rev?:number}&Pick<GardenDesign,'stools'|'glazing'|'southDining'|'southSetback'>&EntryDesign&LivingDesign&Arrangement&GroundOptions){
+export const Drawing=memo(function Drawing({l,mini,structure=false,stools,glazing,southDining,southSetback,roofFloor,parking,yard=defaultGarden.yard,trees=defaultGarden.trees,greenWalls=defaultGarden.greenWalls,rev:_rev,...entry}:{l:Level;mini:boolean;structure?:boolean;roofFloor:RoofFloor;parking:Parking;rev?:number}&Partial<GardenChoice>&Pick<GardenDesign,'stools'|'glazing'|'southDining'|'southSetback'>&EntryDesign&LivingDesign&Arrangement&GroundOptions){
   const projection=l.id==='G'?entryProjection(entry):undefined;
   const door={...defaultFrontDoor,...entry},front=frontEntrance(l,door);
   const table=southTable({...entry,southDining}),edits=moves(entry);
@@ -178,7 +180,7 @@ export const Drawing=memo(function Drawing({l,mini,structure=false,stools,glazin
     {l.id==='G'&&<>
       {southLawns.map((r,j)=><rect key={j} {...box(r)} className="lawn"><title>South lawn</title></rect>)}
       <rect data-prep-apron="" {...box(apron)} className="plot"><title>Outdoor kitchen paving</title></rect>
-      {pools.map((r,j)=><rect key={j} {...box(r)} className="yardFeature"><title>{l.main?'South pool · 6.50 × 2.20 m':j?'South pool · illustrative':'Garden pool'}</title></rect>)}
+      {pools.map((r,j)=><rect key={j} {...box(r)} className="yardFeature"><title>{l.main?'South pool · 6.50 × 2.20 m':'South pool · illustrative'}</title></rect>)}
       {drivePaving.map((r,j)=><rect key={j} {...box(r)} className="plot"/>)}
       {l.sketch&&<g data-entry-paving="">
         <rect {...box(approach)} className="plot"/><rect {...box(landing)} className="plot"/>
@@ -186,8 +188,10 @@ export const Drawing=memo(function Drawing({l,mini,structure=false,stools,glazin
       </g>}
       {southWalls.map((r,j)=><rect key={j} {...box(r)} className="lowWall"><title>Courtyard wall</title></rect>)}
       {southBeds.map((r,j)=><rect key={j} {...box(r)} className="screenBed"><title>Tall privacy planting</title></rect>)}
+      <YardMarks plan={yardPlan(yard)} trees={rearTrees(yard,trees)}/>
+      {frontTrees(trees).map(t=><TreeMark key={t.slot} t={t}/>)}
+      {greenOn({greenWalls},'garden')&&<IvyMarks faces={gardenFaces}/>}
       {l.main?<>
-        <YardMarks plan={yardPlan(yard)}/>
         {mainWells.map((r,j)=><g key={j} className="tread">
           <title>Grated lightwell</title><rect {...box(r)}/>
           {!mini&&Array.from({length:Math.floor((r.X-r.x)/.1)},(_,k)=>
@@ -201,6 +205,7 @@ export const Drawing=memo(function Drawing({l,mini,structure=false,stools,glazin
       </>}
     </>}
     {l.floor.map((r,j)=><rect key={`s${j}`} {...box(r)} className="slab"/>)}
+    {l.id==='B'&&greenOn({greenWalls},'wells')&&<IvyMarks faces={wellFaces(l)}/>}
     <DoubleHeight l={l} mini={mini}/>
     {!structure&&l.id==='G'&&!table.deleted&&(l.main?<g data-south-dining={southDining}>
       <PieceMark i={table} id={southSet} label="South dining · six seats"/>
@@ -340,7 +345,7 @@ function PergolaOutline({design}:{design:PergolaDesign}){
     </text>
   </g>;
 }
-export function PlanView({l,design,mini=false,parkingView=false,compare=false,position,yaw=0,points=[],control,onPoint}:{l:Level;design:GardenDesign&EntryDesign&LivingDesign&PergolaDesign&NorthDiningDesign&Arrangement&CentralDesign&GroundOptions&{roofFloor:RoofFloor;projection:Projection;parking:Parking;yard?:YardId};mini?:boolean;parkingView?:boolean;compare?:boolean;position?:Pt;yaw?:number;points?:Pt[];control?:number;onPoint?:(p:Pt)=>void}){
+export function PlanView({l,design,mini=false,parkingView=false,compare=false,position,yaw=0,points=[],control,onPoint}:{l:Level;design:GardenDesign&EntryDesign&LivingDesign&PergolaDesign&NorthDiningDesign&Arrangement&CentralDesign&GroundOptions&{roofFloor:RoofFloor;projection:Projection;parking:Parking}&Partial<GardenChoice>;mini?:boolean;parkingView?:boolean;compare?:boolean;position?:Pt;yaw?:number;points?:Pt[];control?:number;onPoint?:(p:Pt)=>void}){
   const ref=useRef<SVGGElement>(null);
   const overlay=compare&&l.sketch&&l.id==='G'&&!mini;
   const siteView=l.id==='G'&&!overlay&&(!mini||(position&&(position[1]>17.1||position[1]<-.6||position[0]>12.9)));
@@ -355,7 +360,7 @@ export function PlanView({l,design,mini=false,parkingView=false,compare=false,po
   }
   return <svg className={`planDrawing ${mini?'miniDrawing':''}`} aria-label={`${l.name} model plan, sheet-up orientation`} role="img" viewBox={bounds.join(' ')} onClick={click}>
     <g ref={ref} transform="scale(1 -1)">
-      <Drawing l={l} mini={mini||!!overlay} rev={structureRevision()} parking={design.parking} yard={design.yard} furniture={design.furniture} roofFloor={design.roofFloor} stools={design.stools} glazing={design.glazing} southDining={design.southDining} southSetback={design.southSetback}
+      <Drawing l={l} mini={mini||!!overlay} rev={structureRevision()} parking={design.parking} yard={design.yard} trees={design.trees} greenWalls={design.greenWalls} furniture={design.furniture} roofFloor={design.roofFloor} stools={design.stools} glazing={design.glazing} southDining={design.southDining} southSetback={design.southSetback}
         northSofa={design.northSofa} chairLayout={design.chairLayout} coffeeGap={design.coffeeGap} centralTv={design.centralTv} tvHeight={design.tvHeight} glazingDrop={design.glazingDrop}
         eastCabinets={design.eastCabinets} eastOffset={design.eastOffset} worktopWindow={design.worktopWindow} openWest={design.openWest}
         entryDepth={design.entryDepth} entryStorage={design.entryStorage} entryBench={design.entryBench} entryEnd={design.entryEnd}
